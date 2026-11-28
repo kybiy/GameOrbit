@@ -24,7 +24,9 @@ public final class GameShelfApp extends Application {
         startupI18n = new LocalizationService(LanguagePreference.SYSTEM);
         try {
             String base = System.getenv("LOCALAPPDATA");
-            directory = base == null ? Path.of(System.getProperty("user.home"), ".gameshelf") : Path.of(base, "GameShelf");
+            Path legacyDir = base == null ? Path.of(System.getProperty("user.home"), ".gameshelf") : Path.of(base, "GameShelf");
+            directory = base == null ? Path.of(System.getProperty("user.home"), ".gameorbit") : Path.of(base, "GameOrbit");
+            DataMigration.migrateIfNeeded(legacyDir, directory);
             Files.createDirectories(directory);
             channel = FileChannel.open(directory.resolve("instance.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
             lock = channel.tryLock();
@@ -33,7 +35,7 @@ public final class GameShelfApp extends Application {
                 notified=true;
             } else {
                 library = new Library(directory.resolve("library.properties"));
-                saveHook=new Thread(()->{try{library.save();}catch(java.io.IOException ignored){/* periodic checkpoints remain available */}},"gameshelf-final-checkpoint");
+                saveHook=new Thread(()->{try{library.save();}catch(java.io.IOException ignored){/* periodic checkpoints remain available */}},"gameorbit-final-checkpoint");
                 Runtime.getRuntime().addShutdownHook(saveHook);
                 LanguagePreference pref = LanguagePreference.fromCode(library.setting("language", "system"));
                 startupI18n.setPreference(pref);

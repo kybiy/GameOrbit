@@ -59,7 +59,7 @@ public final class UpdateService {
             HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(8))
                     .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "GameShelf/" + AppVersion.CURRENT)
+                    .header("User-Agent", "GameOrbit/" + AppVersion.CURRENT)
                     .GET();
             if (etag != null && !etag.isBlank()) {
                 req.header("If-None-Match", etag);

@@ -138,12 +138,12 @@ final class WindowTest {
 
                 // Update Dialog card screenshot
                 ReleaseInfo sampleUpdate = new ReleaseInfo(
-                        "v0.1.0-alpha.2", "0.1.0-alpha.2", "GameShelf v0.1.0 — Alpha 2",
+                        "v0.1.0-alpha.2", "0.1.0-alpha.2", "GameOrbit v0.1.0 — Alpha 2",
                         "• Melhorias na detecção de jogos\n• Suporte aos idiomas pt-BR e en-US\n• Novo painel de diagnóstico técnico",
-                        Instant.parse("2026-11-27T14:00:00Z"), true, false,
-                        "https://github.com/kybiy/GameShelf/releases/tag/v0.1.0-alpha.2",
-                        List.of(new ReleaseInfo.Asset("GameShelf-0.1.0-alpha.2-win-x64.exe", 62_773_760L,
-                                "https://github.com/kybiy/GameShelf/releases/download/v0.1.0-alpha.2/GameShelf-0.1.0-alpha.2-win-x64.exe"))
+                        Instant.parse("2026-11-28T14:00:00Z"), true, false,
+                        "https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-alpha.2",
+                        List.of(new ReleaseInfo.Asset("GameOrbit-0.1.0-alpha.2-win-x64.exe", 62_773_760L,
+                                "https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-alpha.2/GameOrbit-0.1.0-alpha.2-win-x64.exe"))
                 );
                 StackPane updateWrap = new StackPane(UpdateDialog.buildContent(window.i18n, sampleUpdate, a -> {}));
                 updateWrap.getStyleClass().add("root");

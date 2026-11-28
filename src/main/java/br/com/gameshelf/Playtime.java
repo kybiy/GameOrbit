@@ -247,6 +247,7 @@ public final class Playtime {
         if (commandLine == null || commandLine.isBlank()) return false;
         String lower = commandLine.replace('\\', '/').toLowerCase(Locale.ROOT);
         if (lower.contains("br.com.gameshelf") || lower.contains("gameshelf-")
+                || lower.contains("gameorbit-")
                 || lower.contains("netbeans") || lower.contains("org.netbeans")) {
             return false;
         }

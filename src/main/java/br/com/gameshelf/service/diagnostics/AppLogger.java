@@ -35,7 +35,7 @@ public final class AppLogger {
 
     public AppLogger(Path dataDirectory, long maxFileBytes) {
         this.logsDir = dataDirectory.resolve("logs");
-        this.activeFile = logsDir.resolve("gameshelf.log");
+        this.activeFile = logsDir.resolve("gameorbit.log");
         this.maxFileBytes = Math.max(1024L, maxFileBytes);
     }
 
@@ -125,8 +125,8 @@ public final class AppLogger {
 
     private void rotateFiles() throws IOException {
         for (int i = MAX_ARCHIVES; i >= 1; i--) {
-            Path src = i == 1 ? activeFile : logsDir.resolve("gameshelf." + (i - 1) + ".log");
-            Path dst = logsDir.resolve("gameshelf." + i + ".log");
+            Path src = i == 1 ? activeFile : logsDir.resolve("gameorbit." + (i - 1) + ".log");
+            Path dst = logsDir.resolve("gameorbit." + i + ".log");
             if (Files.exists(src)) {
                 Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING);
             }

@@ -75,7 +75,7 @@ public record DiagnosticReport(
 
     public String toSanitizedText(LocalizationService i18n, Collection<String> extraSecrets) {
         StringBuilder sb = new StringBuilder();
-        sb.append("=== GameShelf Diagnostic Report ===").append('\n');
+        sb.append("=== GameOrbit Diagnostic Report ===").append('\n');
         sb.append("Generated (UTC): ").append(ISO.format(generatedAt)).append('\n');
         sb.append("Version        : ").append(AppVersion.CURRENT).append('\n');
         sb.append("Java           : ").append(general.javaVersion()).append('\n');

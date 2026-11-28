@@ -543,7 +543,7 @@ public final class DiagnosticsView extends ScrollPane {
                 boolean json = "JSON".equals(format.getValue());
                 FileChooser fc = new FileChooser();
                 fc.setTitle(i18n.t("diag.btn.exportReport"));
-                fc.setInitialFileName(json ? "gameshelf-diagnostics.json" : "gameshelf-diagnostics.txt");
+                fc.setInitialFileName(json ? "gameorbit-diagnostics.json" : "gameorbit-diagnostics.txt");
                 fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(
                         json ? "JSON" : "Text", json ? "*.json" : "*.txt"));
                 File dest = fc.showSaveDialog(owner);

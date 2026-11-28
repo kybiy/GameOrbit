@@ -82,7 +82,7 @@ public final class MainWindow {
         this.art = new Artwork(data);
         this.art.limit(Integer.parseInt(library.setting("cacheMb", "256")));
         this.logger = new AppLogger(data);
-        this.logger.info("App", "GameShelf initialized (v" + AppVersion.CURRENT + ")");
+        this.logger.info("App", "GameOrbit initialized (v" + AppVersion.CURRENT + ")");
         this.diagnosticsService = new DiagnosticsService(library, tracker, art, logger, PLATFORMS);
         this.diagnosticsService.setCustomSearchDirs(this::customSearchDirs);
         this.statusManager = new StatusMessageManager(i18n, () -> flag("animations", true));
@@ -435,7 +435,7 @@ public final class MainWindow {
         if (root.getLeft() != null) return;
 
         VBox links = new VBox(3);
-        var logo = icon("library");
+        var logo = icon("orbit");
         StackPane mark = new StackPane(logo);
         mark.getStyleClass().add("brand-mark");
         HBox brand = row(11, mark);

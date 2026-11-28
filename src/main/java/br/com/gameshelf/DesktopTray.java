@@ -2,7 +2,11 @@ package br.com.gameshelf;
 
 import br.com.gameshelf.service.i18n.LocalizationService;
 import javafx.application.Platform;
+
 import java.awt.*;
+import java.awt.geom.Arc2D;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 
 final class DesktopTray {
@@ -10,16 +14,46 @@ final class DesktopTray {
     private MenuItem showItem, quitItem;
 
     static BufferedImage logo() {
-        var im = new BufferedImage(48, 48, BufferedImage.TYPE_INT_ARGB);
+        return logo(48);
+    }
+
+    static BufferedImage logo(int size) {
+        var im = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         var g = im.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(new Color(129, 140, 248));
-        g.fillRoundRect(0, 0, 48, 48, 12, 12);
-        g.setColor(new Color(24, 26, 44));
-        g.fillRoundRect(9, 12, 6, 25, 2, 2);
-        g.fillRoundRect(18, 12, 6, 25, 2, 2);
-        g.rotate(-0.28, 31, 25);
-        g.fillRoundRect(29, 11, 6, 25, 2, 2);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+
+        double s = size / 48.0;
+        g.scale(s, s);
+
+        // Dark indigo rounded badge matching GameOrbit palette
+        GradientPaint bg = new GradientPaint(0, 0, new Color(36, 41, 74), 48, 48, new Color(20, 22, 40));
+        g.setPaint(bg);
+        g.fill(new RoundRectangle2D.Double(1, 1, 46, 46, 13, 13));
+
+        // Subtle orbital border glow
+        g.setStroke(new BasicStroke(1.2f));
+        g.setColor(new Color(146, 156, 255, 85));
+        g.draw(new RoundRectangle2D.Double(1.5, 1.5, 45, 45, 12.5, 12.5));
+
+        // Stylized geometric "G"
+        g.setStroke(new BasicStroke(4.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(240, 241, 247));
+        g.draw(new Arc2D.Double(12.5, 12.5, 23, 23, 38, 282, Arc2D.OPEN));
+        g.drawLine(24, 24, 34, 24);
+        g.drawLine(34, 24, 34, 31);
+
+        // Tilted orbital ring
+        var oldTx = g.getTransform();
+        g.rotate(-0.48, 24, 24);
+        g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(146, 156, 255, 235));
+        g.draw(new Arc2D.Double(4.5, 15.5, 39, 17, -25, 230, Arc2D.OPEN));
+        // Orbiting satellite node
+        g.setColor(new Color(199, 210, 254));
+        g.fill(new Ellipse2D.Double(37.5, 16.0, 5.2, 5.2));
+        g.setTransform(oldTx);
+
         g.dispose();
         return im;
     }

@@ -32,22 +32,22 @@ final class UpdateServiceTest {
               },
               {
                 "tag_name": "v0.1.0-alpha.2",
-                "name": "GameShelf v0.1.0 — Alpha 2",
+                "name": "GameOrbit v0.1.0 — Alpha 2",
                 "prerelease": true,
                 "draft": false,
-                "published_at": "2026-11-27T10:00:00Z",
-                "html_url": "https://github.com/kybiy/GameShelf/releases/tag/v0.1.0-alpha.2",
+                "published_at": "2026-11-28T10:00:00Z",
+                "html_url": "https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-alpha.2",
                 "body": "- Better detection",
                 "assets": [
                   {
-                    "name": "GameShelf-0.1.0-alpha.2-win-x64.exe",
+                    "name": "GameOrbit-0.1.0-alpha.2-win-x64.exe",
                     "size": 62000000,
-                    "browser_download_url": "https://github.com/kybiy/GameShelf/releases/download/v0.1.0-alpha.2/GameShelf-0.1.0-alpha.2-win-x64.exe"
+                    "browser_download_url": "https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-alpha.2/GameOrbit-0.1.0-alpha.2-win-x64.exe"
                   },
                   {
-                    "name": "GameShelf-0.1.0-alpha.2-portable-win-x64.zip",
+                    "name": "GameOrbit-0.1.0-alpha.2-portable-win-x64.zip",
                     "size": 60000000,
-                    "browser_download_url": "https://github.com/kybiy/GameShelf/releases/download/v0.1.0-alpha.2/GameShelf-0.1.0-alpha.2-portable-win-x64.zip"
+                    "browser_download_url": "https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-alpha.2/GameOrbit-0.1.0-alpha.2-portable-win-x64.zip"
                   }
                 ]
               },
@@ -97,7 +97,26 @@ final class UpdateServiceTest {
         assertEquals(UpdateService.Status.UPDATE_AVAILABLE, experimental.status());
         ReleaseInfo info = experimental.update().orElseThrow();
         assertEquals("0.1.0-alpha.2", info.version());
-        assertEquals("GameShelf-0.1.0-alpha.2-win-x64.exe", info.preferredInstaller().orElseThrow().name());
+        assertEquals("GameOrbit-0.1.0-alpha.2-win-x64.exe", info.preferredInstaller().orElseThrow().name());
+
+        // Legacy GameShelf release URL compatibility
+        String legacyPayload = """
+                [{
+                  "tag_name": "v0.1.0-alpha.2",
+                  "name": "GameOrbit Alpha 2",
+                  "prerelease": true,
+                  "draft": false,
+                  "html_url": "https://github.com/kybiy/GameShelf/releases/tag/v0.1.0-alpha.2",
+                  "assets": [{
+                    "name": "GameOrbit-0.1.0-alpha.2-portable-win-x64.zip",
+                    "size": 1000,
+                    "browser_download_url": "https://github.com/kybiy/GameShelf/releases/download/v0.1.0-alpha.2/GameOrbit-0.1.0-alpha.2-portable-win-x64.zip"
+                  }]
+                }]
+                """;
+        UpdateService legacyCompat = new UpdateService("0.1.0-alpha.1",
+                (url, etag) -> new UpdateService.TransportResponse(200, legacyPayload, ""), fixed);
+        assertEquals(UpdateService.Status.UPDATE_AVAILABLE, legacyCompat.check(UpdateChannel.EXPERIMENTAL, "", true).status());
 
         // Stable channel skips alpha.2 and does not treat old v0.0.9 as an update
         var stable = service.check(UpdateChannel.STABLE, "", true);

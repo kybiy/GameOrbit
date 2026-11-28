@@ -251,7 +251,7 @@ final class SettingsView {
         FileChooser fc = new FileChooser();
         boolean db = type.equals("db");
         fc.setTitle(app.i18n.t("settings.saveCopyTitle"));
-        fc.setInitialFileName(db ? "gameshelf-backup.db" : "gameshelf-" + type + ".csv");
+        fc.setInitialFileName(db ? "gameorbit-backup.db" : "gameorbit-" + type + ".csv");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(
                 app.i18n.t(db ? "settings.filter.sqlite" : "settings.filter.csv"),
                 db ? "*.db" : "*.csv"
@@ -292,6 +292,7 @@ final class SettingsView {
         page.getStyleClass().add("page");
 
         VBox card = panel(app.i18n.t("app.name"));
+        Label slogan = label(app.i18n.t("app.slogan"), "accent-text");
         Label summary = label(app.i18n.t("about.summary"), "muted");
         summary.setWrapText(true);
         Button checkBtn = button(app.i18n.t("about.checkUpdates"), "update", "primary", null);
@@ -310,7 +311,7 @@ final class SettingsView {
                     "external", "quiet", () -> app.showUpdateDialog(app.availableUpdate())
             ));
         }
-        card.getChildren().addAll(summary, label(app.i18n.t("about.tech", AppVersion.CURRENT), "muted"), updateActions);
+        card.getChildren().addAll(slogan, summary, label(app.i18n.t("about.tech", AppVersion.CURRENT), "muted"), updateActions);
         page.getChildren().add(card);
 
         VBox support = panel(app.i18n.t("about.detection"));

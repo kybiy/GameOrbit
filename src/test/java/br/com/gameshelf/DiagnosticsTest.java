@@ -138,8 +138,8 @@ final class DiagnosticsTest {
         for (int i = 0; i < 40; i++) {
             logger.debug("Loop", "Padding log entry number " + i + " for rotation test");
         }
-        assertTrue(Files.exists(dataDir.resolve("logs/gameshelf.log")));
-        assertTrue(Files.exists(dataDir.resolve("logs/gameshelf.1.log")));
+        assertTrue(Files.exists(dataDir.resolve("logs/gameorbit.log")));
+        assertTrue(Files.exists(dataDir.resolve("logs/gameorbit.1.log")));
 
         DiagnosticsService svc = new DiagnosticsService(lib, tracker, art, logger, MainWindow.PLATFORMS);
         assertEquals("ok", svc.runIntegrityCheck());

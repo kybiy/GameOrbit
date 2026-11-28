@@ -1,5 +1,6 @@
-param(
-    [string]$ReleaseVersion = ""
+﻿param(
+    [string]$ReleaseVersion = "",
+    [switch]$PortableOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,14 +29,14 @@ if ([string]::IsNullOrWhiteSpace($ReleaseVersion)) {
     $ReleaseVersion = $PomVersion
 }
 
-# jpackage requires numeric MAJOR.MINOR.PATCH on Windows (without -alpha.1 suffix)
+# jpackage requires numeric MAJOR.MINOR.PATCH on Windows (without -alpha.2 suffix)
 if ($ReleaseVersion -match '^(\d+\.\d+\.\d+)') {
     $NumericVersion = $Matches[1]
 } else {
-    Fail "Versão inválida para jpackage: '$ReleaseVersion'. Use formato semântico como 0.1.0 ou 0.1.0-alpha.1."
+    Fail "Versão inválida para jpackage: '$ReleaseVersion'. Use formato semântico como 0.1.0 ou 0.1.0-alpha.2."
 }
 
-Write-Host "=== GameShelf Windows Packaging ===" -ForegroundColor Cyan
+Write-Host "=== GameOrbit Windows Packaging ===" -ForegroundColor Cyan
 Write-Host "Versão do pom.xml : $PomVersion"
 Write-Host "Versão da release : $ReleaseVersion (AppVersion Windows: $NumericVersion)"
 
@@ -67,31 +68,33 @@ if ($MvnInPath) {
 }
 Write-Host "Maven             : $MvnCmd"
 
-# 4. Verify WiX Toolset (wix 4+ or candle/light 3.x)
+# 4. Verify WiX Toolset (wix 4+ or candle/light 3.x) unless -PortableOnly
 $WixFound = $false
-if ((Get-Command wix -ErrorAction SilentlyContinue) -or ((Get-Command candle -ErrorAction SilentlyContinue) -and (Get-Command light -ErrorAction SilentlyContinue))) {
-    $WixFound = $true
-} else {
-    $WixCandidates = @(
-        (Join-Path $env:LOCALAPPDATA "Programs\wix314"),
-        (Join-Path $env:LOCALAPPDATA "Programs\WiX Toolset v3.14\bin")
-    )
-    $WixCandidates += Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin", "C:\Program Files\WiX Toolset*\bin" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
-    foreach ($dir in $WixCandidates) {
-        if ($dir -and (Test-Path (Join-Path $dir "candle.exe")) -and (Test-Path (Join-Path $dir "light.exe"))) {
-            $env:PATH = "$dir;$env:PATH"
-            $WixFound = $true
-            Write-Host "WiX Toolset       : $dir"
-            break
+if (-not $PortableOnly) {
+    if ((Get-Command wix -ErrorAction SilentlyContinue) -or ((Get-Command candle -ErrorAction SilentlyContinue) -and (Get-Command light -ErrorAction SilentlyContinue))) {
+        $WixFound = $true
+    } else {
+        $WixCandidates = @(
+            (Join-Path $env:LOCALAPPDATA "Programs\wix314"),
+            (Join-Path $env:LOCALAPPDATA "Programs\WiX Toolset v3.14\bin")
+        )
+        $WixCandidates += Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin", "C:\Program Files\WiX Toolset*\bin" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+        foreach ($dir in $WixCandidates) {
+            if ($dir -and (Test-Path (Join-Path $dir "candle.exe")) -and (Test-Path (Join-Path $dir "light.exe"))) {
+                $env:PATH = "$dir;$env:PATH"
+                $WixFound = $true
+                Write-Host "WiX Toolset       : $dir"
+                break
+            }
         }
     }
-}
-if (-not $WixFound) {
-    Fail "WiX Toolset não encontrado. Instale o WiX Toolset 3.11+ (ou extraia wix314-binaries em $env:LOCALAPPDATA\Programs\wix314)."
+    if (-not $WixFound) {
+        Fail "WiX Toolset não encontrado. Instale o WiX Toolset 3.11+ (ou execute com -PortableOnly)."
+    }
 }
 
 # 5. Verify icon
-$IconPath = Join-Path $RepoRoot "packaging\gameshelf.ico"
+$IconPath = Join-Path $RepoRoot "packaging\gameorbit.ico"
 if (-not (Test-Path $IconPath)) {
     Fail "Ícone não encontrado em $IconPath."
 }
@@ -103,7 +106,7 @@ if ($LASTEXITCODE -ne 0) {
     Fail "Falha na compilação ou nos testes Maven (código $LASTEXITCODE)."
 }
 
-$MainJar = Join-Path $RepoRoot "target\gameshelf-$PomVersion.jar"
+$MainJar = Join-Path $RepoRoot "target\gameorbit-$PomVersion.jar"
 $LibDir = Join-Path $RepoRoot "target\lib"
 if (-not (Test-Path $MainJar) -or -not (Test-Path $LibDir)) {
     Fail "Artefatos esperados não encontrados em target/ após mvn clean package."
@@ -137,13 +140,13 @@ New-Item -ItemType Directory -Path $AppImageDest -Force | Out-Null
 Write-Host "`n[3/5] Gerando app-image portátil via jpackage..." -ForegroundColor Yellow
 & jpackage `
     --type app-image `
-    --name "GameShelf" `
+    --name "GameOrbit" `
     --app-version $NumericVersion `
     --vendor "kybiy" `
-    --description "Universal game library and playtime tracker for Windows" `
+    --description "Universal Game Library & Playtime Tracker" `
     --icon $IconPath `
     --input $InputDir `
-    --main-jar "gameshelf-$PomVersion.jar" `
+    --main-jar "gameorbit-$PomVersion.jar" `
     --main-class "br.com.gameshelf.Main" `
     --java-options "-Xms16m" `
     --java-options "-XX:+UseSerialGC" `
@@ -153,54 +156,61 @@ if ($LASTEXITCODE -ne 0) {
     Fail "Falha ao gerar app-image com jpackage (código $LASTEXITCODE)."
 }
 
-$BuiltAppImage = Join-Path $AppImageDest "GameShelf"
-$ExePath = Join-Path $BuiltAppImage "GameShelf.exe"
+$BuiltAppImage = Join-Path $AppImageDest "GameOrbit"
+$ExePath = Join-Path $BuiltAppImage "GameOrbit.exe"
 if (-not (Test-Path $ExePath)) {
-    Fail "GameShelf.exe não foi gerado em $ExePath."
+    Fail "GameOrbit.exe não foi gerado em $ExePath."
 }
 
 # 11. Package portable ZIP
 Write-Host "`n[4/5] Compactando versão portátil..." -ForegroundColor Yellow
-$PortableName = "GameShelf-$ReleaseVersion-portable-win-x64.zip"
+$PortableName = "GameOrbit-$ReleaseVersion-portable-win-x64.zip"
 $PortableZip = Join-Path $DistDir $PortableName
 Compress-Archive -Path $BuiltAppImage -DestinationPath $PortableZip -CompressionLevel Optimal
 if (-not (Test-Path $PortableZip)) {
     Fail "Falha ao gerar $PortableZip."
 }
 
-# 12. Generate per-user installer EXE
-Write-Host "`n[5/5] Gerando instalador Windows (.exe) via jpackage..." -ForegroundColor Yellow
-& jpackage `
-    --type exe `
-    --name "GameShelf" `
-    --app-version $NumericVersion `
-    --vendor "kybiy" `
-    --description "Universal game library and playtime tracker for Windows" `
-    --icon $IconPath `
-    --app-image $BuiltAppImage `
-    --win-per-user-install `
-    --win-menu `
-    --win-menu-group "GameShelf" `
-    --win-shortcut `
-    --win-shortcut-prompt `
-    --win-dir-chooser `
-    --win-upgrade-uuid "8f3c2d1e-4b5a-4c6d-9e7f-1a2b3c4d5e6f" `
-    --dest $DistDir
-if ($LASTEXITCODE -ne 0) {
-    Fail "Falha ao gerar o instalador EXE com jpackage (código $LASTEXITCODE)."
-}
+$Artifacts = @($PortableZip)
 
-$DefaultInstaller = Join-Path $DistDir "GameShelf-$NumericVersion.exe"
-$InstallerName = "GameShelf-$ReleaseVersion-win-x64.exe"
-$FinalInstaller = Join-Path $DistDir $InstallerName
-if (-not (Test-Path $DefaultInstaller)) {
-    Fail "Instalador esperado não encontrado em $DefaultInstaller."
+# 12. Generate per-user installer EXE (preserves GameShelf upgrade UUID for seamless upgrades)
+if (-not $PortableOnly) {
+    Write-Host "`n[5/5] Gerando instalador Windows (.exe) via jpackage..." -ForegroundColor Yellow
+    & jpackage `
+        --type exe `
+        --name "GameOrbit" `
+        --app-version $NumericVersion `
+        --vendor "kybiy" `
+        --description "Universal Game Library & Playtime Tracker" `
+        --icon $IconPath `
+        --app-image $BuiltAppImage `
+        --win-per-user-install `
+        --win-menu `
+        --win-menu-group "GameOrbit" `
+        --win-shortcut `
+        --win-shortcut-prompt `
+        --win-dir-chooser `
+        --win-upgrade-uuid "8f3c2d1e-4b5a-4c6d-9e7f-1a2b3c4d5e6f" `
+        --dest $DistDir
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Falha ao gerar o instalador EXE com jpackage (código $LASTEXITCODE)."
+    }
+
+    $DefaultInstaller = Join-Path $DistDir "GameOrbit-$NumericVersion.exe"
+    $InstallerName = "GameOrbit-$ReleaseVersion-win-x64.exe"
+    $FinalInstaller = Join-Path $DistDir $InstallerName
+    if (-not (Test-Path $DefaultInstaller)) {
+        Fail "Instalador esperado não encontrado em $DefaultInstaller."
+    }
+    Move-Item -Path $DefaultInstaller -Destination $FinalInstaller -Force
+    $Artifacts = @($FinalInstaller, $PortableZip)
+} else {
+    Write-Host "`n[5/5] Modo -PortableOnly ativo: instalador .exe ignorado." -ForegroundColor Yellow
 }
-Move-Item -Path $DefaultInstaller -Destination $FinalInstaller -Force
 
 # 13. Generate SHA256SUMS.txt
 $SumsPath = Join-Path $DistDir "SHA256SUMS.txt"
-$HashLines = foreach ($file in @($FinalInstaller, $PortableZip)) {
+$HashLines = foreach ($file in $Artifacts) {
     $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $(Split-Path $file -Leaf)"
 }
@@ -208,7 +218,7 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllLines($SumsPath, $HashLines, $Utf8NoBom)
 
 Write-Host "`n=== Distribuição gerada com sucesso ===" -ForegroundColor Green
-Get-ChildItem $FinalInstaller, $PortableZip, $SumsPath, $ExePath | ForEach-Object {
+Get-ChildItem @($Artifacts + @($SumsPath, $ExePath)) | ForEach-Object {
     $mb = [math]::Round($_.Length / 1MB, 2)
     Write-Host (" - {0} ({1} MB)" -f $_.FullName, $mb)
 }
