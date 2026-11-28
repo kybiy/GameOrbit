@@ -14,6 +14,7 @@ public final class DiagnosticSanitizer {
     private static final Pattern UNIX_USER_PATH = Pattern.compile("(?i)/(?:Users|home)/[^/\\s\"']+");
     private static final Pattern BEARER_TOKEN = Pattern.compile("(?i)(Bearer\\s+)[A-Za-z0-9._\\-+/=]+");
     private static final Pattern KEY_VALUE_SECRET = Pattern.compile("(?i)(api[_-]?key|token|secret|password|passwd|gridDbKey)\\s*([:=])\\s*[^\\s,;\"']+");
+    private static final Pattern CLI_FLAG_SECRET = Pattern.compile("(?i)(--?(?:accessToken|uuid|clientId|xuid)\\s+)[^\\s\"']+");
     private static final Pattern GITHUB_TOKEN = Pattern.compile("\\b(?:gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,})\\b");
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
 
@@ -58,6 +59,7 @@ public final class DiagnosticSanitizer {
 
         out = BEARER_TOKEN.matcher(out).replaceAll("$1[REDACTED]");
         out = KEY_VALUE_SECRET.matcher(out).replaceAll("$1$2[REDACTED]");
+        out = CLI_FLAG_SECRET.matcher(out).replaceAll("$1[REDACTED]");
         out = GITHUB_TOKEN.matcher(out).replaceAll("[REDACTED]");
         out = EMAIL.matcher(out).replaceAll("[REDACTED]");
         return out;

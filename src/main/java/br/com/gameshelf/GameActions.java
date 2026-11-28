@@ -65,7 +65,49 @@ final class GameActions {
     }
 
     void launch(Game g) {
-        app.work(() -> Launcher.open(g, app.library.setting("args." + g.id(), ""), app.library.setting("work." + g.id(), ""), app.i18n));
+        String args = app.library.setting("args." + g.id(), "");
+        String workDir = app.library.setting("work." + g.id(), "");
+        javafx.application.Platform.runLater(() -> app.statusManager.beginLaunch(g));
+        app.work(() -> {
+            try {
+                Launcher.LaunchAttempt attempt = Launcher.open(g, args, workDir, app.i18n);
+                app.diagnosticsService.recordLaunch(attempt);
+                app.logger.info("Launcher", "Launch requested: " + g.id() + " (" + attempt.method() + ")");
+            } catch (Exception ex) {
+                Launcher.LaunchAttempt failed = ex instanceof Launcher.LaunchException le
+                        ? le.attempt()
+                        : new Launcher.LaunchAttempt(
+                                java.time.Instant.now(),
+                                g.id(), g.name(), g.platform(),
+                                Launcher.LaunchKind.LOCAL_EXECUTABLE,
+                                "Launcher",
+                                g.executable(),
+                                false,
+                                0,
+                                Objects.toString(ex.getMessage(), ex.getClass().getSimpleName())
+                        );
+                app.diagnosticsService.recordLaunch(failed);
+                app.logger.error("Launcher", "Launch failed: " + g.id(), failed.errorMessage());
+                String errorText = failed.errorMessage().isBlank()
+                        ? app.i18n.t("launcher.err.exeMissing")
+                        : failed.errorMessage();
+                javafx.application.Platform.runLater(() -> {
+                    app.statusManager.failLaunch(g.id(), () -> app.i18n.t("status.error", errorText));
+                    if (g.robloxPlayer()) {
+                        Alert fallback = alert(Alert.AlertType.CONFIRMATION,
+                                app.i18n.t("launcher.err.robloxFallbackTitle"),
+                                errorText);
+                        ButtonType openWeb = new ButtonType(app.i18n.t("launcher.err.robloxOpenWeb"), ButtonBar.ButtonData.YES);
+                        fallback.getButtonTypes().setAll(openWeb, ButtonType.CANCEL);
+                        if (fallback.showAndWait().orElse(ButtonType.CANCEL) == openWeb) {
+                            app.work(() -> Launcher.openRobloxWebsite(app.i18n));
+                        }
+                    } else {
+                        alert(Alert.AlertType.ERROR, app.i18n.t("launcher.err.dialogTitle", g.name()), errorText).showAndWait();
+                    }
+                });
+            }
+        });
     }
 
     void favorite(Game g) {

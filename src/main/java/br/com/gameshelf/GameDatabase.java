@@ -122,6 +122,8 @@ final class GameDatabase {
                 settings.put("migration.v1","1");
             }
             sql.executeUpdate("UPDATE game SET platform='Local' WHERE platform='Roblox'");
+            sql.executeUpdate("DELETE FROM session WHERE game_id='steam:431960'");
+            sql.executeUpdate("DELETE FROM game WHERE id='steam:431960'");
             try (ResultSet r = sql.executeQuery("SELECT * FROM game")) {
                 while (r.next()) games.put(r.getString(1), new Game(r.getString(1),r.getString(2),r.getString(3),
                     r.getString(4),r.getString(5),r.getString(6),r.getBoolean(7),r.getString(8),r.getLong(9),r.getBoolean(10)));

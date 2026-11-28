@@ -1,6 +1,7 @@
 package br.com.gameshelf.service.diagnostics;
 
 import br.com.gameshelf.Game;
+import br.com.gameshelf.Launcher;
 import br.com.gameshelf.Library;
 import br.com.gameshelf.Playtime;
 import br.com.gameshelf.service.update.AppVersion;
@@ -16,10 +17,16 @@ import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 
 /** Coordinates system, platform, process, storage, and performance diagnostics. */
 public final class DiagnosticsService {
+    private static final int MAX_LAUNCH_HISTORY = 20;
+
     private final Library library;
     private final Playtime tracker;
     private final Artwork artwork;
@@ -29,6 +36,8 @@ public final class DiagnosticsService {
     private volatile List<PlatformDiagnostics.PlatformReport> cachedPlatforms = List.of();
     private volatile String lastIntegrityResult = "";
     private volatile long lastDetectionDurationMs;
+    private volatile java.util.function.Supplier<List<Path>> customSearchDirsSupplier = List::of;
+    private final Deque<Launcher.LaunchAttempt> recentLaunches = new ArrayDeque<>();
 
     public DiagnosticsService(Library library, Playtime tracker, Artwork artwork,
                               AppLogger logger, List<String> canonicalPlatforms) {
@@ -39,10 +48,27 @@ public final class DiagnosticsService {
         this.canonicalPlatforms = List.copyOf(canonicalPlatforms);
     }
 
+    public synchronized void recordLaunch(Launcher.LaunchAttempt attempt) {
+        if (attempt == null) return;
+        recentLaunches.addFirst(attempt);
+        while (recentLaunches.size() > MAX_LAUNCH_HISTORY) {
+            recentLaunches.removeLast();
+        }
+    }
+
+    public synchronized List<Launcher.LaunchAttempt> recentLaunches() {
+        return List.copyOf(recentLaunches);
+    }
+
+    public void setCustomSearchDirs(java.util.function.Supplier<List<Path>> supplier) {
+        this.customSearchDirsSupplier = supplier == null ? List::of : supplier;
+    }
+
     public List<PlatformDiagnostics.PlatformReport> runPlatformCheck() {
         logger.info("Detector", "Running platform diagnostics check");
         long t0 = System.nanoTime();
-        List<PlatformDiagnostics.PlatformReport> reports = PlatformDiagnostics.inspectAll(library, canonicalPlatforms);
+        List<PlatformDiagnostics.PlatformReport> reports = PlatformDiagnostics.inspectAll(
+                library, canonicalPlatforms, customSearchDirsSupplier.get());
         lastDetectionDurationMs = (System.nanoTime() - t0) / 1_000_000L;
         cachedPlatforms = reports;
         for (var r : reports) {
@@ -73,7 +99,7 @@ public final class DiagnosticsService {
 
     public DiagnosticReport snapshot(boolean monitorActive, String lastScanStatus) {
         if (cachedPlatforms.isEmpty()) {
-            cachedPlatforms = PlatformDiagnostics.inspectAll(library, canonicalPlatforms);
+            cachedPlatforms = PlatformDiagnostics.inspectAll(library, canonicalPlatforms, customSearchDirsSupplier.get());
         }
         if (lastIntegrityResult.isBlank()) {
             lastIntegrityResult = library.checkDatabaseIntegrity();
@@ -120,6 +146,7 @@ public final class DiagnosticsService {
         );
 
         DiagnosticReport.PerformanceInfo perf = measurePerformance();
+        List<DiagnosticReport.LaunchInfo> launches = buildLaunchInfos();
 
         return new DiagnosticReport(
                 Instant.now(),
@@ -128,8 +155,36 @@ public final class DiagnosticsService {
                 procs,
                 storage,
                 perf,
-                logger.entries()
+                logger.entries(),
+                launches
         );
+    }
+
+    private List<DiagnosticReport.LaunchInfo> buildLaunchInfos() {
+        List<Launcher.LaunchAttempt> attempts = recentLaunches();
+        if (attempts.isEmpty()) return List.of();
+        Map<String, List<Playtime.MatchedProcess>> matched = tracker.matchedProcesses();
+        List<DiagnosticReport.LaunchInfo> out = new ArrayList<>(attempts.size());
+        for (Launcher.LaunchAttempt a : attempts) {
+            List<String> procNames = matched.getOrDefault(a.gameId(), List.of()).stream()
+                    .map(p -> p.pid() > 0 ? p.executable() + " (PID " + p.pid() + ")" : p.executable())
+                    .distinct()
+                    .toList();
+            out.add(new DiagnosticReport.LaunchInfo(
+                    a.timestamp(),
+                    a.platform(),
+                    a.gameId(),
+                    a.gameName(),
+                    a.kind() == null ? "" : a.kind().name(),
+                    a.method(),
+                    a.resolvedExecutable(),
+                    a.success(),
+                    a.windowsErrorCode(),
+                    a.errorMessage(),
+                    procNames
+            ));
+        }
+        return List.copyOf(out);
     }
 
     public DiagnosticReport.PerformanceInfo measurePerformance() {

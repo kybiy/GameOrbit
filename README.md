@@ -48,11 +48,13 @@ O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é
 
 | Plataforma | Como funciona |
 | --- | --- |
-| Steam | Lê `libraryfolders.vdf` e os manifestos ACF, inclusive em discos secundários. Inicia o jogo pelo AppID. |
-| Epic Games | Lê os manifestos locais `.item` e usa o protocolo Epic para abrir o jogo. |
-| Roblox | Identifica o cliente instalado pelo navegador e acompanha as pastas de versões. O botão Jogar abre o catálogo oficial. |
-| Riot Games | Detecção experimental de League of Legends e VALORANT na pasta padrão por unidade. O monitor usa o executável da partida. |
-| Outras plataformas | Cadastro manual por executável ou atalho. |
+| Steam | Lê `libraryfolders.vdf` e os manifestos ACF, inclusive em múltiplos SSDs/HDs. Inicia o jogo pelo cliente Steam (`-applaunch`) e monitora o processo real. |
+| Epic Games | Lê os manifestos locais `.item`, inicia pelo protocolo oficial da Epic no Windows e monitora o processo do jogo. |
+| Riot Games | Lê metadados em `%ProgramData%\Riot Games\Metadata`, `RiotClientInstalls.json` e pastas por unidade para League of Legends, VALORANT, 2XKO (`lion`) e Legends of Runeterra. Inicia pelo `RiotClientServices.exe` e monitora o executável real do jogo. |
+| Loading Bay | Detecta jogos instalados via registro e pastas `Loading Bay Games` (ex.: Marvel Rivals, Once Human, Identity V), inicia pelo protocolo/launcher `LoadingBayLauncher.exe` e monitora o processo do jogo. |
+| Xbox / Microsoft Store | Detecta jogos em `XboxGames` (`MicrosoftGame.Config`), pacotes da Microsoft Store/Xbox App via AUMID (incluindo Minecraft Launcher, Minecraft Java Edition e Minecraft Bedrock Edition) e inicia via `shell:AppsFolder\<AUMID>`. Monitora o processo Java do Minecraft por argumentos (sem contar GameShelf/NetBeans) e `Minecraft.Windows.exe` no Bedrock. |
+| Roblox | Identifica a versão ativa de `RobloxPlayerBeta.exe` em **Jogos locais** e inicia diretamente o aplicativo desktop (`RobloxPlayerBeta.exe --app`), com opção de abrir o site como alternativa se o cliente não existir. |
+| Outras plataformas | Cadastro manual por executável ou atalho, além de pastas adicionais configuráveis em **Configurações**. |
 
 O monitor verifica os processos aproximadamente a cada dois segundos. Steam e Epic usam a pasta da instalação e exclusões de launchers comuns. Jogos manuais usam o caminho do executável monitorado. Para jogos com launchers intermediários, processos protegidos ou runtimes compartilhados, a identificação depende dos caminhos disponíveis no Windows. Um `javaw.exe` compartilhado pode precisar de uma instalação de runtime exclusiva para identificar o jogo corretamente.
 
@@ -115,7 +117,8 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
 
 - **Modo de demonstração**: o aplicativo distribuído não possui um modo de demonstração selecionável na interface; os testes gráficos (`-Dgameshelf.uiTest=true`) criam jogos de exemplo apenas em um banco temporário.
 - **Processos protegidos e runtimes compartilhados**: jogos com *anti-cheat* restritivo, *launchers* intermediários ou runtimes compartilhados (como `javaw.exe`) podem exigir configuração manual do executável monitorado.
-- **Plataformas experimentais**: a detecção da Riot Games (League of Legends e VALORANT) considera a pasta padrão por unidade e o executável da partida; a validação com instalações reais de jogos ainda é limitada.
+- **Plataformas e validação em hardware real**: a detecção, inicialização e contagem de horas para Steam (múltiplos SSDs), Epic Games e League of Legends foram validadas em Windows 11 com jogos reais instalados; 2XKO (`lion`), VALORANT, Legends of Runeterra e Loading Bay (Marvel Rivals) possuem suporte implementado com metadados reais e cobertura automatizada.
+- **Limitações de jogos com cliente intermediário**: jogos da Riot Games (`League of Legends` via Riot Client), Loading Bay e Minecraft Launcher exibem confirmação da abertura do cliente no rodapé e iniciam a contagem de horas apenas quando o processo real da partida entra em execução. No League of Legends, o `RiotClientServices.exe` é mantido para preservar autenticação e Vanguard.
 - **Sistema operacional**: a detecção automática de lojas e a integração de barra de título nativa visam Windows 10 e 11.
 
 ## Roadmap de desenvolvimento

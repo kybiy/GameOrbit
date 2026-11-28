@@ -58,6 +58,10 @@ final class WindowTest {
                     lib.add(new Game((live ? "steam:" : "local:") + f[0], f[1], live ? "Steam" : "Local", "", "", "", true, "", 0, f == fixtures[0]));
                 window.navigate("Todos os jogos");
                 window.message("Biblioteca de teste");
+                assertNotNull(window.statusManager.node());
+                window.statusManager.beginLaunch(fixtures[0] != null ? lib.snapshot().getFirst() : null);
+                window.statusManager.onMonitorTick(Set.of(lib.snapshot().getFirst().id()), Set.of());
+                assertTrue(window.root.lookup(".status-msg-box") != null);
                 return null;
             });
 
@@ -209,7 +213,7 @@ final class WindowTest {
         ScrollPane scroll = (ScrollPane) side.lookup(".scroll-pane");
         assertFalse(MainWindow.PLATFORMS.contains("Roblox"));
         for (String platform : MainWindow.PLATFORMS) {
-            String title = platform.equals("Local") ? "Jogos locais" : platform;
+            String title = window.i18n.platformName(platform);
             Button button = side.lookupAll(".nav").stream().map(Button.class::cast)
                     .filter(b -> title.equals(b.getAccessibleText())).findFirst().orElseThrow();
             double overflow = scroll.getContent().getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();

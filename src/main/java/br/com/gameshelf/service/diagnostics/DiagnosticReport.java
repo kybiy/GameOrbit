@@ -16,8 +16,22 @@ public record DiagnosticReport(
         ProcessDiagnostics.Snapshot processes,
         StorageInfo storage,
         PerformanceInfo performance,
-        List<AppLogger.LogEntry> recentLogs
+        List<AppLogger.LogEntry> recentLogs,
+        List<LaunchInfo> launches
 ) {
+    public record LaunchInfo(
+            Instant timestamp,
+            String platform,
+            String gameId,
+            String gameName,
+            String launchKind,
+            String method,
+            String executableFound,
+            boolean success,
+            int windowsErrorCode,
+            String errorMessage,
+            List<String> monitoredProcesses
+    ) {}
     public record GeneralInfo(
             String appVersion,
             String javaVersion,
@@ -106,6 +120,33 @@ public record DiagnosticReport(
             for (String dir : p.searchedDirs()) {
                 sb.append("    searched: ").append(DiagnosticSanitizer.sanitize(dir, extraSecrets)).append('\n');
             }
+            if (p.riotDetails() != null) {
+                var r = p.riotDetails();
+                if (!r.clientPath().isBlank()) {
+                    sb.append("    riotClient: ").append(DiagnosticSanitizer.sanitize(r.clientPath(), extraSecrets)).append('\n');
+                }
+                for (String pid : r.productIds()) {
+                    sb.append("    riotProduct: ").append(pid).append('\n');
+                }
+            }
+            if (p.loadingBayDetails() != null) {
+                var lb = p.loadingBayDetails();
+                if (!lb.launcherPath().isBlank()) {
+                    sb.append("    loadingBayLauncher: ").append(DiagnosticSanitizer.sanitize(lb.launcherPath(), extraSecrets)).append('\n');
+                }
+                for (String gid : lb.gameIds()) {
+                    sb.append("    loadingBayId: ").append(gid).append('\n');
+                }
+            }
+            if (p.xboxDetails() != null) {
+                var xb = p.xboxDetails();
+                for (String pkg : xb.packagesFound()) {
+                    sb.append("    xboxPackage: ").append(DiagnosticSanitizer.sanitize(pkg, extraSecrets)).append('\n');
+                }
+                for (String appId : xb.appIds()) {
+                    sb.append("    xboxAppId: ").append(DiagnosticSanitizer.sanitize(appId, extraSecrets)).append('\n');
+                }
+            }
             for (String w : p.warnings()) {
                 sb.append("    warning : ").append(DiagnosticSanitizer.sanitize(w, extraSecrets)).append('\n');
             }
@@ -123,6 +164,36 @@ public record DiagnosticReport(
         sb.append("Conflicts      : ").append(processes.conflicts().size()).append('\n');
         for (String c : processes.conflicts()) {
             sb.append("    conflict: ").append(DiagnosticSanitizer.sanitize(c, extraSecrets)).append('\n');
+        }
+        sb.append('\n');
+
+        sb.append("=== Game Launches ===").append('\n');
+        if (launches == null || launches.isEmpty()) {
+            sb.append("None recorded in current session.\n");
+        } else {
+            for (LaunchInfo l : launches) {
+                sb.append("- ").append(ISO.format(l.timestamp()))
+                        .append(" | platform=").append(l.platform())
+                        .append(" | id=").append(l.gameId())
+                        .append(" | kind=").append(l.launchKind())
+                        .append(" | method=").append(l.method())
+                        .append(" | result=").append(l.success() ? "ok" : "error");
+                if (l.windowsErrorCode() != 0) {
+                    sb.append(" | winError=").append(l.windowsErrorCode());
+                }
+                sb.append('\n');
+                if (l.executableFound() != null && !l.executableFound().isBlank()) {
+                    sb.append("    executable: ").append(DiagnosticSanitizer.sanitize(l.executableFound(), extraSecrets)).append('\n');
+                }
+                if (l.errorMessage() != null && !l.errorMessage().isBlank()) {
+                    sb.append("    error     : ").append(DiagnosticSanitizer.sanitize(l.errorMessage(), extraSecrets)).append('\n');
+                }
+                if (l.monitoredProcesses() != null && !l.monitoredProcesses().isEmpty()) {
+                    for (String mp : l.monitoredProcesses()) {
+                        sb.append("    process   : ").append(DiagnosticSanitizer.sanitize(mp, extraSecrets)).append('\n');
+                    }
+                }
+            }
         }
         sb.append('\n');
 
@@ -206,6 +277,25 @@ public record DiagnosticReport(
         sb.append("    \"activeSessionsCount\": ").append(processes.monitoredGames().stream().filter(ProcessDiagnostics.MonitoredGameInfo::activeSession).count()).append(",\n");
         sb.append("    \"conflicts\": ").append(jsonArray(processes.conflicts(), extraSecrets)).append("\n");
         sb.append("  },\n");
+
+        sb.append("  \"launches\": [\n");
+        List<LaunchInfo> safeLaunches = launches == null ? List.of() : launches;
+        for (int i = 0; i < safeLaunches.size(); i++) {
+            var l = safeLaunches.get(i);
+            sb.append("    {\n");
+            sb.append("      \"timestamp\": ").append(q(ISO.format(l.timestamp()))).append(",\n");
+            sb.append("      \"platform\": ").append(q(l.platform())).append(",\n");
+            sb.append("      \"gameId\": ").append(q(l.gameId())).append(",\n");
+            sb.append("      \"launchKind\": ").append(q(l.launchKind())).append(",\n");
+            sb.append("      \"method\": ").append(q(l.method())).append(",\n");
+            sb.append("      \"executableFound\": ").append(q(DiagnosticSanitizer.sanitize(l.executableFound(), extraSecrets))).append(",\n");
+            sb.append("      \"success\": ").append(l.success()).append(",\n");
+            sb.append("      \"windowsErrorCode\": ").append(l.windowsErrorCode()).append(",\n");
+            sb.append("      \"errorMessage\": ").append(q(DiagnosticSanitizer.sanitize(l.errorMessage(), extraSecrets))).append(",\n");
+            sb.append("      \"monitoredProcesses\": ").append(jsonArray(l.monitoredProcesses() == null ? List.of() : l.monitoredProcesses(), extraSecrets)).append("\n");
+            sb.append("    }").append(i + 1 < safeLaunches.size() ? "," : "").append('\n');
+        }
+        sb.append("  ],\n");
 
         sb.append("  \"recentLogs\": [\n");
         for (int i = 0; i < recentLogs.size(); i++) {

@@ -59,10 +59,11 @@
 .side-bottom { -fx-padding: 10 0 0 0; -fx-border-color: -shelf-line transparent transparent transparent; }
 .platform-mark { -fx-background-color: #30394c; -fx-text-fill: #c1cce4; -fx-font-size: 9px; -fx-font-weight: bold; -fx-alignment: center; -fx-min-width: 20; -fx-pref-height: 20; -fx-background-radius: 6; }
 .store-0 { -fx-background-color: #20394b; -fx-text-fill: #9cd7ed; }
-.store-2, .store-6 { -fx-background-color: #482c36; -fx-text-fill: #f0a3ae; }
-.store-3 { -fx-background-color: #213e34; -fx-text-fill: #94d7aa; }
-.store-4, .store-5 { -fx-background-color: #372d4e; -fx-text-fill: #c8aae5; }
-.store-8 { -fx-background-color: #494031; -fx-text-fill: #f4cf85; }
+.store-2, .store-7 { -fx-background-color: #482c36; -fx-text-fill: #f0a3ae; }
+.store-3 { -fx-background-color: #1f364d; -fx-text-fill: #8ec5ff; }
+.store-4 { -fx-background-color: #213e34; -fx-text-fill: #94d7aa; }
+.store-5, .store-6 { -fx-background-color: #372d4e; -fx-text-fill: #c8aae5; }
+.store-9 { -fx-background-color: #494031; -fx-text-fill: #f4cf85; }
 .search-box { -fx-background-color: -shelf-field; -fx-background-radius: 8; -fx-padding: 2 10; }
 .search-box .text-field { -fx-background-color: transparent; -fx-padding: 6 2; -fx-border-color: transparent; }
 .text-field, .text-area { -fx-text-fill: -shelf-ink; -fx-prompt-text-fill: -shelf-muted; -fx-cursor: text; }
@@ -91,6 +92,14 @@
 .accent-text { -fx-text-fill: -shelf-accent; }
 .footer { -fx-background-color: -shelf-side; -fx-border-color: -shelf-line transparent transparent transparent; -fx-padding: 7 18; }
 .monitor-label { -fx-font-size: 11px; }
+.status-msg-box { -fx-min-height: 18; }
+.status-spinner { -fx-progress-color: -shelf-muted; -fx-padding: 0; }
+.status-icon-success .glyph { -fx-stroke: -shelf-green; -fx-stroke-width: 2.2; }
+.status-icon-warning .glyph { -fx-stroke: #f4c15d; -fx-stroke-width: 2.0; }
+.status-icon-error .glyph { -fx-stroke: #ed888f; -fx-stroke-width: 2.0; }
+.root.light .status-icon-success .glyph { -fx-stroke: #187752; }
+.root.light .status-icon-warning .glyph { -fx-stroke: #946200; }
+.root.light .status-icon-error .glyph { -fx-stroke: #b8303b; }
 .bar, .bar-last { -fx-background-color: derive(-shelf-accent,-29%); -fx-background-radius: 5 5 2 2; }
 .bar-last, .calendar-on { -fx-background-color: -shelf-accent; }
 .calendar-off { -fx-background-color: -shelf-field; }

@@ -44,6 +44,32 @@ public final class PlatformDiagnostics {
             List<IgnoredEntry> ignoredGames
     ) {}
 
+    public record RiotDetails(
+            String clientPath,
+            List<String> metadataDirs,
+            List<String> productIds,
+            List<String> installDirs,
+            List<String> executables,
+            List<IgnoredEntry> ignoredGames
+    ) {}
+
+    public record LoadingBayDetails(
+            String launcherPath,
+            List<String> libraryDirs,
+            List<String> gameIds,
+            List<String> gameNames,
+            List<String> executables,
+            List<IgnoredEntry> ignoredGames
+    ) {}
+
+    public record XboxDetails(
+            List<String> searchedDirs,
+            List<String> packagesFound,
+            List<String> appIds,
+            List<String> executables,
+            List<IgnoredEntry> ignoredApps
+    ) {}
+
     public record PlatformReport(
             String canonicalName,
             Health health,
@@ -59,23 +85,37 @@ public final class PlatformDiagnostics {
             List<String> warnings,
             List<String> errors,
             SteamDetails steamDetails,
-            EpicDetails epicDetails
+            EpicDetails epicDetails,
+            RiotDetails riotDetails,
+            LoadingBayDetails loadingBayDetails,
+            XboxDetails xboxDetails
     ) {}
 
     private PlatformDiagnostics() {}
 
     public static List<PlatformReport> inspectAll(Library library, List<String> canonicalPlatforms) {
+        return inspectAll(library, canonicalPlatforms, List.of());
+    }
+
+    public static List<PlatformReport> inspectAll(Library library, List<String> canonicalPlatforms, List<Path> customSearchDirs) {
         Set<Path> steamRoots = new LinkedHashSet<>();
         addPath(steamRoots, Detector.registryValue("HKCU\\Software\\Valve\\Steam", "SteamPath"));
         addPath(steamRoots, Detector.registryValue("HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam", "InstallPath"));
         addPath(steamRoots, Detector.env("ProgramFiles(x86)", "Steam"));
         addPath(steamRoots, Detector.env("ProgramFiles", "Steam"));
+        if (customSearchDirs != null) {
+            for (Path custom : customSearchDirs) {
+                if (custom != null && Files.isDirectory(custom.resolve("steamapps"))) steamRoots.add(custom);
+            }
+        }
 
         Path epicManifests = Path.of(Detector.env("ProgramData", "Epic/EpicGamesLauncher/Data/Manifests"));
         Path robloxVersions = Path.of(Detector.env("LOCALAPPDATA", "Roblox/Versions"));
+        Path riotProgramData = Path.of(Detector.env("ProgramData", "Riot Games"));
         File[] drives = File.listRoots();
 
-        return inspectAll(library, canonicalPlatforms, List.copyOf(steamRoots), epicManifests, robloxVersions, drives);
+        return inspectAll(library, canonicalPlatforms, List.copyOf(steamRoots), epicManifests, robloxVersions,
+                riotProgramData, drives, customSearchDirs == null ? List.of() : customSearchDirs, true);
     }
 
     public static List<PlatformReport> inspectAll(
@@ -86,12 +126,43 @@ public final class PlatformDiagnostics {
             Path robloxVersions,
             File[] riotDrives
     ) {
+        return inspectAll(library, canonicalPlatforms, steamRoots, epicManifests, robloxVersions,
+                Path.of(Detector.env("ProgramData", "Riot Games")), riotDrives, List.of(), false);
+    }
+
+    public static List<PlatformReport> inspectAll(
+            Library library,
+            List<String> canonicalPlatforms,
+            List<Path> steamRoots,
+            Path epicManifests,
+            Path robloxVersions,
+            Path riotProgramData,
+            File[] riotDrives,
+            List<Path> customSearchDirs
+    ) {
+        return inspectAll(library, canonicalPlatforms, steamRoots, epicManifests, robloxVersions,
+                riotProgramData, riotDrives, customSearchDirs, false);
+    }
+
+    private static List<PlatformReport> inspectAll(
+            Library library,
+            List<String> canonicalPlatforms,
+            List<Path> steamRoots,
+            Path epicManifests,
+            Path robloxVersions,
+            Path riotProgramData,
+            File[] riotDrives,
+            List<Path> customSearchDirs,
+            boolean liveHostStore
+    ) {
         List<PlatformReport> out = new ArrayList<>();
         for (String platform : canonicalPlatforms) {
             out.add(switch (platform) {
                 case "Steam" -> inspectSteam(steamRoots);
                 case "Epic Games" -> inspectEpic(epicManifests);
-                case "Riot Games" -> inspectRiot(riotDrives);
+                case "Riot Games" -> inspectRiot(riotProgramData, riotDrives, customSearchDirs);
+                case "Loading Bay" -> inspectLoadingBay(library, riotDrives, customSearchDirs);
+                case "Xbox" -> inspectXbox(library, riotDrives, customSearchDirs, liveHostStore);
                 case "Local" -> inspectLocal(library, robloxVersions);
                 default -> unimplemented(platform);
             });
@@ -155,6 +226,10 @@ public final class PlatformDiagnostics {
                             ignored.add(new IgnoredEntry(name, "Shared runtime / redistributable"));
                             continue;
                         }
+                        if (id.equals("431960")) {
+                            ignored.add(new IgnoredEntry(name, "Non-game software / utility"));
+                            continue;
+                        }
                         Path common = apps.resolve("common").toAbsolutePath().normalize();
                         Path folder = common.resolve(dir).normalize();
                         if (!folder.startsWith(common) || folder.equals(common) || !Files.isDirectory(folder)) {
@@ -204,7 +279,7 @@ public final class PlatformDiagnostics {
                 "Steam", health, DetectorKind.IMPLEMENTED, launcherFound, detected > 0,
                 searched, libs.stream().map(Path::toString).toList(), acfFiles,
                 detected, now, durationMs, List.copyOf(allWarnings), List.copyOf(errors),
-                details, null
+                details, null, null, null, null
         );
     }
 
@@ -290,46 +365,232 @@ public final class PlatformDiagnostics {
                 "Epic Games", health, DetectorKind.IMPLEMENTED, launcherFound, detected > 0,
                 searched, installDirs, itemFiles,
                 detected, now, durationMs, warnings, List.copyOf(errors),
-                null, details
+                null, details, null, null, null
         );
     }
 
-    static PlatformReport inspectRiot(File[] drives) {
+    static PlatformReport inspectRiot(Path riotProgramData, File[] drives, List<Path> customSearchDirs) {
         long start = System.nanoTime();
         Instant now = Instant.now();
         List<String> searched = new ArrayList<>();
+        List<String> manifests = new ArrayList<>();
         List<String> installPaths = new ArrayList<>();
+        List<String> productIds = new ArrayList<>();
+        List<String> executables = new ArrayList<>();
+        List<IgnoredEntry> ignored = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
-        boolean clientFound = false;
-        int detected = 0;
+        List<String> errors = new ArrayList<>();
+
+        String clientPath = "";
+        if (riotProgramData != null) {
+            searched.add(riotProgramData.toString());
+            Path installsJson = riotProgramData.resolve("RiotClientInstalls.json");
+            if (Files.isRegularFile(installsJson)) {
+                manifests.add(installsJson.toString());
+                try {
+                    Map<String, Object> root = ManifestParser.json(Detector.readManifest(installsJson));
+                    String rc = ManifestParser.str(root, "rc_live");
+                    if (rc.isBlank()) rc = ManifestParser.str(root, "rc_default");
+                    if (!rc.isBlank() && Files.isRegularFile(Path.of(rc))) {
+                        clientPath = Path.of(rc).toAbsolutePath().normalize().toString();
+                    }
+                } catch (Exception e) {
+                    warnings.add("RiotClientInstalls.json: " + e.getMessage());
+                }
+            }
+            Path metaDir = riotProgramData.resolve("Metadata");
+            if (Files.isDirectory(metaDir)) {
+                searched.add(metaDir.toString());
+                try (DirectoryStream<Path> entries = Files.newDirectoryStream(metaDir)) {
+                    for (Path entry : entries) {
+                        if (!Files.isDirectory(entry)) continue;
+                        String folderName = entry.getFileName().toString();
+                        if (folderName.equalsIgnoreCase("Riot Client")
+                                || folderName.equalsIgnoreCase("RiotGamesApi")
+                                || folderName.endsWith(".game_patch")) {
+                            continue;
+                        }
+                        Path yaml = entry.resolve(folderName + ".product_settings.yaml");
+                        if (Files.isRegularFile(yaml)) manifests.add(yaml.toString());
+                        boolean okMarker = Files.isRegularFile(entry.resolve(folderName + ".ok"))
+                                || Files.isRegularFile(entry.resolve(folderName + ".manifest"))
+                                || Files.isRegularFile(entry.resolve(folderName + ".db"));
+                        if (!Files.isRegularFile(yaml) || !okMarker) {
+                            ignored.add(new IgnoredEntry(folderName, "Preview or incomplete metadata"));
+                        }
+                    }
+                } catch (IOException e) {
+                    errors.add("Riot Metadata: " + e.getMessage());
+                }
+            }
+        }
 
         if (drives != null) {
             for (File drive : drives) {
                 Path base = drive.toPath().resolve("Riot Games");
                 searched.add(base.toString());
-                Path client = base.resolve("Riot Client/RiotClientServices.exe");
-                if (!Files.isRegularFile(client)) continue;
-                clientFound = true;
-                installPaths.add(base.toString());
-                for (String[] game : new String[][]{
-                        {"league_of_legends", "League of Legends/Game/League of Legends.exe"},
-                        {"valorant", "VALORANT/live/ShooterGame/Binaries/Win64/VALORANT-Win64-Shipping.exe"}
-                }) {
-                    if (Files.isRegularFile(base.resolve(game[1]))) {
-                        installPaths.add(base.resolve(game[1].split("/")[0]).toString());
-                        detected++;
-                    }
+                if (clientPath.isBlank()) {
+                    Path client = base.resolve("Riot Client/RiotClientServices.exe");
+                    if (Files.isRegularFile(client)) clientPath = client.toAbsolutePath().normalize().toString();
                 }
             }
         }
+        if (customSearchDirs != null) {
+            for (Path custom : customSearchDirs) {
+                if (custom != null) searched.add(custom.toString());
+            }
+        }
 
-        if (clientFound) warnings.add("Experimental detector: checks default <Drive>:\\Riot Games folders.");
-        Health health = clientFound ? Health.WARNING : Health.INACTIVE;
+        List<Game> detected = Detector.riot(riotProgramData, drives, customSearchDirs, warnings::add);
+        for (Game g : detected) {
+            productIds.add(g.id());
+            if (!g.folder().isBlank()) installPaths.add(g.folder());
+            if (!g.executable().isBlank()) executables.add(g.executable());
+        }
+
+        boolean clientFound = !clientPath.isBlank() || !detected.isEmpty();
+        Health health = !errors.isEmpty() ? Health.ERROR : !clientFound ? Health.INACTIVE : !warnings.isEmpty() ? Health.WARNING : Health.SUCCESS;
+        RiotDetails riotDetails = new RiotDetails(
+                clientPath,
+                riotProgramData == null ? List.of() : List.of(riotProgramData.resolve("Metadata").toString()),
+                List.copyOf(productIds),
+                List.copyOf(installPaths),
+                List.copyOf(executables),
+                List.copyOf(ignored)
+        );
         long durationMs = (System.nanoTime() - start) / 1_000_000L;
         return new PlatformReport(
-                "Riot Games", health, DetectorKind.EXPERIMENTAL, clientFound, detected > 0,
-                searched, installPaths, List.of(),
-                detected, now, durationMs, warnings, List.of(), null, null
+                "Riot Games", health, DetectorKind.IMPLEMENTED, clientFound, !detected.isEmpty(),
+                List.copyOf(searched), List.copyOf(installPaths), List.copyOf(manifests),
+                detected.size(), now, durationMs, List.copyOf(warnings), List.copyOf(errors),
+                null, null, riotDetails, null, null
+        );
+    }
+
+    static PlatformReport inspectLoadingBay(Library library, File[] drives, List<Path> customSearchDirs) {
+        long start = System.nanoTime();
+        Instant now = Instant.now();
+        List<String> searched = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        List<String> gameIds = new ArrayList<>();
+        List<String> gameNames = new ArrayList<>();
+        List<String> installPaths = new ArrayList<>();
+        List<String> executables = new ArrayList<>();
+        List<IgnoredEntry> ignored = new ArrayList<>();
+
+        String launcherPath = "";
+        for (String cand : List.of(
+                Detector.env("ProgramFiles", "LoadingBay/LoadingBayLauncher.exe"),
+                Detector.env("ProgramFiles(x86)", "LoadingBay/LoadingBayLauncher.exe")
+        )) {
+            Path p = Path.of(cand);
+            if (Files.isRegularFile(p)) {
+                launcherPath = p.toAbsolutePath().normalize().toString();
+                break;
+            }
+        }
+        String defaultPath = Detector.registryValue("HKCU\\Software\\LoadingBay\\LoadingBayInstaller\\setting", "defaultGamePath");
+        if (!defaultPath.isBlank()) searched.add(defaultPath);
+        if (drives != null) {
+            for (File d : drives) searched.add(d.toPath().resolve("Loading Bay Games").toString());
+        }
+        if (customSearchDirs != null) {
+            for (Path custom : customSearchDirs) {
+                if (custom != null) searched.add(custom.toString());
+            }
+        }
+
+        List<Game> games = new ArrayList<>();
+        if (library != null) {
+            for (Game g : library.snapshot()) {
+                if ("Loading Bay".equals(g.platform()) && g.installed()) {
+                    games.add(g);
+                }
+            }
+        }
+        for (Game g : games) {
+            gameIds.add(g.id());
+            gameNames.add(g.name());
+            if (!g.folder().isBlank()) installPaths.add(g.folder());
+            if (!g.executable().isBlank()) executables.add(g.executable());
+        }
+        for (String dirStr : searched) {
+            try {
+                Path dir = Path.of(dirStr);
+                if (!Files.isDirectory(dir)) continue;
+                try (DirectoryStream<Path> children = Files.newDirectoryStream(dir)) {
+                    for (Path child : children) {
+                        if (!Files.isDirectory(child)) continue;
+                        String norm = child.toAbsolutePath().normalize().toString();
+                        boolean matched = installPaths.stream().anyMatch(p -> p.equalsIgnoreCase(norm));
+                        if (!matched && (dirStr.toLowerCase(Locale.ROOT).contains("loading bay") || Files.isDirectory(child.resolve("loadingbay")))) {
+                            ignored.add(new IgnoredEntry(child.getFileName().toString(), "No valid game executable found"));
+                        }
+                    }
+                }
+            } catch (Exception ignoredEx) {}
+        }
+
+        boolean launcherFound = !launcherPath.isBlank() || !games.isEmpty();
+        Health health = !launcherFound ? Health.INACTIVE : !warnings.isEmpty() ? Health.WARNING : Health.SUCCESS;
+        LoadingBayDetails details = new LoadingBayDetails(
+                launcherPath, List.copyOf(searched), List.copyOf(gameIds),
+                List.copyOf(gameNames), List.copyOf(executables), List.copyOf(ignored)
+        );
+        long durationMs = (System.nanoTime() - start) / 1_000_000L;
+        return new PlatformReport(
+                "Loading Bay", health, DetectorKind.IMPLEMENTED, launcherFound, !games.isEmpty(),
+                List.copyOf(searched), List.copyOf(installPaths), List.of(),
+                games.size(), now, durationMs, List.copyOf(warnings), List.of(),
+                null, null, null, details, null
+        );
+    }
+
+    static PlatformReport inspectXbox(Library library, File[] drives, List<Path> customSearchDirs, boolean liveHostStore) {
+        long start = System.nanoTime();
+        Instant now = Instant.now();
+        Detector.XboxScanResult scan = liveHostStore
+                ? Detector.xboxAndStore(customSearchDirs == null ? List.of() : customSearchDirs)
+                : Detector.xboxAndStore(drives, customSearchDirs == null ? List.of() : customSearchDirs,
+                        null, List.of(), List.of(), List.of());
+
+        List<String> installPaths = new ArrayList<>();
+        List<String> appIds = new ArrayList<>();
+        List<String> executables = new ArrayList<>();
+        for (Game g : scan.games()) {
+            if (!g.folder().isBlank()) installPaths.add(g.folder());
+            if (!g.launchUri().isBlank()) appIds.add(g.launchUri());
+            if (!g.executable().isBlank()) executables.add(g.executable());
+        }
+        int totalCount = scan.games().size();
+        if (library != null) {
+            for (Game g : library.snapshot()) {
+                if ("Xbox".equals(g.platform()) && g.manual() && g.installed()) {
+                    totalCount++;
+                    if (!g.folder().isBlank()) installPaths.add(g.folder());
+                    if (!g.executable().isBlank()) executables.add(g.executable());
+                }
+            }
+        }
+        List<IgnoredEntry> ignored = scan.ignoredApps().stream()
+                .limit(20)
+                .map(i -> new IgnoredEntry(i.name(), i.reason()))
+                .toList();
+        boolean launcherFound = !scan.detectedPackages().isEmpty() || totalCount > 0;
+        Health health = !launcherFound ? Health.INACTIVE : !scan.warnings().isEmpty() ? Health.WARNING : Health.SUCCESS;
+        XboxDetails details = new XboxDetails(
+                scan.searchedDirs(),
+                scan.detectedPackages(),
+                List.copyOf(appIds),
+                List.copyOf(executables),
+                ignored
+        );
+        long durationMs = (System.nanoTime() - start) / 1_000_000L;
+        return new PlatformReport(
+                "Xbox", health, DetectorKind.IMPLEMENTED, launcherFound, totalCount > 0,
+                scan.searchedDirs(), List.copyOf(installPaths), List.of(),
+                totalCount, now, durationMs, scan.warnings(), List.of(),
+                null, null, null, null, details
         );
     }
 
@@ -380,7 +641,7 @@ public final class PlatformDiagnostics {
         return new PlatformReport(
                 "Local", health, DetectorKind.IMPLEMENTED, robloxFound || manualCount > 0, total > 0,
                 searched, installPaths, List.of(),
-                total, now, durationMs, warnings, errors, null, null
+                total, now, durationMs, warnings, errors, null, null, null, null, null
         );
     }
 
@@ -388,7 +649,7 @@ public final class PlatformDiagnostics {
         return new PlatformReport(
                 platform, Health.INACTIVE, DetectorKind.NOT_IMPLEMENTED, false, false,
                 List.of(), List.of(), List.of(),
-                0, Instant.now(), 0L, List.of(), List.of(), null, null
+                0, Instant.now(), 0L, List.of(), List.of(), null, null, null, null, null
         );
     }
 

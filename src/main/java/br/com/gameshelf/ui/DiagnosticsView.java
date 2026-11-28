@@ -220,15 +220,52 @@ public final class DiagnosticsView extends ScrollPane {
             Label sub = label(i18n.t("diag.processes.monitored", procs.monitoredGames().size()), "game-title");
             procPanel.getChildren().add(sub);
             for (var g : procs.monitoredGames()) {
+                String procNames = g.matchedExecutables() == null || g.matchedExecutables().isEmpty()
+                        ? ""
+                        : " · " + String.join(", ", g.matchedExecutables().stream().map(DiagnosticsView::fileNameOnly).toList());
                 String pids = g.pids().isEmpty() ? "" : " · PID: " + g.pids();
                 String statusStr = g.activeSession() && g.sessionStart() != null
-                        ? i18n.t("diag.processes.activeSession", i18n.formatTimeWithSeconds(g.sessionStart())) + pids
+                        ? i18n.t("diag.processes.activeSession", i18n.formatTimeWithSeconds(g.sessionStart())) + procNames + pids
                         : i18n.t("diag.processes.idle") + pids;
                 procPanel.getChildren().add(kv(g.name() + " (" + i18n.platformName(g.platform()) + ")",
-                        (g.targetExecutable().isBlank() ? "—" : g.targetExecutable()) + "  ·  " + statusStr));
+                        (g.targetExecutable().isBlank() ? "—" : DiagnosticSanitizer.sanitize(g.targetExecutable())) + "  ·  " + statusStr));
             }
         }
         body.getChildren().add(procPanel);
+
+        // 3.5b Game Launching
+        VBox launchPanel = panel(i18n.t("diag.launches.title"));
+        List<DiagnosticReport.LaunchInfo> launches = report.launches() == null ? List.of() : report.launches();
+        if (launches.isEmpty()) {
+            launchPanel.getChildren().add(label(i18n.t("diag.launches.empty"), "muted"));
+        } else {
+            for (var l : launches) {
+                if (launchPanel.getChildren().size() > 1) launchPanel.getChildren().add(new Separator());
+                String title = (l.gameName() == null || l.gameName().isBlank() ? l.gameId() : l.gameName())
+                        + "  ·  " + i18n.formatTimeWithSeconds(l.timestamp());
+                launchPanel.getChildren().add(label(title, "game-title"));
+                launchPanel.getChildren().add(kv(i18n.t("diag.launches.platform"), i18n.platformName(l.platform())));
+                launchPanel.getChildren().add(kv(i18n.t("diag.launches.gameId"), l.gameId()));
+                launchPanel.getChildren().add(kv(i18n.t("diag.launches.method"), l.launchKind() + " · " + l.method()));
+                launchPanel.getChildren().add(kv(i18n.t("diag.launches.executable"),
+                        l.executableFound() == null || l.executableFound().isBlank()
+                                ? "—"
+                                : DiagnosticSanitizer.sanitize(l.executableFound())));
+                String resultText = l.success()
+                        ? i18n.t("diag.launches.result.ok")
+                        : i18n.t("diag.launches.result.error",
+                                l.errorMessage() == null || l.errorMessage().isBlank() ? "—" : DiagnosticSanitizer.sanitize(l.errorMessage()));
+                launchPanel.getChildren().add(kv(i18n.t("diag.launches.result"), resultText));
+                if (l.windowsErrorCode() != 0) {
+                    launchPanel.getChildren().add(kv(i18n.t("diag.launches.winError"), Integer.toString(l.windowsErrorCode())));
+                }
+                String monitoredText = l.monitoredProcesses() == null || l.monitoredProcesses().isEmpty()
+                        ? i18n.t("diag.launches.noProcess")
+                        : String.join("\n", l.monitoredProcesses().stream().map(DiagnosticSanitizer::sanitize).toList());
+                launchPanel.getChildren().add(kv(i18n.t("diag.launches.monitoredProcess"), monitoredText));
+            }
+        }
+        body.getChildren().add(launchPanel);
 
         // 3.6 Database & Storage
         var st = report.storage();
@@ -413,6 +450,42 @@ public final class DiagnosticsView extends ScrollPane {
                     kv(i18n.t("diag.platforms.epic.ignored"), ignoredOrNone(e.ignoredGames()))
             );
         }
+        if (p.riotDetails() != null) {
+            var r = p.riotDetails();
+            details.getChildren().addAll(
+                    new Separator(),
+                    label(i18n.t("diag.platforms.riot.title"), "game-title"),
+                    kv(i18n.t("diag.platforms.riot.client"), r.clientPath().isBlank() ? i18n.t("diag.none") : DiagnosticSanitizer.sanitize(r.clientPath())),
+                    kv(i18n.t("diag.platforms.riot.metadata"), listOrNone(r.metadataDirs())),
+                    kv(i18n.t("diag.platforms.riot.products"), listOrNone(r.productIds())),
+                    kv(i18n.t("diag.platforms.riot.exes"), listOrNone(r.executables())),
+                    kv(i18n.t("diag.platforms.riot.ignored"), ignoredOrNone(r.ignoredGames()))
+            );
+        }
+        if (p.loadingBayDetails() != null) {
+            var lb = p.loadingBayDetails();
+            details.getChildren().addAll(
+                    new Separator(),
+                    label(i18n.t("diag.platforms.loadingBay.title"), "game-title"),
+                    kv(i18n.t("diag.platforms.loadingBay.launcher"), lb.launcherPath().isBlank() ? i18n.t("diag.none") : DiagnosticSanitizer.sanitize(lb.launcherPath())),
+                    kv(i18n.t("diag.platforms.loadingBay.dirs"), listOrNone(lb.libraryDirs())),
+                    kv(i18n.t("diag.platforms.loadingBay.ids"), listOrNone(lb.gameIds())),
+                    kv(i18n.t("diag.platforms.loadingBay.games"), listOrNone(lb.gameNames())),
+                    kv(i18n.t("diag.platforms.loadingBay.exes"), listOrNone(lb.executables())),
+                    kv(i18n.t("diag.platforms.loadingBay.ignored"), ignoredOrNone(lb.ignoredGames()))
+            );
+        }
+        if (p.xboxDetails() != null) {
+            var xb = p.xboxDetails();
+            details.getChildren().addAll(
+                    new Separator(),
+                    label(i18n.t("diag.platforms.xbox.title"), "game-title"),
+                    kv(i18n.t("diag.platforms.xbox.packages"), listOrNone(xb.packagesFound())),
+                    kv(i18n.t("diag.platforms.xbox.appIds"), listOrNone(xb.appIds())),
+                    kv(i18n.t("diag.platforms.xbox.exes"), listOrNone(xb.executables())),
+                    kv(i18n.t("diag.platforms.xbox.ignored"), ignoredOrNone(xb.ignoredApps()))
+            );
+        }
 
         VBox card = new VBox(header, details);
         card.getStyleClass().add("panel");
@@ -512,6 +585,13 @@ public final class DiagnosticsView extends ScrollPane {
         StringJoiner j = new StringJoiner("\n");
         for (var item : items) j.add(item.name() + " — " + item.reason());
         return j.toString();
+    }
+
+    private static String fileNameOnly(String path) {
+        if (path == null || path.isBlank()) return "";
+        String norm = path.replace('\\', '/');
+        int idx = norm.lastIndexOf('/');
+        return idx >= 0 ? norm.substring(idx + 1) : norm;
     }
 
     private static Node summaryMetric(String title, String iconName, Label value) {

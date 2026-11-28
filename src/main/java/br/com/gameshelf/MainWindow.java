@@ -31,7 +31,7 @@ import static br.com.gameshelf.ui.Ui.*;
 
 public final class MainWindow {
     static final List<String> PLATFORMS = List.of(
-            "Steam", "Epic Games", "Riot Games", "Xbox", "GOG",
+            "Steam", "Epic Games", "Riot Games", "Loading Bay", "Xbox", "GOG",
             "Ubisoft Connect", "EA App", "Battle.net", "Rockstar Games", "Local", "Outros"
     );
 
@@ -52,7 +52,7 @@ public final class MainWindow {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("gameshelf-library").factory());
 
-    private final Label status;
+    final StatusMessageManager statusManager;
     private final Label monitorLabel;
     private final LibraryView shelf;
     private final BooleanProperty compactMenu = new SimpleBooleanProperty();
@@ -84,7 +84,9 @@ public final class MainWindow {
         this.logger = new AppLogger(data);
         this.logger.info("App", "GameShelf initialized (v" + AppVersion.CURRENT + ")");
         this.diagnosticsService = new DiagnosticsService(library, tracker, art, logger, PLATFORMS);
-        this.status = label(i18n.t("status.preparing"), "muted");
+        this.diagnosticsService.setCustomSearchDirs(this::customSearchDirs);
+        this.statusManager = new StatusMessageManager(i18n, () -> flag("animations", true));
+        this.statusManager.showInfo(i18n.t("status.preparing"));
         this.monitorLabel = label(i18n.t("monitor.active"), "monitor-label");
         this.scanStatus = i18n.t("status.localLibrary");
         this.actions = new GameActions(this);
@@ -121,9 +123,8 @@ public final class MainWindow {
             }
         });
 
-        status.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(status, Priority.ALWAYS);
-        HBox footer = row(10, status, monitorLabel);
+        HBox.setHgrow(statusManager.node(), Priority.ALWAYS);
+        HBox footer = row(10, statusManager.node(), monitorLabel);
         footer.getStyleClass().add("footer");
         root.setBottom(footer);
 
@@ -167,7 +168,7 @@ public final class MainWindow {
             }
         }, 5, 5, TimeUnit.SECONDS);
         if (flag("scanOnStart", true)) scan();
-        else status.setText(scanStatus);
+        else statusManager.showTemporaryInfo(() -> scanStatus);
 
         if (flag("update.auto", true)) {
             monitor.schedule(() -> checkUpdatesAsync(false, null), 2, TimeUnit.SECONDS);
@@ -202,8 +203,7 @@ public final class MainWindow {
         tray.updateTexts(i18n);
         monitorLabel.setText(i18n.t(monitorOk ? "monitor.active" : "monitor.unavailable"));
         refreshScanStatusText();
-        status.setText(scanStatus);
-        status.setTooltip(new Tooltip(scanStatus));
+        statusManager.refreshLanguage();
 
         if (gameId != null) {
             Game g = library.get(gameId);
@@ -531,6 +531,7 @@ public final class MainWindow {
             String code = switch (name) {
                 case "Epic Games" -> "EP";
                 case "Riot Games" -> "RI";
+                case "Loading Bay" -> "LB";
                 case "Battle.net" -> "B";
                 case "Rockstar Games" -> "R★";
                 case "Ubisoft Connect" -> "U";
@@ -586,6 +587,7 @@ public final class MainWindow {
         monitorOk = ok;
         monitorLabel.setText(i18n.t(ok ? "monitor.active" : "monitor.unavailable"));
         var active = tracker.sessions().keySet();
+        statusManager.onMonitorTick(active, tracker.activeLauncherPlatforms());
         if (stage.isShowing() && !stage.isIconified()) {
             if (activity != null && (!active.isEmpty() || !playing.isEmpty())) activity.tick(!playing.equals(active));
             if (root.getCenter() == shelf && (!playing.equals(active) || !active.isEmpty())) shelf.refresh();
@@ -593,14 +595,30 @@ public final class MainWindow {
         }
     }
 
+    List<Path> customSearchDirs() {
+        String raw = library.setting("customSearchDirs", "");
+        if (raw == null || raw.isBlank()) return List.of();
+        List<Path> dirs = new ArrayList<>();
+        for (String line : raw.split("\\R")) {
+            if (line.isBlank()) continue;
+            try {
+                Path p = Path.of(line.strip()).toAbsolutePath().normalize();
+                if (Files.isDirectory(p) && !dirs.contains(p)) dirs.add(p);
+            } catch (InvalidPathException ignored) {
+            }
+        }
+        return List.copyOf(dirs);
+    }
+
     void scan() {
         if (scanning || closing) return;
         scanning = true;
-        status.setText(i18n.t("status.scanning"));
+        statusManager.showLoading(() -> i18n.t("status.scanning"));
         shelf.scanning(true);
+        List<Path> customDirs = customSearchDirs();
         work(() -> {
             try {
-                Detector.Result result = Detector.scan();
+                Detector.Result result = Detector.scan(customDirs);
                 library.merge(result.games(), result.warnings().isEmpty());
                 library.save();
                 lastDetectedCount = result.games().size();
@@ -616,8 +634,7 @@ public final class MainWindow {
                     scanning = false;
                     refreshScanStatusText();
                     shelf.scanning(false);
-                    status.setText(scanStatus);
-                    status.setTooltip(new Tooltip(scanStatus));
+                    statusManager.showTemporaryInfo(() -> scanStatus);
                     shelf.refresh();
                     if (activity != null) activity.update();
                 });
@@ -648,14 +665,11 @@ public final class MainWindow {
     }
 
     void report(Exception e) {
-        Platform.runLater(() -> {
-            status.setText(i18n.t("status.error", e.getMessage()));
-            status.setTooltip(new Tooltip(status.getText()));
-        });
+        Platform.runLater(() -> statusManager.showError(() -> i18n.t("status.error", e.getMessage())));
     }
 
     void message(String text) {
-        status.setText(text);
+        statusManager.showTemporaryInfo(text);
     }
 
     void exit() {
@@ -665,6 +679,7 @@ public final class MainWindow {
 
     void stop() throws Exception {
         closing = true;
+        statusManager.dispose();
         if (diagnosticsView != null) diagnosticsView.dispose();
         tray.close();
         art.close();

@@ -7,6 +7,7 @@ import br.com.gameshelf.ui.UpdateDialog;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 import java.io.*;
@@ -96,6 +97,49 @@ final class SettingsView {
         VBox library = panel(app.i18n.t("settings.library"));
         CheckBox tray = toggle(app, "tray", true, () -> {});
         tray.setDisable(!app.tray.available());
+        VBox customDirsBox = new VBox(6);
+        Runnable rebuildCustomDirs = () -> {
+            customDirsBox.getChildren().clear();
+            String raw = app.library.setting("customSearchDirs", "");
+            List<String> current = new ArrayList<>();
+            for (String line : raw.split("\\R")) {
+                if (!line.isBlank()) current.add(line.strip());
+            }
+            if (current.isEmpty()) {
+                customDirsBox.getChildren().add(label(app.i18n.t("settings.customDirs.empty"), "muted"));
+            } else {
+                for (String dirPath : current) {
+                    Label pathLbl = label(dirPath, "muted");
+                    pathLbl.setWrapText(true);
+                    HBox.setHgrow(pathLbl, Priority.ALWAYS);
+                    Button removeBtn = button(app.i18n.t("settings.customDirs.remove"), null, "quiet", () -> {
+                        List<String> next = current.stream().filter(d -> !d.equalsIgnoreCase(dirPath)).toList();
+                        app.prefer("customSearchDirs", String.join("\n", next));
+                        app.navigate("Configurações");
+                    });
+                    customDirsBox.getChildren().add(row(8, pathLbl, removeBtn));
+                }
+            }
+        };
+        rebuildCustomDirs.run();
+        Button addDirBtn = button(app.i18n.t("settings.customDirs.add"), "folder", "quiet", () -> {
+            DirectoryChooser dc = new DirectoryChooser();
+            dc.setTitle(app.i18n.t("settings.customDirs.chooseTitle"));
+            File chosen = dc.showDialog(app.stage);
+            if (chosen != null && chosen.isDirectory()) {
+                String normalized = chosen.toPath().toAbsolutePath().normalize().toString();
+                String raw = app.library.setting("customSearchDirs", "");
+                Set<String> updated = new LinkedHashSet<>();
+                for (String line : raw.split("\\R")) {
+                    if (!line.isBlank()) updated.add(line.strip());
+                }
+                if (updated.add(normalized)) {
+                    app.prefer("customSearchDirs", String.join("\n", updated));
+                    rebuildCustomDirs.run();
+                    app.scan();
+                }
+            }
+        });
         library.getChildren().addAll(
                 line(app.i18n.t("settings.offline"),toggle(app,"offline",false,()->{NetworkPolicy.offline(app.flag("offline",false));app.art.retry();})),
                 line(app.i18n.t("settings.scanOnStart"), toggle(app, "scanOnStart", true, () -> {})),
@@ -104,7 +148,9 @@ final class SettingsView {
                     app.art.retry();
                     app.shelfArtworkChanged();
                     app.message(app.i18n.t("settings.artworkRetried"));
-                }))
+                })),
+                line(app.i18n.t("settings.customDirs"), addDirBtn),
+                customDirsBox
         );
 
         VBox updates = panel(app.i18n.t("update.section"));
