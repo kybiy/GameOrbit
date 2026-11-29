@@ -9,6 +9,11 @@
     -shelf-accent: #929cff;
     -shelf-on-accent: black;
     -shelf-green: #71d6a6;
+    -shelf-danger: #c9404d;
+    -shelf-danger-hover: #d94e5b;
+    -shelf-danger-soft: rgba(201, 64, 77, 0.16);
+    -shelf-danger-ink: #f38b94;
+    -shelf-warning-soft: rgba(244, 193, 93, 0.16);
     -fx-font-family: "Segoe UI";
     -fx-font-size: 13px;
     -fx-base: -shelf-panel;
@@ -24,6 +29,9 @@
     -shelf-bg: #f2f3f8; -shelf-side: #fafaff; -shelf-panel: #ffffff;
     -shelf-field: #e7eaf2; -shelf-line: #cdd2df; -shelf-ink: #23263a;
     -shelf-muted: #586077; -shelf-green: #187752;
+    -shelf-danger: #c9404d; -shelf-danger-hover: #b8323f;
+    -shelf-danger-soft: rgba(201, 64, 77, 0.12); -shelf-danger-ink: #b8303b;
+    -shelf-warning-soft: rgba(148, 98, 0, 0.12);
 }
 .label, .button, .menu-button, .check-box, .combo-box .list-cell, .list-cell { -fx-text-fill: -shelf-ink; }
 .page { -fx-padding: 24 28 20 28; -fx-spacing: 16; -fx-background-color: -shelf-bg; }
@@ -140,3 +148,63 @@
 .root.light .update-hero-icon .glyph, .dialog-pane.light .update-hero-icon .glyph { -fx-stroke: #1b1e32; }
 .subtle-link { -fx-background-color: transparent; -fx-text-fill: -shelf-muted; -fx-underline: true; }
 .subtle-link:hover { -fx-background-color: transparent; -fx-text-fill: -shelf-ink; }
+.main-shell { -fx-border-color: -shelf-line transparent transparent transparent; -fx-border-width: 1 0 0 0; }
+.button.danger { -fx-background-color: -shelf-danger; -fx-text-fill: white; -fx-font-weight: bold; }
+.button.danger:hover { -fx-background-color: -shelf-danger-hover; }
+.button.danger .glyph { -fx-stroke: white; }
+
+.orbit-dialog-wrapper { -fx-background-color: transparent; }
+.orbit-dialog-card {
+    -fx-background-color: -shelf-panel;
+    -fx-background-radius: 16;
+    -fx-border-color: -shelf-line;
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 22;
+}
+.orbit-dialog-title { -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: -shelf-ink; }
+.orbit-dialog-body { -fx-font-size: 13px; -fx-text-fill: -shelf-muted; }
+.orbit-dialog-icon {
+    -fx-background-color: derive(-shelf-accent, -45%);
+    -fx-background-radius: 12;
+    -fx-min-width: 40; -fx-min-height: 40; -fx-max-width: 40; -fx-max-height: 40;
+}
+.orbit-dialog-icon .glyph { -fx-stroke: -shelf-accent; -fx-stroke-width: 2.1; }
+.root.light .orbit-dialog-icon { -fx-background-color: derive(-shelf-accent, 65%); }
+.root.light .orbit-dialog-icon .glyph { -fx-stroke: #1b1e32; }
+.orbit-dialog-icon.danger, .root.light .orbit-dialog-icon.danger { -fx-background-color: -shelf-danger-soft; }
+.orbit-dialog-icon.danger .glyph, .root.light .orbit-dialog-icon.danger .glyph { -fx-stroke: -shelf-danger-ink; }
+.orbit-dialog-icon.warning, .root.light .orbit-dialog-icon.warning { -fx-background-color: -shelf-warning-soft; }
+.orbit-dialog-icon.warning .glyph { -fx-stroke: #f4c15d; }
+.root.light .orbit-dialog-icon.warning .glyph { -fx-stroke: #946200; }
+
+.tray-menu-wrap { -fx-background-color: transparent; }
+.tray-menu {
+    -fx-background-color: -shelf-panel;
+    -fx-background-radius: 12;
+    -fx-border-color: -shelf-line;
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 8;
+    -fx-min-width: 210;
+}
+.tray-menu-header { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -shelf-muted; -fx-padding: 4 10 6 10; }
+.tray-menu-sep { -fx-padding: 2 4; }
+.tray-menu-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 8 10;
+    -fx-alignment: center-left;
+    -fx-graphic-text-gap: 10;
+    -fx-text-fill: -shelf-ink;
+    -fx-font-size: 13px;
+    -fx-max-width: Infinity;
+    -fx-cursor: hand;
+}
+.tray-menu-item:hover, .tray-menu-item:focused { -fx-background-color: -shelf-field; -fx-border-color: transparent; }
+.tray-menu-item .glyph { -fx-stroke: -shelf-muted; -fx-stroke-width: 1.85; }
+.tray-menu-item:hover .glyph, .tray-menu-item:focused .glyph { -fx-stroke: -shelf-ink; }
+.button.tray-menu-item.danger { -fx-background-color: transparent; -fx-text-fill: -shelf-danger-ink; -fx-font-weight: normal; }
+.button.tray-menu-item.danger .glyph { -fx-stroke: -shelf-danger-ink; }
+.button.tray-menu-item.danger:hover, .button.tray-menu-item.danger:focused { -fx-background-color: -shelf-danger-soft; -fx-text-fill: -shelf-danger-ink; }

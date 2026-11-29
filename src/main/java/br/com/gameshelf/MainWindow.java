@@ -81,6 +81,8 @@ public final class MainWindow {
         NetworkPolicy.offline(Boolean.parseBoolean(library.setting("offline","false")));
         this.art = new Artwork(data);
         this.art.limit(Integer.parseInt(library.setting("cacheMb", "256")));
+        this.art.setGridDbKeySupplier(() -> library.setting("gridDbKey", ""));
+        this.art.setSteamRootsSupplier(() -> Detector.steamRoots(customSearchDirs()));
         this.logger = new AppLogger(data);
         this.logger.info("App", "GameOrbit initialized (v" + AppVersion.CURRENT + ")");
         this.diagnosticsService = new DiagnosticsService(library, tracker, art, logger, PLATFORMS);
@@ -93,6 +95,7 @@ public final class MainWindow {
         this.shelf = new LibraryView(this);
 
         Scene scene = new Scene(root);
+        root.getStyleClass().add("main-shell");
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/css/gameshelf.css")).toExternalForm());
         stage.setScene(scene);
         stage.setTitle(i18n.t("app.name"));
@@ -147,7 +150,9 @@ public final class MainWindow {
             stage.show();
             stage.setIconified(false);
             stage.toFront();
+            themeCaption();
         }, this::exit);
+        tray.applyTheme(root.getScene().getStylesheets(), flag("light", false), root.getStyle());
         Platform.setImplicitExit(false);
         stage.show();
         stage.centerOnScreen();
@@ -186,14 +191,22 @@ public final class MainWindow {
 
     private static double linear(double c){return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);}
     void applyTheme() {
+        boolean light = flag("light", false);
         root.getStyleClass().remove("light");
-        if (flag("light", false)) root.getStyleClass().add("light");
-        themeCaption();
+        if (light) root.getStyleClass().add("light");
         String accent=library.setting("accent","#929cff");
         if(!accent.matches("#[0-9a-fA-F]{6}"))accent="#929cff";
         var c=javafx.scene.paint.Color.web(accent);
         double y=.2126*linear(c.getRed())+.7152*linear(c.getGreen())+.0722*linear(c.getBlue());
         root.setStyle("-shelf-accent: "+accent+"; -shelf-on-accent: "+(y>.179?"black":"white")+";");
+        themeCaption();
+        if (root.getScene() != null) {
+            tray.applyTheme(root.getScene().getStylesheets(), light, root.getStyle());
+        }
+    }
+
+    void refreshWindowChrome() {
+        themeCaption();
     }
 
     void applyLanguage(LanguagePreference pref) {
@@ -289,12 +302,12 @@ public final class MainWindow {
                     availableUpdate = null;
                     updateBadgeVisible.set(false);
                     if (manual) {
-                        actions.alert(Alert.AlertType.INFORMATION, i18n.t("update.section"),
-                                i18n.t("update.upToDate", "v" + AppVersion.CURRENT)).showAndWait();
+                        actions.message(GameOrbitDialog.Kind.INFO, i18n.t("update.section"),
+                                i18n.t("update.upToDate", "v" + AppVersion.CURRENT));
                     }
                 } else if (manual) {
                     String key = result.status() == UpdateService.Status.RATE_LIMITED ? "update.rateLimited" : "update.error";
-                    actions.alert(Alert.AlertType.WARNING, i18n.t("update.section"), i18n.t(key)).showAndWait();
+                    actions.message(GameOrbitDialog.Kind.WARNING, i18n.t("update.section"), i18n.t(key));
                 }
                 if (onFinished != null) onFinished.accept(result);
             });
@@ -673,8 +686,15 @@ public final class MainWindow {
     }
 
     void exit() {
-        Alert a = actions.alert(Alert.AlertType.CONFIRMATION, i18n.t("exit.confirm.title"), i18n.t("exit.confirm.body"));
-        if (a.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) Platform.exit();
+        if (GameOrbitDialog.confirmExit(
+                stage,
+                root.getScene().getStylesheets(),
+                flag("light", false),
+                root.getStyle(),
+                flag("animations", true),
+                i18n)) {
+            Platform.exit();
+        }
     }
 
     void stop() throws Exception {

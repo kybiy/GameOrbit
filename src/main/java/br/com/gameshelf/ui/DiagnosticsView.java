@@ -231,7 +231,29 @@ public final class DiagnosticsView extends ScrollPane {
                         (g.targetExecutable().isBlank() ? "—" : DiagnosticSanitizer.sanitize(g.targetExecutable())) + "  ·  " + statusStr));
             }
         }
+        procPanel.getChildren().add(label(i18n.t("diag.artwork.tftNote"), "muted"));
         body.getChildren().add(procPanel);
+
+        // 3.5b Artwork Resolution
+        VBox artPanel = panel(i18n.t("diag.artwork.title"));
+        List<Artwork.LookupRecord> artLookups = report.artworkLookups() == null ? List.of() : report.artworkLookups();
+        if (artLookups.isEmpty()) {
+            artPanel.getChildren().add(label(i18n.t("diag.artwork.empty"), "muted"));
+        } else {
+            long okCount = artLookups.stream().filter(r -> r.result().startsWith("HIT")).count();
+            artPanel.getChildren().add(label(i18n.t("diag.artwork.summary", okCount, artLookups.size()), "muted"));
+            for (var r : artLookups) {
+                String value = "%s · %s · %s · cache=%s · HTTP %d · %s".formatted(
+                        r.result(),
+                        DiagnosticSanitizer.sanitize(r.source()),
+                        DiagnosticSanitizer.sanitize(r.identifier()),
+                        r.cacheUsed(),
+                        r.httpStatus(),
+                        DiagnosticSanitizer.sanitize(r.reason()));
+                artPanel.getChildren().add(kv(r.gameName() + " [" + r.kind() + "]", value));
+            }
+        }
+        body.getChildren().add(artPanel);
 
         // 3.5b Game Launching
         VBox launchPanel = panel(i18n.t("diag.launches.title"));

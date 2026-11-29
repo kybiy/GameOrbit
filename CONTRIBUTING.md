@@ -63,6 +63,12 @@ Para validar também a interface em uma sessão gráfica (gera capturas em `targ
 mvn "-Dgameshelf.uiTest=true" test
 ```
 
+Para gerar pacotes locais no Windows (`.zip` portátil ou `.exe` com WiX Toolset 3.11+ / WiX 4+):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
+```
+
 ## 4. Commits e Pull Requests
 
 - Revise suas alterações com `git status` e `git diff` antes de fazer commit.

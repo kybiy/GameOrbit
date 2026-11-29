@@ -1,6 +1,7 @@
 package br.com.gameshelf;
 
 import br.com.gameshelf.ui.Artwork;
+import br.com.gameshelf.ui.GameOrbitDialog;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
@@ -19,20 +20,36 @@ final class GameActions {
         this.app = app;
     }
 
-    Alert alert(Alert.AlertType type, String title, String body) {
-        Alert a = new Alert(type, body);
-        a.setTitle(app.i18n.t("app.name"));
-        a.setHeaderText(title);
-        style(a);
-        return a;
+    void message(GameOrbitDialog.Kind kind, String title, String body) {
+        GameOrbitDialog.message(
+                app.stage,
+                app.root.getScene().getStylesheets(),
+                app.flag("light", false),
+                app.root.getStyle(),
+                app.flag("animations", true),
+                kind, title, body, app.i18n.t("common.ok")
+        );
+    }
+
+    boolean confirm(GameOrbitDialog.Kind kind, String iconName, String title, String body, String confirmLabel, boolean danger) {
+        return GameOrbitDialog.confirm(
+                app.stage,
+                app.root.getScene().getStylesheets(),
+                app.flag("light", false),
+                app.root.getStyle(),
+                app.flag("animations", true),
+                kind, iconName, title, body, app.i18n.t("common.cancel"), confirmLabel, danger
+        );
     }
 
     private void style(Dialog<?> dialog) {
-        dialog.initOwner(app.stage);
-        var pane = dialog.getDialogPane();
-        pane.getStylesheets().setAll(app.root.getScene().getStylesheets());
-        if (app.flag("light", false)) pane.getStyleClass().add("light");
-        pane.setStyle(app.root.getStyle());
+        GameOrbitDialog.styleStandardDialog(
+                dialog,
+                app.stage,
+                app.root.getScene().getStylesheets(),
+                app.flag("light", false),
+                app.root.getStyle()
+        );
     }
 
     private static MenuItem item(String title, Runnable action) {
@@ -49,9 +66,13 @@ final class GameActions {
                 item(app.i18n.t("actions.menu.details"), () -> app.details(g)),
                 item(app.i18n.t(g.favorite() ? "activity.fav.remove" : "activity.fav.add"), () -> favorite(g)),
                 new SeparatorMenuItem(),
+                item(app.i18n.t("actions.menu.fetchCover"), () -> autoFetchArt(g, Artwork.Kind.COVER)),
+                item(app.i18n.t("actions.menu.fetchBanner"), () -> autoFetchArt(g, Artwork.Kind.BANNER)),
+                item(app.i18n.t("actions.menu.searchGridDb"), () -> searchArt(g)),
                 item(app.i18n.t("actions.menu.changeCover"), () -> chooseArt(g, Artwork.Kind.COVER)),
                 item(app.i18n.t("actions.menu.changeBanner"), () -> chooseArt(g, Artwork.Kind.BANNER)),
-                item(app.i18n.t("actions.menu.searchGridDb"), () -> searchArt(g)),
+                item(app.i18n.t("actions.menu.restoreArt"), () -> restoreArt(g)),
+                new SeparatorMenuItem(),
                 item(app.i18n.t("actions.menu.monitorOther"), () -> monitor(g))
         );
         if (!g.monitorOverride().isBlank())
@@ -94,16 +115,15 @@ final class GameActions {
                 javafx.application.Platform.runLater(() -> {
                     app.statusManager.failLaunch(g.id(), () -> app.i18n.t("status.error", errorText));
                     if (g.robloxPlayer()) {
-                        Alert fallback = alert(Alert.AlertType.CONFIRMATION,
+                        if (confirm(GameOrbitDialog.Kind.WARNING, "warning",
                                 app.i18n.t("launcher.err.robloxFallbackTitle"),
-                                errorText);
-                        ButtonType openWeb = new ButtonType(app.i18n.t("launcher.err.robloxOpenWeb"), ButtonBar.ButtonData.YES);
-                        fallback.getButtonTypes().setAll(openWeb, ButtonType.CANCEL);
-                        if (fallback.showAndWait().orElse(ButtonType.CANCEL) == openWeb) {
+                                errorText,
+                                app.i18n.t("launcher.err.robloxOpenWeb"),
+                                false)) {
                             app.work(() -> Launcher.openRobloxWebsite(app.i18n));
                         }
                     } else {
-                        alert(Alert.AlertType.ERROR, app.i18n.t("launcher.err.dialogTitle", g.name()), errorText).showAndWait();
+                        message(GameOrbitDialog.Kind.DANGER, app.i18n.t("launcher.err.dialogTitle", g.name()), errorText);
                     }
                 });
             }
@@ -128,40 +148,52 @@ final class GameActions {
     }
 
     private void searchArt(Game g) {
-        String key = app.library.setting("gridDbKey", "");
+        String key = GridDb.cleanKey(app.library.setting("gridDbKey", ""));
         if (key.isBlank()) {
-            alert(Alert.AlertType.INFORMATION, app.i18n.t("actions.griddb.noKeyTitle"), app.i18n.t("actions.griddb.noKeyBody")).showAndWait();
+            message(GameOrbitDialog.Kind.INFO, app.i18n.t("actions.griddb.noKeyTitle"), app.i18n.t("actions.griddb.noKeyBody"));
             return;
         }
-        TextInputDialog search = new TextInputDialog(g.name());
+        TextInputDialog search = new TextInputDialog(br.com.gameshelf.ui.TitleNormalizer.searchQueries(g).stream().findFirst().orElse(g.name()));
         search.setHeaderText(app.i18n.t("actions.griddb.searchHeader"));
         style(search);
         search.showAndWait().filter(query -> !query.isBlank()).ifPresent(query -> app.work(() -> {
             GridDb service = new GridDb(key);
-            var found = service.search(query);
-            javafx.application.Platform.runLater(() -> {
-                if (found.isEmpty()) {
-                    app.message(app.i18n.t("actions.griddb.noMatches"));
-                    return;
-                }
-                ChoiceDialog<GridDb.Match> choice = new ChoiceDialog<>(found.getFirst(), found);
-                style(choice);
-                choice.setHeaderText(app.i18n.t("actions.griddb.selectEdition", g.name()));
-                choice.showAndWait().ifPresent(match -> {
-                    String coverLabel = app.i18n.t("actions.griddb.cover");
-                    String bannerLabel = app.i18n.t("actions.griddb.banner");
-                    var type = new ChoiceDialog<>(coverLabel, List.of(coverLabel, bannerLabel));
-                    style(type);
-                    type.setHeaderText(app.i18n.t("actions.griddb.imageType"));
-                    type.showAndWait().ifPresent(value -> {
-                        boolean cover = value.equals(coverLabel);
-                        app.work(() -> {
-                            var images = service.images(match.id(), cover);
-                            javafx.application.Platform.runLater(() -> selectArt(g, cover ? Artwork.Kind.COVER : Artwork.Kind.BANNER, images));
+            try {
+                var found = service.search(query);
+                javafx.application.Platform.runLater(() -> {
+                    if (found.isEmpty()) {
+                        app.message(app.i18n.t("actions.griddb.noMatches"));
+                        return;
+                    }
+                    ChoiceDialog<GridDb.Match> choice = new ChoiceDialog<>(found.getFirst(), found);
+                    style(choice);
+                    choice.setHeaderText(app.i18n.t("actions.griddb.selectEdition", g.name()));
+                    choice.showAndWait().ifPresent(match -> {
+                        String coverLabel = app.i18n.t("actions.griddb.cover");
+                        String bannerLabel = app.i18n.t("actions.griddb.banner");
+                        var type = new ChoiceDialog<>(coverLabel, List.of(coverLabel, bannerLabel));
+                        style(type);
+                        type.setHeaderText(app.i18n.t("actions.griddb.imageType"));
+                        type.showAndWait().ifPresent(value -> {
+                            boolean cover = value.equals(coverLabel);
+                            app.work(() -> {
+                                var images = service.images(match.id(), cover);
+                                javafx.application.Platform.runLater(() -> selectArt(g, cover ? Artwork.Kind.COVER : Artwork.Kind.BANNER, images));
+                            });
                         });
                     });
                 });
-            });
+            } catch (GridDb.GridDbException ge) {
+                javafx.application.Platform.runLater(() -> {
+                    if (ge.statusCode() == 401 || ge.statusCode() == 403) {
+                        app.statusManager.showError(() -> app.i18n.t("settings.steamGridDb.status.invalid"));
+                    } else if (ge.statusCode() == 429) {
+                        app.statusManager.showWarning(() -> app.i18n.t("settings.steamGridDb.status.rateLimited"));
+                    } else {
+                        app.statusManager.showError(ge::getMessage);
+                    }
+                });
+            }
         }));
     }
 
@@ -200,6 +232,90 @@ final class GameActions {
         app.changed();
     }
 
+    void autoFetchArt(Game g, Artwork.Kind kind) {
+        String key = (kind == Artwork.Kind.COVER ? "cover." : "banner.") + g.id();
+        String existing = app.library.setting(key, "");
+        if (!existing.isBlank()) {
+            if (!confirm(GameOrbitDialog.Kind.WARNING, "warning",
+                    app.i18n.t("actions.art.confirmReplaceTitle"),
+                    app.i18n.t("actions.art.confirmReplaceBody", g.name()),
+                    app.i18n.t("common.ok"),
+                    false)) {
+                return;
+            }
+            app.library.settingValue(key, "");
+        }
+        app.art.clearMiss(g.id(), kind);
+        app.statusManager.showLoading(() -> app.i18n.t("actions.art.fetchingOne", g.name()));
+        app.work(() -> {
+            var resolved = app.art.resolveNow(g, kind, "");
+            javafx.application.Platform.runLater(() -> {
+                app.shelfArtworkChanged();
+                app.changed();
+                if (resolved != null) {
+                    app.statusManager.showSuccess(() -> app.i18n.t("actions.art.fetchedOne", g.name()));
+                } else {
+                    app.statusManager.showTemporaryInfo(() -> app.i18n.t("actions.art.notFoundOne", g.name()));
+                }
+            });
+        });
+    }
+
+    void restoreArt(Game g) {
+        app.library.settingValue("cover." + g.id(), "");
+        app.library.settingValue("banner." + g.id(), "");
+        app.art.clearMiss(g.id(), Artwork.Kind.COVER);
+        app.art.clearMiss(g.id(), Artwork.Kind.BANNER);
+        app.shelfArtworkChanged();
+        app.changed();
+        app.statusManager.showTemporaryInfo(() -> app.i18n.t("actions.art.restored", g.name()));
+    }
+
+    void fetchMissingCovers() {
+        List<Game> missing = app.library.snapshot().stream()
+                .filter(g -> app.library.setting("cover." + g.id(), "").isBlank()
+                        && !app.art.hasCachedOrCustom(g, Artwork.Kind.COVER, ""))
+                .toList();
+        if (missing.isEmpty()) {
+            app.statusManager.showTemporaryInfo(() -> app.i18n.t("actions.art.noneMissing"));
+            return;
+        }
+        Set<String> targetIds = new HashSet<>();
+        missing.forEach(g -> targetIds.add(g.id()));
+        app.art.clearMissesFor(targetIds);
+        app.statusManager.showLoading(() -> app.i18n.t("actions.art.fetchingMissing", missing.size()));
+        app.work(() -> {
+            int recovered = 0;
+            for (Game g : missing) {
+                if (app.art.resolveNow(g, Artwork.Kind.COVER, "") != null) {
+                    recovered++;
+                }
+            }
+            int foundCount = recovered;
+            boolean authFailed = foundCount == 0 && app.art.diagnosticRecords().stream()
+                    .anyMatch(r -> targetIds.contains(r.gameId())
+                            && r.kind() == Artwork.Kind.COVER
+                            && (r.httpStatus() == 401 || r.httpStatus() == 403));
+            boolean rateLimited = foundCount == 0 && app.art.diagnosticRecords().stream()
+                    .anyMatch(r -> targetIds.contains(r.gameId())
+                            && r.kind() == Artwork.Kind.COVER
+                            && r.httpStatus() == 429);
+            javafx.application.Platform.runLater(() -> {
+                app.shelfArtworkChanged();
+                app.changed();
+                if (authFailed) {
+                    app.statusManager.showError(() -> app.i18n.t("settings.steamGridDb.status.invalid"));
+                } else if (rateLimited) {
+                    app.statusManager.showWarning(() -> app.i18n.t("settings.steamGridDb.status.rateLimited"));
+                } else if (foundCount > 0) {
+                    app.statusManager.showSuccess(() -> app.i18n.t("actions.art.missingResult", foundCount, missing.size()));
+                } else {
+                    app.statusManager.showTemporaryInfo(() -> app.i18n.t("actions.art.missingResult", foundCount, missing.size()));
+                }
+            });
+        });
+    }
+
     private void monitor(Game g) {
         Path p = file(app.i18n.t("actions.monitor.selectTitle"), app.i18n.t("actions.monitor.exeFilter"), "*.exe");
         if (p != null) {
@@ -209,8 +325,11 @@ final class GameActions {
     }
 
     private void remove(Game g) {
-        if (alert(Alert.AlertType.CONFIRMATION, app.i18n.t("actions.remove.title", g.name()), app.i18n.t("actions.remove.body"))
-                .showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+        if (confirm(GameOrbitDialog.Kind.DANGER, "warning",
+                app.i18n.t("actions.remove.title", g.name()),
+                app.i18n.t("actions.remove.body"),
+                app.i18n.t("actions.remove.confirm"),
+                true)) {
             app.library.remove(g.id());
             app.changed();
         }
@@ -236,11 +355,11 @@ final class GameActions {
         String path = absolute.toString(), filename = absolute.getFileName().toString();
         String extension = filename.toLowerCase(Locale.ROOT);
         if (!Files.isRegularFile(absolute) || !(extension.endsWith(".exe") || extension.endsWith(".lnk"))) {
-            alert(Alert.AlertType.WARNING, app.i18n.t("actions.add.invalidTitle"), app.i18n.t("actions.add.invalidBody")).showAndWait();
+            message(GameOrbitDialog.Kind.WARNING, app.i18n.t("actions.add.invalidTitle"), app.i18n.t("actions.add.invalidBody"));
             return;
         }
         if (app.library.snapshot().stream().anyMatch(g -> g.executable().equalsIgnoreCase(path))) {
-            alert(Alert.AlertType.INFORMATION, app.i18n.t("actions.add.duplicateTitle"), app.i18n.t("actions.add.duplicateBody")).showAndWait();
+            message(GameOrbitDialog.Kind.INFO, app.i18n.t("actions.add.duplicateTitle"), app.i18n.t("actions.add.duplicateBody"));
             return;
         }
 

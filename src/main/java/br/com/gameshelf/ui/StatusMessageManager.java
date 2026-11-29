@@ -310,7 +310,7 @@ public final class StatusMessageManager {
                 p.clientNotified = true;
                 pendingLaunches.remove(p.gameId);
                 if (p.timeoutHandle != null) p.timeoutHandle.cancel();
-                String key = "riot:league_of_legends".equals(p.gameId)
+                String key = "riot:league_of_legends".equals(p.gameId) || "riot:teamfighttactics".equals(p.gameId)
                         ? "launcher.status.lolRiotClient"
                         : "launcher.status.clientOpened";
                 showSuccess(() -> i18n.t(key, p.gameName));

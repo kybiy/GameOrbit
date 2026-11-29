@@ -19,6 +19,10 @@ public final class Detector {
                     "Game/League of Legends.exe",
                     "League of Legends.exe"
             )),
+            new RiotProductSpec("teamfighttactics", "Teamfight Tactics", List.of(
+                    "Game/League of Legends.exe",
+                    "League of Legends.exe"
+            )),
             new RiotProductSpec("valorant", "VALORANT", List.of(
                     "live/ShooterGame/Binaries/Win64/VALORANT-Win64-Shipping.exe",
                     "ShooterGame/Binaries/Win64/VALORANT-Win64-Shipping.exe"
@@ -116,11 +120,12 @@ public final class Detector {
         return scan(List.of());
     }
 
-    public static Result scan(List<Path> customSearchDirs) {
+    public static List<Path> steamRoots() {
+        return steamRoots(List.of());
+    }
+
+    public static List<Path> steamRoots(List<Path> customSearchDirs) {
         List<Path> customDirs = normalizeDirs(customSearchDirs);
-        List<Game> out = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
-        Consumer<String> warn = errors::add;
         Set<Path> roots = new LinkedHashSet<>();
         String reg = registryValue("HKCU\\Software\\Valve\\Steam", "SteamPath");
         add(roots, reg);
@@ -135,7 +140,15 @@ public final class Detector {
                 roots.add(maybeSteam);
             }
         }
-        for (Path root : roots) {
+        return List.copyOf(roots);
+    }
+
+    public static Result scan(List<Path> customSearchDirs) {
+        List<Path> customDirs = normalizeDirs(customSearchDirs);
+        List<Game> out = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        Consumer<String> warn = errors::add;
+        for (Path root : steamRoots(customDirs)) {
             try { out.addAll(steam(root, warn)); } catch (Exception e) { warn.accept("Steam: " + e.getMessage()); }
         }
         try { out.addAll(epic(Path.of(env("ProgramData", "Epic/EpicGamesLauncher/Data/Manifests")), warn)); } catch (Exception e) { warn.accept("Epic: " + e.getMessage()); }
@@ -366,7 +379,6 @@ public final class Detector {
                         int dot = folderName.lastIndexOf('.');
                         if (dot <= 0) continue;
                         String product = folderName.substring(0, dot).toLowerCase(Locale.ROOT);
-                        if (product.equals("teamfighttactics")) continue; // Shares LoL client; standalone dir absent
                         Path yaml = entry.resolve(folderName + ".product_settings.yaml");
                         boolean installedMarker = Files.isRegularFile(entry.resolve(folderName + ".ok"))
                                 || Files.isRegularFile(entry.resolve(folderName + ".manifest"))
@@ -377,9 +389,23 @@ public final class Detector {
                             String content = readManifest(yaml);
                             String rawInstallPath = extractYamlScalar(content, "product_install_full_path");
                             String shortcutName = extractYamlScalar(content, "shortcut_name");
-                            if (rawInstallPath.isBlank()) continue;
-                            Path installDir = Path.of(rawInstallPath).toAbsolutePath().normalize();
-                            if (!Files.isDirectory(installDir)) continue;
+                            Path installDir = rawInstallPath.isBlank() ? null : Path.of(rawInstallPath).toAbsolutePath().normalize();
+                            if ((installDir == null || !Files.isDirectory(installDir)) && product.equals("teamfighttactics")) {
+                                String dep = extractYamlScalar(content, "product_dependency");
+                                if (!dep.isBlank()) {
+                                    Path depYaml = metadataDir.resolve(dep).resolve(dep + ".product_settings.yaml");
+                                    if (Files.isRegularFile(depYaml)) {
+                                        String depPath = extractYamlScalar(readManifest(depYaml), "product_install_full_path");
+                                        if (!depPath.isBlank()) {
+                                            installDir = Path.of(depPath).toAbsolutePath().normalize();
+                                        }
+                                    }
+                                    if ((installDir == null || !Files.isDirectory(installDir)) && byId.containsKey("riot:league_of_legends")) {
+                                        installDir = Path.of(byId.get("riot:league_of_legends").folder()).toAbsolutePath().normalize();
+                                    }
+                                }
+                            }
+                            if (installDir == null || !Files.isDirectory(installDir)) continue;
                             Path exe = resolveRiotExecutable(product, installDir);
                             if (exe == null) continue;
                             String displayName = resolveRiotDisplayName(product, shortcutName, installDir);
@@ -437,6 +463,7 @@ public final class Detector {
         for (Path base : riotRoots) {
             if (!Files.isDirectory(base)) continue;
             for (RiotProductSpec spec : RIOT_PRODUCTS) {
+                if (spec.productId().equals("teamfighttactics")) continue; // Requires explicit Riot metadata evidence
                 if (byId.containsKey("riot:" + spec.productId())) continue;
                 for (String folderCandidate : riotFolderCandidates(spec.productId())) {
                     Path installDir = base.resolve(folderCandidate).toAbsolutePath().normalize();

@@ -156,7 +156,8 @@ public final class DiagnosticsService {
                 storage,
                 perf,
                 logger.entries(),
-                launches
+                launches,
+                artwork.diagnosticRecords()
         );
     }
 

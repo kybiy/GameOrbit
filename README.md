@@ -7,11 +7,29 @@
 > **Universal Game Library & Playtime Tracker** — *Your entire gaming universe.*  
 > **Status do projeto (Alpha):** `v0.1.0-alpha.2` *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
 
-Biblioteca de jogos para Windows 10 e 11, com interface JavaFX em português e inglês. Reúne jogos detectados no computador e cadastros manuais. O monitor registra sessões inclusive quando o jogo é iniciado fora do GameOrbit.
+Biblioteca de jogos para Windows 10 e 11, com interface JavaFX em português e inglês. Trata-se de uma **iniciativa gratuita e de código aberto, desenvolvida por um estudante de Ciência da Computação**, para reunir jogos detectados no computador e cadastros manuais com contagem automática de horas — inclusive quando o jogo é iniciado fora do GameOrbit.
+
+## Capturas de tela
+
+<p align="center">
+  <img src="docs/screenshots/library.png" alt="Biblioteca principal do GameOrbit" width="48%">
+  <img src="docs/screenshots/details.png" alt="Tela de detalhes e estatísticas do GameOrbit" width="48%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/splash.png" alt="Splash Screen animada" width="38%">
+  <img src="docs/screenshots/tray-menu.png" alt="Menu moderno da bandeja do Windows" width="22%">
+  <img src="docs/screenshots/exit-dialog.png" alt="Diálogo de confirmação de encerramento" width="34%">
+</p>
+
+## Requisitos do sistema
+
+- **Sistema operacional**: Windows 10 ou Windows 11 (x64)
+- **Para usuários finais (instalador `.exe` ou versão portátil `.zip`)**: **nenhum requisito extra** — o runtime Java já vai embutido no pacote
+- **Para compilar pelo código-fonte**: JDK 21+ (ex.: Eclipse Temurin 21) e Apache Maven 3.9+
 
 ## Download e instalação no Windows
 
-Baixe a versão mais recente em **[GitHub Releases](https://github.com/kybiy/GameOrbit/releases/latest)** (ou consulte o [CHANGELOG](CHANGELOG.md)):
+Baixe a versão mais recente em **[GitHub Releases](https://github.com/kybiy/GameOrbit/releases)** (ou consulte o [CHANGELOG](CHANGELOG.md)):
 
 - **Instalador (`GameOrbit-*-win-x64.exe`)**: instalação por usuário (sem exigir administrador), com atalho no Menu Iniciar, opção de atalho na Área de Trabalho e desinstalador no Windows. Não requer Java instalado e preserva atualizações a partir do GameShelf.
 - **Versão portátil (`GameOrbit-*-portable-win-x64.zip`)**: extraia o ZIP e execute `GameOrbit.exe` diretamente, sem instalação.
@@ -37,14 +55,15 @@ java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0.jar
 
 O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é usado nos testes. O Windows mantém os controles nativos de movimentação, redimensionamento e maximização da janela.
 
-## Usar a biblioteca
+## Usar a biblioteca e recursos principais
 
+- **Splash Screen e interface integrada**: tela de abertura animada com efeito orbital 3D, barra de título nativa integrada ao tema escuro/claro no Windows 11, menu moderno da bandeja do Windows e diálogos arredondados padronizados.
 - **Todos os jogos** exibe capas em uma grade responsiva ou em lista. Pesquise pelo nome, filtre por plataforma e instalação e ordene por nome, tempo, sessão ou adição. Favoritos e recentes têm páginas próprias.
 - Clique em uma capa para abrir os detalhes. O botão **Jogar** também aparece ao passar o mouse sobre a capa de um jogo instalado. O menu de contexto reúne favoritos, imagens, monitoramento e remoção de cadastros manuais.
 - **Adicionar jogo** aceita executáveis e atalhos do Windows. Também é possível soltá-los na biblioteca. As opções adicionais incluem plataforma, pastas, argumentos (um por linha), executável monitorado, arte e horas iniciais. Para atalhos, o Windows aplica os argumentos e o diretório de trabalho definidos no próprio atalho. Escolha o executável do jogo para contabilizar suas sessões.
-- As capas e os banners da Steam são buscados em segundo plano pelo AppID. O cache permite reutilização offline. Qualquer jogo aceita arquivos PNG ou JPEG escolhidos pelo usuário. Mantenha essas imagens locais nos caminhos cadastrados. Quando uma imagem está indisponível, a biblioteca usa uma ilustração própria.
-- Para pesquisar outras artes, cadastre sua chave pessoal em **Configurações → SteamGridDB**. No menu do jogo, escolha **Pesquisar no SteamGridDB**, confirme a edição e escolha uma imagem. A chave é opcional e fica no banco local, protegida por DPAPI no Windows e excluída das novas cópias de backup.
-- **Configurações** permite escolher idioma (`Sistema`, `Português (Brasil)` e `English (United States)`) sem reiniciar, tema, destaque, dimensões das capas, animações, menu recolhido, busca inicial, comportamento de bandeja, tamanho do cache e canal de atualizações (`Estável` ou `Experimental`). Em janelas estreitas, o menu recolhe automaticamente até que você escolha uma preferência.
+- **Capas e banners multifonte**: busca automática em segundo plano usando AppID da Steam, consulta pública à loja da Steam para títulos multiplataforma, catálogo local verificado e reutilização offline em cache. Qualquer jogo aceita arquivos PNG ou JPEG escolhidos pelo usuário. Quando uma imagem está indisponível, a biblioteca usa uma ilustração própria.
+- **Configuração opcional do SteamGridDB**: para buscar capas verticais (`600×900`) e banners alternativos no SteamGridDB, cadastre sua chave pessoal em **Configurações → SteamGridDB**, valide com **Testar conexão** e use **Buscar capas ausentes** ou **Pesquisar no SteamGridDB** no menu do jogo. A chave é opcional, protegida pelo **DPAPI do Windows** para o usuário atual, ocultada na interface e excluída dos backups e diagnósticos.
+- **Configurações** permite escolher idioma (`Sistema`, `Português (Brasil)` e `English (United States)`) sem reiniciar, tema claro/escuro, cor de destaque, dimensões das capas, animações, menu recolhido, busca inicial, comportamento de bandeja, tamanho do cache e canal de atualizações (`Estável` ou `Experimental`). Em janelas estreitas, o menu recolhe automaticamente até que você escolha uma preferência.
 - **Estatísticas** mostra atividade diária e mensal, calendário, ranking e distribuição de horas por plataforma. O detalhe do jogo inclui sessão em andamento, últimos 7 e 30 dias e histórico com horário e duração.
 - **Verificador de atualizações** consulta o GitHub Releases em segundo plano (sem token, respeitando limites da API) e exibe notas da versão, data, tamanho dos arquivos e botões seguros para download oficial.
 - **Diagnóstico** reúne informações do sistema, inspeção detalhada dos detectores de cada plataforma (incluindo Steam e Epic), monitoramento de processos, integridade não destrutiva do SQLite, consumo de JVM Heap / RAM / CPU, logs filtráveis com rotação e exportação sanitizada em TXT e JSON.
@@ -55,23 +74,23 @@ O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é
 | --- | --- |
 | Steam | Lê `libraryfolders.vdf` e os manifestos ACF, inclusive em múltiplos SSDs/HDs. Inicia o jogo pelo cliente Steam (`-applaunch`) e monitora o processo real. |
 | Epic Games | Lê os manifestos locais `.item`, inicia pelo protocolo oficial da Epic no Windows e monitora o processo do jogo. |
-| Riot Games | Lê metadados em `%ProgramData%\Riot Games\Metadata`, `RiotClientInstalls.json` e pastas por unidade para League of Legends, VALORANT, 2XKO (`lion`) e Legends of Runeterra. Inicia pelo `RiotClientServices.exe` e monitora o executável real do jogo. |
+| Riot Games | Lê metadados em `%ProgramData%\Riot Games\Metadata`, `RiotClientInstalls.json` e pastas por unidade para League of Legends, **Teamfight Tactics**, VALORANT, 2XKO (`lion`) e Legends of Runeterra. Inicia pelo `RiotClientServices.exe` e monitora o executável real do jogo. |
 | Loading Bay | Detecta jogos instalados via registro e pastas `Loading Bay Games` (ex.: Marvel Rivals, Once Human, Identity V), inicia pelo protocolo/launcher `LoadingBayLauncher.exe` e monitora o processo do jogo. |
-| Xbox / Microsoft Store | Detecta jogos em `XboxGames` (`MicrosoftGame.Config`), pacotes da Microsoft Store/Xbox App via AUMID (incluindo Minecraft Launcher, Minecraft Java Edition e Minecraft Bedrock Edition) e inicia via `shell:AppsFolder\<AUMID>`. Monitora o processo Java do Minecraft por argumentos (sem contar GameShelf/NetBeans) e `Minecraft.Windows.exe` no Bedrock. |
+| Xbox / Microsoft Store | Detecta jogos em `XboxGames` (`MicrosoftGame.Config`), pacotes da Microsoft Store/Xbox App via AUMID (incluindo Minecraft Launcher, Minecraft Java Edition e Minecraft Bedrock Edition) e inicia via `shell:AppsFolder\<AUMID>`. Monitora o processo Java do Minecraft por argumentos (sem contar GameOrbit/NetBeans) e `Minecraft.Windows.exe` no Bedrock. |
 | Roblox | Identifica a versão ativa de `RobloxPlayerBeta.exe` em **Jogos locais** e inicia diretamente o aplicativo desktop (`RobloxPlayerBeta.exe --app`), com opção de abrir o site como alternativa se o cliente não existir. |
-| Outras plataformas | Cadastro manual por executável ou atalho, além de pastas adicionais configuráveis em **Configurações**. |
+| Outras plataformas | Cadastro manual por executável ou atalho, além de pastas adicionais configuráveis em **Configurações**. Plataformas como GOG, Ubisoft Connect, EA App e Battle.net já aparecem no menu da biblioteca e estão previstas para detecção automática futura. |
 
 O monitor verifica os processos aproximadamente a cada dois segundos. Steam e Epic usam a pasta da instalação e exclusões de launchers comuns. Jogos manuais usam o caminho do executável monitorado. Para jogos com launchers intermediários, processos protegidos ou runtimes compartilhados, a identificação depende dos caminhos disponíveis no Windows. Um `javaw.exe` compartilhado pode precisar de uma instalação de runtime exclusiva para identificar o jogo corretamente.
 
 Múltiplos processos do mesmo jogo contam uma vez. Cada jogo aberto acumula o próprio tempo. Os gráficos de atividade geral unem períodos simultâneos. O total de horas dos jogos inclui horas antigas e iniciais. Os gráficos por data usam somente sessões observadas.
 
-Uma lacuna de monitoramento superior a dez segundos inicia uma nova sessão. As gravações periódicas, a cada cinco segundos, preservam o tempo e a última observação juntos. Após uma interrupção, o intervalo com o aplicativo fechado fica fora da contagem. Fechar a janela pode manter o monitor ativo na bandeja. **Sair do GameShelf** encerra o processo.
+Uma lacuna de monitoramento superior a dez segundos inicia uma nova sessão. As gravações periódicas, a cada cinco segundos, preservam o tempo e a última observação juntos. Após uma interrupção, o intervalo com o aplicativo fechado fica fora da contagem. Fechar a janela pode manter o monitor ativo na bandeja. **Sair do GameOrbit** encerra o processo com segurança.
 
 ## Dados e migração
 
 O banco é `%LOCALAPPDATA%\GameOrbit\library.db` e as imagens baixadas ficam na subpasta `cache`. Se `LOCALAPPDATA` estiver ausente, o aplicativo usa `~/.gameorbit`. Dados existentes de versões antigas em `%LOCALAPPDATA%\GameShelf` são migrados automaticamente com backup prévio na primeira abertura do GameOrbit. Uma trava impede duas instâncias de gravarem na mesma biblioteca.
 
-Na primeira abertura, o GameShelf importa o antigo `library.properties` em uma única transação. Preserva IDs, caminhos, favoritos, estado de instalação, executável de monitoramento e segundos acumulados. O arquivo original permanece disponível. Uma falha de migração impede a abertura e permite corrigir o arquivo e tentar novamente. Horas antigas sem horário conhecido permanecem apenas no total.
+Na primeira abertura a partir de versões legadas, o aplicativo importa o antigo `library.properties` em uma única transação. Preserva IDs, caminhos, favoritos, estado de instalação, executável de monitoramento e segundos acumulados. O arquivo original permanece disponível. Uma falha de migração impede a abertura e permite corrigir o arquivo e tentar novamente. Horas antigas sem horário conhecido permanecem apenas no total.
 
 Em **Configurações → Dados locais**, exporte a biblioteca ou as sessões em CSV, ou salve um backup SQLite. Para restaurar manualmente, encerre o aplicativo pela bandeja, guarde uma cópia do banco atual e coloque o backup no diretório de dados com o nome `library.db`. As imagens escolhidas em arquivos locais devem ser copiadas separadamente.
 
@@ -105,7 +124,7 @@ Acrescente `"-Dgameshelf.liveArt=true"` para incluir o download real de capas e 
 
 Instale o JDK 21 pelo instalador do [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=21). Habilite as opções para definir JAVA_HOME e adicionar o Java ao PATH. Instale o Apache Maven ou use o Maven incluído no NetBeans. Confira o JDK ativo com `mvn -version`.
 
-With the public repository on GitHub, execute:
+Com o repositório público no GitHub, execute:
 
 ```sh
 git clone https://github.com/kybiy/GameOrbit.git
@@ -120,24 +139,25 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
 
 ## Limitações conhecidas
 
-- **Capas ausentes**: alguns jogos fora da Steam podem exibir a ilustração padrão caso não haja capa personalizada ou chave do SteamGridDB configurada.
-- **Modo de demonstração**: o aplicativo distribuído não possui um modo de demonstração selecionável na interface; os testes gráficos (`-Dgameshelf.uiTest=true`) criam jogos de exemplo apenas em um banco temporário.
-- **Processos protegidos e runtimes compartilhados**: jogos com *anti-cheat* restritivo, *launchers* intermediários ou runtimes compartilhados (como `javaw.exe`) podem exigir configuração manual do executável monitorado.
-- **Plataformas e validação em hardware real**: a detecção, inicialização e contagem de horas para Steam (múltiplos SSDs), Epic Games e League of Legends foram validadas em Windows 11 com jogos reais instalados; 2XKO (`lion`), VALORANT, Legends of Runeterra e Loading Bay (Marvel Rivals) possuem suporte implementado com metadados reais e cobertura automatizada.
-- **Limitações de jogos com cliente intermediário**: jogos da Riot Games (`League of Legends` via Riot Client), Loading Bay e Minecraft Launcher exibem confirmação da abertura do cliente no rodapé e iniciam a contagem de horas apenas quando o processo real da partida entra em execução. No League of Legends, o `RiotClientServices.exe` é mantido para preservar autenticação e Vanguard.
-- **Sistema operacional**: a detecção automática de lojas e a integração de barra de título nativa visam Windows 10 e 11.
+- **League of Legends e Teamfight Tactics**: compartilham o mesmo executável de partida da Riot Games (`League of Legends.exe`), portanto suas horas jogadas ainda não são diferenciadas automaticamente entre si.
+- **Capas de jogos fora da Steam**: alguns títulos podem exigir uma chave pessoal do **SteamGridDB** (opcional) ou seleção manual de imagem local, caso não estejam disponíveis nas fontes públicas.
+- **Plataformas previstas no menu**: algumas lojas exibidas na barra lateral (**GOG**, **Ubisoft Connect**, **EA App** e **Battle.net**) ainda não possuem detecção automática completa e dependem de cadastro manual ou pasta personalizada.
+- **Cliente intermediário da Riot**: o **League of Legends** pode exigir que o usuário clique em **Jogar** dentro do Riot Client após o lançamento pelo GameOrbit; a contagem de horas inicia assim que o processo do jogo entrar em execução.
+- **Estágio Alpha**: o aplicativo ainda se encontra em fase Alpha (`v0.1.0-alpha.2`), sujeito a ajustes visuais, de detecção e de comportamento.
+- **Assinatura digital no Windows**: o instalador e os executáveis ainda não possuem assinatura digital (solicitação à SignPath Foundation pendente de aprovação — consulte [CODE_SIGNING.md](CODE_SIGNING.md)).
+- **Runtimes compartilhados e sistema operacional**: jogos em `javaw.exe` sem argumentos diferenciadores podem exigir executável monitorado exclusivo; a detecção automática de lojas e a integração de barra de título visam Windows 10 e 11.
 
 ## Roadmap de desenvolvimento
 
-- Validação em campo dos detectores e do contador de horas com instalações reais de jogos.
-- Ampliação da cobertura de detectores para novas lojas e plataformas.
+- Diferenciação aprimorada para títulos que compartilham executável e ampliação da cobertura de detectores (GOG, Ubisoft Connect, EA App e Battle.net).
+- Assinatura digital oficial via SignPath Foundation após aprovação do projeto.
 - Melhorias contínuas na experiência de biblioteca, estatísticas e gerenciamento de capas.
 
 ## Gerar executáveis para Windows
 
 Para gerar o instalador (`.exe`), a versão portátil (`.zip`) e o arquivo `SHA256SUMS.txt` em `dist/`:
 
-1. Tenha instalados JDK 21+, Apache Maven e [WiX Toolset 3.11+](https://wixtoolset.org/) (ou extraia `wix314-binaries.zip` em `%LOCALAPPDATA%\Programs\wix314`).
+1. Tenha instalados JDK 21+, Apache Maven e [WiX Toolset](https://wixtoolset.org/) (WiX 4 via `dotnet tool install --global wix --version 4.0.5` ou WiX 3.14+).
 2. Execute no PowerShell:
 
 ```powershell
@@ -150,13 +170,14 @@ Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-alpha.2`), in
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-alpha.2"
 ```
 
-## Contribuição, privacidade e segurança
+## Contribuição, privacidade, créditos e segurança
 
 - **Reportar bugs ou enviar feedback**: abra uma issue em [GitHub Issues](https://github.com/kybiy/GameOrbit/issues) usando os modelos disponíveis. Nunca anexe seu `library.db` pessoal, chaves do SteamGridDB ou logs com informações sensíveis.
 - **Contribuir com código**: leia o guia em [CONTRIBUTING.md](CONTRIBUTING.md) para entender o fluxo de branches (`main`, `develop`, `feat/*`, `fix/*`, `refactor/*`, `docs/*`), execução de testes e abertura de Pull Requests.
 - **Privacidade**: consulte [PRIVACY.md](PRIVACY.md) para detalhes sobre armazenamento local, conexões externas e exclusão de dados.
 - **Assinatura de código**: consulte [CODE_SIGNING.md](CODE_SIGNING.md) (solicitação à SignPath Foundation pendente de aprovação).
 - **Vulnerabilidades**: consulte [SECURITY.md](SECURITY.md).
+- **Créditos e dependências**: construído em **Java 21** com [OpenJFX (JavaFX Controls 21.0.8)](https://openjfx.io/), [xerial/sqlite-jdbc (3.49.1.0)](https://github.com/xerial/sqlite-jdbc), [JNA Platform (5.15.0)](https://github.com/java-native-access/jna) e [JUnit Jupiter (5.11.4)](https://junit.org/junit5/).
 
 ## Licença
 
@@ -166,17 +187,18 @@ Este projeto está licenciado sob a [Licença MIT](LICENSE).
 
 ## 🇺🇸 English Overview
 
-**GameOrbit** *(formerly GameShelf)* is an open-source universal game library and playtime tracker for Windows 10 and 11 (x64), built with **Java 21**, **JavaFX 21**, and **SQLite**.
+**GameOrbit** *(formerly GameShelf)* is a free, open-source universal game library and playtime tracker for Windows 10 and 11 (x64), built by a Computer Science student using **Java 21**, **JavaFX 21**, and **SQLite**.
 
-- **Bilingual UI (`pt-BR` / `en-US`)**: switches live between Brazilian Portuguese and English (with automatic Windows locale detection on first run) without restarting or interrupting playtime tracking.
-- **Update Checker**: queries public GitHub Releases (`kybiy/GameOrbit`) asynchronously with semantic versioning (`Stable` and `Experimental` channels) and opens official downloads in your browser.
-- **Diagnostics Panel**: inspects platform detectors (Steam, Epic Games, Riot Games, Loading Bay, Xbox / Microsoft Store + Minecraft, Local games + Roblox, plus unimplemented stores), active process monitoring, non-destructive SQLite integrity, JVM Heap / process RAM / CPU usage, rotating logs, and sanitized TXT/JSON report export.
+- **Downloads**: get the Windows installer (`GameOrbit-*-win-x64.exe`), portable ZIP (`GameOrbit-*-portable-win-x64.zip`), and `SHA256SUMS.txt` (with bundled Java runtime) on [GitHub Releases](https://github.com/kybiy/GameOrbit/releases).
+- **Platforms & Artwork**: automatic multi-drive detection for Steam, Epic Games, Riot Games (League of Legends, Teamfight Tactics, VALORANT, 2XKO, Legends of Runeterra), Loading Bay (Marvel Rivals), Xbox / Microsoft Store (including Minecraft Java & Bedrock), Roblox, plus manual apps/shortcuts; multi-source cover lookup with optional DPAPI-protected SteamGridDB v2 integration.
+- **UI & Visual Polish**: animated orbital Splash Screen with 3D depth, theme-integrated Windows 11 DWM title bar, modern JavaFX system tray menu, rounded confirmation dialogs, live `pt-BR`/`en-US` switching, and Light/Dark themes with custom accent color.
+- **Known Limitations**: Alpha software (unsigned binaries while SignPath Foundation approval is pending); League of Legends and Teamfight Tactics share the same game executable; some sidebar stores (GOG, Ubisoft Connect, EA App, Battle.net) do not have full auto-detection yet; Riot Client may require clicking Play; some non-Steam covers may need manual selection or a personal SteamGridDB key.
 - **Build & Test**:
   ```sh
   mvn -B clean test
   mvn -B clean package
   ```
-- **License**: [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md), [CODE_SIGNING.md](CODE_SIGNING.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+- **License & Policies**: [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [CODE_SIGNING.md](CODE_SIGNING.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Estabilidade e recuperação
 

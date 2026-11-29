@@ -1,17 +1,22 @@
 package br.com.gameshelf;
 
 import br.com.gameshelf.service.i18n.LocalizationService;
+import br.com.gameshelf.ui.TrayPopupMenu;
 import javafx.application.Platform;
 
+import javax.swing.SwingUtilities;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.util.List;
 
 final class DesktopTray {
     private TrayIcon tray;
-    private MenuItem showItem, quitItem;
+    private TrayPopupMenu popupMenu;
 
     static BufferedImage logo() {
         return logo(48);
@@ -61,26 +66,53 @@ final class DesktopTray {
     void install(LocalizationService i18n, Runnable open, Runnable exit) {
         if (!SystemTray.isSupported()) return;
         try {
-            var menu = new PopupMenu();
-            showItem = new MenuItem(i18n.t("tray.open"));
-            quitItem = new MenuItem(i18n.t("tray.exit"));
-            showItem.addActionListener(e -> Platform.runLater(open));
-            quitItem.addActionListener(e -> Platform.runLater(exit));
-            menu.add(showItem);
-            menu.add(quitItem);
-            tray = new TrayIcon(logo(), i18n.t("app.name"), menu);
+            popupMenu = new TrayPopupMenu(i18n, open, exit);
+            tray = new TrayIcon(logo(), i18n.t("app.name"), null);
             tray.setImageAutoSize(true);
-            tray.addActionListener(e -> Platform.runLater(open));
+            tray.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (e.isPopupTrigger() || SwingUtilities.isRightMouseButton(e)) {
+                        int x = e.getXOnScreen();
+                        int y = e.getYOnScreen();
+                        Platform.runLater(() -> {
+                            if (popupMenu != null) popupMenu.showAtMouseOrScreen(x, y);
+                        });
+                    }
+                }
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() >= 1) {
+                        Platform.runLater(() -> {
+                            if (popupMenu != null && popupMenu.isShowing()) {
+                                popupMenu.hide();
+                            } else {
+                                open.run();
+                            }
+                        });
+                    }
+                }
+            });
             SystemTray.getSystemTray().add(tray);
         } catch (Exception e) {
             tray = null;
         }
     }
 
+    void applyTheme(List<String> stylesheets, boolean light, String accentCss) {
+        if (popupMenu != null) {
+            popupMenu.applyTheme(stylesheets, light, accentCss);
+        }
+    }
+
     void updateTexts(LocalizationService i18n) {
-        if (tray == null) return;
-        if (showItem != null) showItem.setLabel(i18n.t("tray.open"));
-        if (quitItem != null) quitItem.setLabel(i18n.t("tray.exit"));
+        if (tray != null && i18n != null) {
+            tray.setToolTip(i18n.t("app.name"));
+        }
+        if (popupMenu != null) {
+            popupMenu.updateTexts(i18n);
+        }
     }
 
     boolean available() {
@@ -88,6 +120,13 @@ final class DesktopTray {
     }
 
     void close() {
-        if (tray != null) SystemTray.getSystemTray().remove(tray);
+        if (popupMenu != null) {
+            popupMenu.dispose();
+            popupMenu = null;
+        }
+        if (tray != null) {
+            SystemTray.getSystemTray().remove(tray);
+            tray = null;
+        }
     }
 }

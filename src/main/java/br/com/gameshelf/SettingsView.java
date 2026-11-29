@@ -220,8 +220,7 @@ final class SettingsView {
         );
         exports.getChildren().add(button(app.i18n.t("settings.restore"),"folder","quiet",()->{
             FileChooser chooser=new FileChooser();var source=chooser.showOpenDialog(app.stage);if(source==null)return;
-            if(app.actions.alert(Alert.AlertType.CONFIRMATION,app.i18n.t("settings.restore"),app.i18n.t("settings.restoreConfirm"))
-                    .showAndWait().orElse(ButtonType.CANCEL)!=ButtonType.OK)return;
+            if(!app.actions.confirm(br.com.gameshelf.ui.GameOrbitDialog.Kind.WARNING,"warning",app.i18n.t("settings.restore"),app.i18n.t("settings.restoreConfirm"),app.i18n.t("settings.restore.confirmAction"),false))return;
             app.work(()->{var safety=app.tracker.restore(source.toPath());javafx.application.Platform.runLater(()->{
                 NetworkPolicy.offline(app.flag("offline",false));app.art.retry();app.applyTheme();app.navigate("Todos os jogos");app.message(safety.toString());
             });});
@@ -235,12 +234,61 @@ final class SettingsView {
         HBox.setHgrow(key, Priority.ALWAYS);
         Label note = label(app.i18n.t("settings.steamGridDb.note"), "muted");
         note.setWrapText(true);
+        Label connStatus = label("", "muted");
+        connStatus.setWrapText(true);
+        Button saveKeyBtn = button(app.i18n.t("settings.steamGridDb.save"), null, "quiet", () -> {
+            String cleaned = GridDb.cleanKey(key.getText());
+            key.setText(cleaned);
+            app.prefer("gridDbKey", cleaned);
+            app.art.retry();
+            app.shelfArtworkChanged();
+            if (!cleaned.isBlank()) {
+                app.actions.fetchMissingCovers();
+            } else {
+                app.message(app.i18n.t("settings.steamGridDb.saved"));
+            }
+        });
+        Button testConnBtn = button(app.i18n.t("settings.steamGridDb.test"), "update", "quiet", null);
+        testConnBtn.setOnAction(e -> {
+            testConnBtn.setDisable(true);
+            connStatus.getStyleClass().setAll("label", "muted");
+            connStatus.setText(app.i18n.t("settings.steamGridDb.testing"));
+            String rawKey = key.getText();
+            app.work(() -> {
+                GridDb.ConnectionResult res = new GridDb(rawKey).testConnection();
+                javafx.application.Platform.runLater(() -> {
+                    testConnBtn.setDisable(false);
+                    String statusKey = switch (res.status()) {
+                        case SUCCESS -> "settings.steamGridDb.status.success";
+                        case INVALID_KEY -> "settings.steamGridDb.status.invalid";
+                        case NOT_CONFIGURED -> "settings.steamGridDb.status.notConfigured";
+                        case RATE_LIMITED -> "settings.steamGridDb.status.rateLimited";
+                        case OFFLINE -> "settings.steamGridDb.status.offline";
+                        case CONNECTION_ERROR -> "settings.steamGridDb.status.connError";
+                    };
+                    String styleClass = switch (res.status()) {
+                        case SUCCESS -> "status-text-green";
+                        case RATE_LIMITED, OFFLINE, NOT_CONFIGURED -> "status-text-yellow";
+                        case INVALID_KEY, CONNECTION_ERROR -> "status-text-red";
+                    };
+                    String text = app.i18n.t(statusKey);
+                    connStatus.getStyleClass().setAll("label", styleClass);
+                    connStatus.setText(text);
+                    if (res.status() == GridDb.ConnectionStatus.SUCCESS) {
+                        app.statusManager.showSuccess(() -> text);
+                    } else if (res.status() == GridDb.ConnectionStatus.INVALID_KEY
+                            || res.status() == GridDb.ConnectionStatus.CONNECTION_ERROR) {
+                        app.statusManager.showError(() -> text);
+                    } else {
+                        app.statusManager.showWarning(() -> text);
+                    }
+                });
+            });
+        });
         catalog.getChildren().addAll(
                 note,
-                row(8, key, button(app.i18n.t("settings.steamGridDb.save"), null, "quiet", () -> {
-                    app.prefer("gridDbKey", key.getText().strip());
-                    app.message(app.i18n.t("settings.steamGridDb.saved"));
-                }))
+                row(8, key, testConnBtn, saveKeyBtn),
+                connStatus
         );
 
         page.getChildren().addAll(look, library, updates, catalog, data, button(app.i18n.t("settings.exit"), null, "quiet", app::exit));

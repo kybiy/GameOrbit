@@ -2,6 +2,7 @@ package br.com.gameshelf.service.diagnostics;
 
 import br.com.gameshelf.service.i18n.LocalizationService;
 import br.com.gameshelf.service.update.AppVersion;
+import br.com.gameshelf.ui.Artwork;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -17,7 +18,8 @@ public record DiagnosticReport(
         StorageInfo storage,
         PerformanceInfo performance,
         List<AppLogger.LogEntry> recentLogs,
-        List<LaunchInfo> launches
+        List<LaunchInfo> launches,
+        List<Artwork.LookupRecord> artworkLookups
 ) {
     public record LaunchInfo(
             Instant timestamp,
@@ -197,6 +199,25 @@ public record DiagnosticReport(
         }
         sb.append('\n');
 
+        sb.append("=== Artwork Resolution ===").append('\n');
+        List<Artwork.LookupRecord> safeArt = artworkLookups == null ? List.of() : artworkLookups;
+        if (safeArt.isEmpty()) {
+            sb.append("No artwork lookups recorded yet.\n\n");
+        } else {
+            for (Artwork.LookupRecord a : safeArt) {
+                sb.append("- ").append(a.gameName())
+                        .append(" [").append(a.kind()).append("]")
+                        .append(" | id=").append(a.identifier())
+                        .append(" | source=").append(DiagnosticSanitizer.sanitize(a.source(), extraSecrets))
+                        .append(" | result=").append(a.result())
+                        .append(" | cache=").append(a.cacheUsed())
+                        .append(" | http=").append(a.httpStatus())
+                        .append(" | reason=").append(DiagnosticSanitizer.sanitize(a.reason(), extraSecrets))
+                        .append('\n');
+            }
+            sb.append('\n');
+        }
+
         sb.append("=== Recent Logs ===").append('\n');
         for (AppLogger.LogEntry e : recentLogs) {
             sb.append(ISO.format(e.time())).append(" [").append(e.level()).append("] [").append(e.service()).append("] ")
@@ -294,6 +315,24 @@ public record DiagnosticReport(
             sb.append("      \"errorMessage\": ").append(q(DiagnosticSanitizer.sanitize(l.errorMessage(), extraSecrets))).append(",\n");
             sb.append("      \"monitoredProcesses\": ").append(jsonArray(l.monitoredProcesses() == null ? List.of() : l.monitoredProcesses(), extraSecrets)).append("\n");
             sb.append("    }").append(i + 1 < safeLaunches.size() ? "," : "").append('\n');
+        }
+        sb.append("  ],\n");
+
+        sb.append("  \"artworkLookups\": [\n");
+        List<Artwork.LookupRecord> safeArtJson = artworkLookups == null ? List.of() : artworkLookups;
+        for (int i = 0; i < safeArtJson.size(); i++) {
+            var a = safeArtJson.get(i);
+            sb.append("    {")
+                    .append("\"gameId\": ").append(q(a.gameId()))
+                    .append(", \"gameName\": ").append(q(a.gameName()))
+                    .append(", \"kind\": ").append(q(a.kind().name()))
+                    .append(", \"identifier\": ").append(q(DiagnosticSanitizer.sanitize(a.identifier(), extraSecrets)))
+                    .append(", \"source\": ").append(q(DiagnosticSanitizer.sanitize(a.source(), extraSecrets)))
+                    .append(", \"result\": ").append(q(a.result()))
+                    .append(", \"cacheUsed\": ").append(a.cacheUsed())
+                    .append(", \"httpStatus\": ").append(a.httpStatus())
+                    .append(", \"reason\": ").append(q(DiagnosticSanitizer.sanitize(a.reason(), extraSecrets)))
+                    .append("}").append(i + 1 < safeArtJson.size() ? "," : "").append('\n');
         }
         sb.append("  ],\n");
 

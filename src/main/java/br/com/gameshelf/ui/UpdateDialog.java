@@ -8,14 +8,21 @@ import javafx.animation.FadeTransition;
 import javafx.animation.Interpolator;
 import javafx.animation.ParallelTransition;
 import javafx.animation.ScaleTransition;
+import javafx.application.ConditionalFeature;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.effect.DropShadow;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
+import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
 import java.awt.Desktop;
@@ -40,8 +47,11 @@ public final class UpdateDialog {
                             LocalizationService i18n,
                             ReleaseInfo release,
                             Consumer<String> onIgnore) {
-        Stage dialog = new Stage();
-        dialog.initOwner(owner);
+        boolean transparent = Platform.isSupported(ConditionalFeature.TRANSPARENT_WINDOW);
+        Stage dialog = new Stage(transparent ? StageStyle.TRANSPARENT : StageStyle.UNDECORATED);
+        if (owner != null && owner.isShowing()) {
+            dialog.initOwner(owner);
+        }
         dialog.initModality(Modality.APPLICATION_MODAL);
         dialog.setTitle(i18n.t("app.name") + " — " + i18n.t("update.dialog.title"));
         dialog.setResizable(false);
@@ -60,15 +70,24 @@ public final class UpdateDialog {
                 case LATER -> dialog.close();
             }
         });
+        if (transparent) {
+            card.setEffect(new DropShadow(22, 0, 8, Color.rgb(4, 6, 16, 0.58)));
+        }
 
         StackPane wrapper = new StackPane(card);
-        wrapper.getStyleClass().add("root");
+        wrapper.getStyleClass().addAll("root", "orbit-dialog-wrapper");
         if (lightTheme) wrapper.getStyleClass().add("light");
         if (accentCss != null && !accentCss.isBlank()) wrapper.setStyle(accentCss);
-        wrapper.setPadding(new Insets(18));
+        wrapper.setPadding(new Insets(transparent ? 18 : 0));
 
-        Scene scene = new Scene(wrapper);
+        Scene scene = new Scene(wrapper, transparent ? Color.TRANSPARENT : (lightTheme ? Color.web("#f2f3f8") : Color.web("#11141c")));
         if (stylesheets != null) scene.getStylesheets().setAll(stylesheets);
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                dialog.close();
+                e.consume();
+            }
+        });
         dialog.setScene(scene);
 
         if (animations) {

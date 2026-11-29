@@ -28,10 +28,10 @@ GameOrbit also reads local game platform manifests (`libraryfolders.vdf`, `appma
 GameOrbit only makes outbound HTTPS requests in the following cases:
 1. **GitHub Releases API (`https://api.github.com/repos/kybiy/GameOrbit/releases`)**:
    - Queried on startup (when automatic checks are enabled) and when you click **Check now** to detect newer public releases according to your selected channel. No authentication token or personal data is sent; release downloads open manually in your browser.
-2. **Steam CDN (`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/<appid>/...`)**:
-   - Automatically fetches cover (`library_600x900.jpg`) and banner (`library_hero.jpg`) images in the background for detected Steam games, using only the public numeric Steam AppID. No personal data or authentication is sent.
-3. **SteamGridDB API & CDN (`https://www.steamgriddb.com/api/v2/...` and `https://cdn2.steamgriddb.com/...`)** *(strictly optional)*:
-   - Contacted **only** when you manually enter your own personal SteamGridDB API key in **Settings → SteamGridDB** and explicitly trigger **Search on SteamGridDB** for a game. Sends your `Authorization: Bearer <key>` header and the game search query to SteamGridDB, and downloads the selected static image from `cdn2.steamgriddb.com`.
+2. **Steam Store & CDN (`store.steampowered.com`, `shared.fastly.steamstatic.com`, `cdn.cloudflare.steamstatic.com`, `cdn.akamai.steamstatic.com`)**:
+   - Automatically fetches cover and banner images in the background for detected Steam games (by numeric Steam AppID) and queries public Steam Store search by game title for multiplatform titles when needed. No personal data or authentication is sent.
+3. **SteamGridDB API v2 & CDN (`https://www.steamgriddb.com/api/v2/...` and `https://cdn2.steamgriddb.com/...`)** *(strictly optional)*:
+   - Contacted **only** when you manually enter your own personal SteamGridDB API key in **Settings → SteamGridDB** and click **Test connection**, **Find missing covers**, or **Search on SteamGridDB**. Sends your `Authorization: Bearer <key>` header and the game title query to SteamGridDB, and downloads `600×900` grids or selected static images from `cdn2.steamgriddb.com`.
 4. **Roblox Web Catalog (`https://www.roblox.com/games`)**:
    - Opened in your default web browser **only** if the Roblox desktop client is missing and you explicitly choose to open the website fallback.
 
@@ -74,10 +74,10 @@ O aplicativo também lê manifestos locais das plataformas de jogos (`libraryfol
 O GameOrbit realiza conexões HTTPS externas somente nas seguintes situações:
 1. **API do GitHub Releases (`https://api.github.com/repos/kybiy/GameOrbit/releases`)**:
    - Consultada ao iniciar (quando a verificação automática está ativa) e quando você clica em **Verificar agora**, comparando versões públicas conforme o canal escolhido. Nenhum token de autenticação ou dado pessoal é enviado; o download de atualizações é aberto manualmente no seu navegador.
-2. **CDN da Steam (`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/<appid>/...`)**:
-   - Busca automaticamente em segundo plano as imagens de capa (`library_600x900.jpg`) e banner (`library_hero.jpg`) para jogos Steam detectados, enviando apenas o AppID numérico público. Nenhuma informação pessoal ou autenticação é enviada.
-3. **API e CDN do SteamGridDB (`https://www.steamgriddb.com/api/v2/...` e `https://cdn2.steamgriddb.com/...`)** *(estritamente opcional)*:
-   - Acionada **somente** quando você cadastra sua chave pessoal em **Configurações → SteamGridDB** e executa manualmente **Pesquisar no SteamGridDB** em um jogo. Envia o cabeçalho `Authorization: Bearer <chave>` e o termo de pesquisa do jogo, e baixa a imagem estática selecionada de `cdn2.steamgriddb.com`.
+2. **Loja e CDN da Steam (`store.steampowered.com`, `shared.fastly.steamstatic.com`, `cdn.cloudflare.steamstatic.com`, `cdn.akamai.steamstatic.com`)**:
+   - Busca automaticamente em segundo plano as imagens de capa e banner para jogos Steam (via AppID numérico público) e consulta a busca pública da loja Steam pelo título para jogos multiplataforma quando necessário. Nenhuma informação pessoal ou autenticação é enviada.
+3. **API v2 e CDN do SteamGridDB (`https://www.steamgriddb.com/api/v2/...` e `https://cdn2.steamgriddb.com/...`)** *(estritamente opcional)*:
+   - Acionada **somente** quando você cadastra sua chave pessoal em **Configurações → SteamGridDB** e utiliza **Testar conexão**, **Buscar capas ausentes** ou **Pesquisar no SteamGridDB**. Envia o cabeçalho `Authorization: Bearer <chave>` e o título pesquisado, e baixa capas `600×900` ou imagens estáticas de `cdn2.steamgriddb.com`.
 4. **Catálogo web do Roblox (`https://www.roblox.com/games`)**:
    - Aberto no navegador padrão **somente** se o cliente desktop do Roblox não for encontrado e você optar pela alternativa web.
 

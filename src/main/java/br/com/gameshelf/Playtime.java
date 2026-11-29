@@ -235,6 +235,10 @@ public final class Playtime {
         if (g.id().equals("xbox:minecraft_launcher")) {
             return false;
         }
+        // TFT shares League of Legends.exe with LoL; avoid double-counting or ambiguous uniqueMatch collisions.
+        if (g.id().equals("riot:teamfighttactics")) {
+            return false;
+        }
         if (g.manual() || g.platform().equals("Riot Games")) return !exe.isBlank() && p.equals(exe);
         if (name.matches(".*(crash|reporter|unins|uninstall|setup|installer|redist|launcher|bootstrap|anticheat|anti-cheat|easyanticheat|battleye|cefsubprocess|updater|prereq).*"))
             return false;

@@ -16,7 +16,7 @@ final class LibraryView extends VBox {
     private final MainWindow app;
     private final Label heading, count = label("", "muted");
     private final TextField search = new TextField();
-    private final Button scan, grid, list, add;
+    private final Button missingArt, scan, grid, list, add;
     private final ComboBox<String> platform = new ComboBox<>();
     private final ComboBox<String> install = new ComboBox<>();
     private final ComboBox<String> sort = new ComboBox<>();
@@ -35,9 +35,10 @@ final class LibraryView extends VBox {
         getStyleClass().add("page");
         listMode = app.flag("list", false);
         heading = label(app.i18n.t("library.title"), "page-title");
+        missingArt = button(app.i18n.t("actions.art.fetchMissing"), "refresh", "quiet", app.actions::fetchMissingCovers);
         scan = tool(app.i18n.t("library.scan.tooltip"), "refresh", app::scan);
         add = button(app.i18n.t("library.add"), "add", "primary", () -> app.actions.add(null));
-        HBox head = row(9, heading, spring(), scan, add);
+        HBox head = row(9, heading, spring(), missingArt, scan, add);
 
         search.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -115,6 +116,7 @@ final class LibraryView extends VBox {
     private void applyStaticTexts() {
         search.setPromptText(app.i18n.t("library.search.placeholder"));
         search.setAccessibleText(app.i18n.t("library.search.accessible"));
+        missingArt.setText(app.i18n.t("actions.art.fetchMissing"));
         scan.setTooltip(new Tooltip(app.i18n.t("library.scan.tooltip")));
         scan.setAccessibleText(app.i18n.t("library.scan.tooltip"));
         add.setText(app.i18n.t("library.add"));
