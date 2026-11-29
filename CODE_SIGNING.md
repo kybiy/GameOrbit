@@ -7,7 +7,7 @@
 ## 🇺🇸 English
 
 ### 1. Current Code Signing Status
-An application for free open-source code signing through the **SignPath Foundation** is currently **pending approval**. Current Alpha releases (`v0.1.0-alpha.2` and earlier) are **not yet digitally signed** by SignPath. Once approved and integrated into our release pipeline, future signed releases will include the SignPath Foundation certificate and attribution.
+An application for free open-source code signing through the **SignPath Foundation** is currently **pending approval**. Current Alpha releases (`v0.1.0-alpha.3` and earlier) are **not yet digitally signed** by SignPath. Once approved and integrated into our release pipeline, future signed releases will include the SignPath Foundation certificate and attribution.
 
 ### 2. Project Information & Eligibility
 - **Project**: [GameOrbit](https://github.com/kybiy/GameOrbit) — Universal Game Library & Playtime Tracker for Windows, built with Java 21 and JavaFX.
@@ -39,7 +39,7 @@ Once the application is approved and releases are signed by the SignPath Foundat
 ## 🇧🇷 Português (Brasil)
 
 ### 1. Situação atual da assinatura digital
-A solicitação de assinatura digital gratuita de código aberto através da **SignPath Foundation** encontra-se **pendente de aprovação**. As versões Alpha atuais (`v0.1.0-alpha.2` e anteriores) **ainda não possuem assinatura digital** da SignPath. Assim que a solicitação for aprovada e integrada ao fluxo de lançamento, as futuras versões assinadas passarão a utilizar o certificado da SignPath Foundation.
+A solicitação de assinatura digital gratuita de código aberto através da **SignPath Foundation** encontra-se **pendente de aprovação**. As versões Alpha atuais (`v0.1.0-alpha.3` e anteriores) **ainda não possuem assinatura digital** da SignPath. Assim que a solicitação for aprovada e integrada ao fluxo de lançamento, as futuras versões assinadas passarão a utilizar o certificado da SignPath Foundation.
 
 ### 2. Informações do projeto e elegibilidade
 - **Projeto**: [GameOrbit](https://github.com/kybiy/GameOrbit) — Biblioteca universal de jogos e contador de horas para Windows, desenvolvido em Java 21 e JavaFX.

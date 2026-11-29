@@ -51,8 +51,8 @@ public final class SplashScreen {
     private static final double ORBIT_RX = 52.0;
     private static final double ORBIT_RY = 21.0;
 
-    // Matches the official satellite position (109, 51) projected onto the 52x21 ellipse.
-    private static final double END_ANGLE = Math.atan2(-13.0 / ORBIT_RY, 45.0 / ORBIT_RX);
+    // Positioned on the bright front portion of the 52x21 elliptical orbit (#c7d2fe end).
+    private static final double END_ANGLE = 0.22;
     private static final double END_X = ORBIT_CX + ORBIT_RX * Math.cos(END_ANGLE);
     private static final double END_Y = ORBIT_CY + ORBIT_RY * Math.sin(END_ANGLE);
     private static final double MID_ANGLE = END_ANGLE + Math.PI;
@@ -359,7 +359,7 @@ public final class SplashScreen {
     }
 
     public static boolean isSatelliteInFront(double localX, double localY) {
-        return localY >= ORBIT_CY || localX >= 101.0;
+        return localY >= ORBIT_CY;
     }
 
     private void updateSatelliteDepth() {

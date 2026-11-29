@@ -63,8 +63,10 @@ public final class MainWindow {
     private ActivityView activity;
     private DiagnosticsView diagnosticsView;
     private String page = "Todos os jogos", gameId;
-    private Set<String> playing = Set.of();
-    private boolean scanning, closing, monitorOk = true, checkingUpdates;
+    private Set<String> playing = Set.of(); // monitor thread
+    private volatile boolean visualsVisible;
+    private volatile boolean monitorOk = true;
+    private boolean scanning, closing, checkingUpdates;
     private String scanStatus;
     private int lastDetectedCount = -1;
     private List<String> lastScanWarnings = List.of();
@@ -120,10 +122,7 @@ public final class MainWindow {
             }
         });
         stage.focusedProperty().addListener((o, was, focused) -> {
-            if (focused) {
-                if (root.getCenter() == shelf) shelf.refresh();
-                else if (activity != null) activity.update();
-            }
+            if (focused) refreshVisibleCenter();
         });
 
         HBox.setHgrow(statusManager.node(), Priority.ALWAYS);
@@ -136,13 +135,29 @@ public final class MainWindow {
             if (tray.available() && flag("tray", true)) stage.hide();
             else exit();
         });
-        stage.showingProperty().addListener((o,a,b)->art.background(!b||stage.isIconified()));
-        stage.iconifiedProperty().addListener((o,a,b)->art.background(b||!stage.isShowing()));
+        stage.showingProperty().addListener((o, a, b) -> visibilityChanged());
+        stage.iconifiedProperty().addListener((o, a, b) -> visibilityChanged());
         stage.setOnShown(e -> Platform.runLater(this::themeCaption));
 
         applyTheme();
         sidebar();
         navigate(page);
+    }
+
+    private void visibilityChanged() {
+        visualsVisible = stage.isShowing() && !stage.isIconified();
+        art.background(!visualsVisible);
+        if (diagnosticsView != null) diagnosticsView.setLive(visualsVisible);
+        if (visualsVisible) {
+            monitorLabel.setText(i18n.t(monitorOk ? "monitor.active" : "monitor.unavailable"));
+            refreshVisibleCenter();
+        }
+    }
+
+    private void refreshVisibleCenter() {
+        if (root.getCenter() == shelf) shelf.refresh();
+        else if (activity != null) activity.update();
+        else if (diagnosticsView != null && root.getCenter() == diagnosticsView) diagnosticsView.refreshLiveMonitoring();
     }
 
     void show() {
@@ -160,9 +175,9 @@ public final class MainWindow {
             try {
                 if(Files.deleteIfExists(showRequest))Platform.runLater(()->{stage.show();stage.setIconified(false);stage.toFront();});
                 tracker.poll();
-                Platform.runLater(() -> tick(true));
+                monitorFinished(true);
             } catch (Exception e) {
-                Platform.runLater(() -> tick(false));
+                monitorFinished(false);
             }
         }, 0, 2, TimeUnit.SECONDS);
         monitor.scheduleWithFixedDelay(() -> {
@@ -202,6 +217,12 @@ public final class MainWindow {
         themeCaption();
         if (root.getScene() != null) {
             tray.applyTheme(root.getScene().getStylesheets(), light, root.getStyle());
+        }
+    }
+
+    void onInitialReveal() {
+        if (root.getCenter() == shelf && flag("animations", true)) {
+            shelf.replayEntranceWave(110.0);
         }
     }
 
@@ -355,8 +376,12 @@ public final class MainWindow {
         return page;
     }
 
+    LibraryView shelfView() {
+        return shelf;
+    }
+
     void navigate(String name) {
-        if (diagnosticsView != null && !name.equals("Diagnóstico")) {
+        if (diagnosticsView != null) {
             diagnosticsView.dispose();
             diagnosticsView = null;
         }
@@ -421,9 +446,14 @@ public final class MainWindow {
             old.setOpacity(1);
             old.setScaleX(1);
             old.setScaleY(1);
+            entry = null;
         }
         if (!flag("animations", true)) return;
         Node target = root.getCenter();
+        if (target == shelf) {
+            // LibraryView animates its game cards individually in a sequential cascade; keep header & filters steady.
+            return;
+        }
         Duration duration = Duration.millis(180);
         FadeTransition fade = new FadeTransition(duration);
         fade.setFromValue(0.65);
@@ -435,6 +465,7 @@ public final class MainWindow {
         zoom.setToY(1);
         entry = new ParallelTransition(target, fade, zoom);
         entry.setInterpolator(Interpolator.EASE_OUT);
+        entry.setOnFinished(e -> entry = null);
         entry.play();
     }
 
@@ -595,17 +626,38 @@ public final class MainWindow {
         }
     }
 
-    private void tick(boolean ok) {
-        if (closing) return;
+    private void monitorFinished(boolean ok) {
+        boolean healthChanged = monitorOk != ok;
         monitorOk = ok;
-        monitorLabel.setText(i18n.t(ok ? "monitor.active" : "monitor.unavailable"));
-        var active = tracker.sessions().keySet();
-        statusManager.onMonitorTick(active, tracker.activeLauncherPlatforms());
-        if (stage.isShowing() && !stage.isIconified()) {
-            if (activity != null && (!active.isEmpty() || !playing.isEmpty())) activity.tick(!playing.equals(active));
-            if (root.getCenter() == shelf && (!playing.equals(active) || !active.isEmpty())) shelf.refresh();
-            playing = Set.copyOf(active);
+        Set<String> active = tracker.sessions().keySet();
+        boolean changed = !playing.equals(active);
+        if (changed) {
+            for (String id : active) if (!playing.contains(id)) logSession(id, "started");
+            boolean ended = false;
+            for (String id : playing) if (!active.contains(id)) {
+                logSession(id, "ended");
+                ended = true;
+            }
+            if (ended) {
+                try { library.save(); } catch (java.io.IOException e) { report(e); }
+            }
+            playing = active;
         }
+        var launchers = tracker.activeLauncherPlatforms();
+        if (visualsVisible && (healthChanged || changed || !active.isEmpty() || !launchers.isEmpty()))
+            Platform.runLater(() -> {
+                if (closing || !visualsVisible) return;
+                if (healthChanged) monitorLabel.setText(i18n.t(ok ? "monitor.active" : "monitor.unavailable"));
+                statusManager.onMonitorTick(active, launchers);
+                if (!changed && active.isEmpty()) return;
+                if (activity != null) activity.tick(changed);
+                if (root.getCenter() == shelf) shelf.monitorTick(active);
+            });
+    }
+
+    private void logSession(String id, String action) {
+        Game g = library.get(id);
+        logger.info("Monitor", "Session " + action + ": " + (g == null ? id : g.name()) + " (" + id + ")");
     }
 
     List<Path> customSearchDirs() {
@@ -632,7 +684,7 @@ public final class MainWindow {
         work(() -> {
             try {
                 Detector.Result result = Detector.scan(customDirs);
-                library.merge(result.games(), result.warnings().isEmpty());
+                library.merge(result);
                 library.save();
                 lastDetectedCount = result.games().size();
                 lastScanWarnings = result.warnings();

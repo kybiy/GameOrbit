@@ -45,9 +45,17 @@ public final class DiagnosticsView extends ScrollPane {
     private final ProgressIndicator spinner = new ProgressIndicator();
     private final VBox body = new VBox(16);
     private final Timeline perfTimeline;
+    private final javafx.animation.PauseTransition cpuFollowUp = new javafx.animation.PauseTransition(Duration.millis(1000));
 
     private Label heapCardValue, ramCardValue, cpuCardValue, uptimeCardValue;
     private Label perfHeapUsedLbl, perfRamLbl, perfCpuLbl, perfThreadsLbl, perfUptimeLbl;
+    private VBox procPanelContainer;
+    private final Map<String, HBox> processValues = new HashMap<>();
+    private final VBox inspectedRows = new VBox(6), gameRows = new VBox(6);
+    private final Label inspectionTitle = new Label(), gamesTitle = new Label();
+    private ProcessDiagnostics.Snapshot previousProcesses;
+    private Label privateValue, committedValue, monitorCardValue;
+    private boolean disposed;
     private TextArea logArea;
     private ComboBox<String> logLevelFilter;
     private TextField logSearch;
@@ -99,22 +107,50 @@ public final class DiagnosticsView extends ScrollPane {
         FlowPane tools = new FlowPane(8, 8, platformsBtn, dbBtn, copyBtn, exportBtn, logsBtn, bugBtn);
         content.getChildren().addAll(headerRow, subtitle, tools, body);
 
-        this.logListener = () -> Platform.runLater(this::refreshLogsArea);
+        this.logListener = () -> Platform.runLater(() -> { if (!disposed && perfVisible()) refreshLogsArea(); });
         this.logger.addListener(logListener);
 
         this.perfTimeline = new Timeline(new KeyFrame(Duration.seconds(3), e -> {
             if (owner == null || (owner.isShowing() && !owner.isIconified())) {
                 refreshLivePerformance();
+                refreshLiveMonitoring();
             }
         }));
         this.perfTimeline.setCycleCount(Timeline.INDEFINITE);
-        this.perfTimeline.play();
+        this.cpuFollowUp.setOnFinished(e -> { if (!disposed && perfVisible()) refreshLivePerformance(); });
 
         refreshSnapshot();
+        setLive(perfVisible());
+    }
+
+    private boolean perfVisible() { return owner == null || (owner.isShowing() && !owner.isIconified()); }
+
+    public void setLive(boolean visible) {
+        if (visible && !disposed) {
+            // Immediate values on entry/return (cheap counters only), then the regular 3 s cadence.
+            refreshLivePerformance();
+            perfTimeline.playFromStart();
+            refreshLogsArea();
+        } else {
+            perfTimeline.stop();
+            cpuFollowUp.stop();
+        }
+    }
+
+    /** While the first CPU interval is open, a single short follow-up replaces "Calculating...". */
+    private void followUpCpuSample(double cpuLoad) {
+        if (cpuLoad == DiagnosticsService.CPU_CALCULATING && !disposed && perfVisible()) cpuFollowUp.playFromStart();
+    }
+
+    private String cpuText(double load) {
+        if (load == DiagnosticsService.CPU_CALCULATING) return i18n.t("diag.perf.calculating");
+        return load >= 0 ? i18n.formatDecimal(load * 100.0, 1) + "%" : i18n.t("common.unavailable");
     }
 
     public void dispose() {
+        disposed = true;
         perfTimeline.stop();
+        cpuFollowUp.stop();
         logger.removeListener(logListener);
     }
 
@@ -149,6 +185,7 @@ public final class DiagnosticsView extends ScrollPane {
         Thread.ofPlatform().daemon().name("gameshelf-diag").start(() -> {
             DiagnosticReport r = job.get();
             Platform.runLater(() -> {
+                if (disposed) return;
                 spinner.setVisible(false);
                 spinner.setManaged(false);
                 currentReport = r;
@@ -166,9 +203,9 @@ public final class DiagnosticsView extends ScrollPane {
         var gen = report.general();
         heapCardValue = label(i18n.formatBytes(perf.jvmHeapUsedBytes()), "metric-value");
         ramCardValue = label(perf.processRamBytes() >= 0 ? i18n.formatBytes(perf.processRamBytes()) : i18n.t("common.unavailable"), "metric-value");
-        cpuCardValue = label(perf.processCpuLoad() >= 0 ? i18n.formatDecimal(perf.processCpuLoad() * 100.0, 1) + "%" : i18n.t("common.unavailable"), "metric-value");
-        Label dbCardValue = label("ok".equalsIgnoreCase(report.storage().integrityCheckResult()) ? i18n.t("diag.db.operational") : report.storage().integrityCheckResult(), "metric-value");
-        Label monCardValue = label(i18n.t(report.processes().monitorActive() ? "diag.monitor.active" : "diag.monitor.unavailable"), "metric-value");
+        cpuCardValue = label(cpuText(perf.processCpuLoad()), "metric-value");
+        Label dbCardValue = label("ok".equalsIgnoreCase(report.storage().integrityCheckResult()) ? i18n.t("diag.db.operational") : integrityText(report.storage().integrityCheckResult()), "metric-value");
+        monitorCardValue = label(i18n.t(report.processes().monitorActive() ? "diag.monitor.active" : "diag.monitor.unavailable"), "metric-value");
         uptimeCardValue = label(i18n.formatDurationClock(perf.uptimeMillis() / 1000L), "metric-value");
 
         FlowPane summaryCards = new FlowPane(10, 10,
@@ -176,7 +213,7 @@ public final class DiagnosticsView extends ScrollPane {
                 summaryMetric(i18n.t("diag.card.cpu"), "cpu", cpuCardValue),
                 summaryMetric(i18n.t("diag.card.heap"), "memory", heapCardValue),
                 summaryMetric(i18n.t("diag.card.db"), "database", dbCardValue),
-                summaryMetric(i18n.t("diag.card.monitor"), "diagnostics", monCardValue),
+                summaryMetric(i18n.t("diag.card.monitor"), "diagnostics", monitorCardValue),
                 summaryMetric(i18n.t("diag.card.uptime"), "clock", uptimeCardValue)
         );
         body.getChildren().add(summaryCards);
@@ -198,41 +235,20 @@ public final class DiagnosticsView extends ScrollPane {
 
         // 3.2 - 3.4 Platforms
         VBox platformsBox = new VBox(8, label(i18n.t("diag.platforms.title"), "section-title"));
+        if (report.platforms().isEmpty()) platformsBox.getChildren().add(label(i18n.t("diag.notChecked"), "muted"));
         for (var p : report.platforms()) {
             platformsBox.getChildren().add(platformCard(p));
         }
         body.getChildren().add(platformsBox);
 
         // 3.5 Process Monitoring
-        var procs = report.processes();
-        VBox procPanel = panel(i18n.t("diag.processes.title"));
-        procPanel.getChildren().addAll(
-                kv(i18n.t("diag.card.monitor"), i18n.t(procs.monitorActive() ? "diag.monitor.active" : "diag.monitor.unavailable")),
-                kv(i18n.t("diag.processes.interval"), procs.intervalSeconds() + " " + i18n.t("unit.second.short")),
-                kv(i18n.t("diag.scanMs"),String.format("%.2f ms",procs.meanScanMillis())),
-                kv(i18n.t("settings.offline"),Boolean.toString(procs.offline())),
-                kv(i18n.t("diag.processes.scanned"), i18n.formatInt(procs.processesScanned())),
-                kv(i18n.t("diag.processes.accessErrors"), i18n.formatInt(procs.accessErrors())),
-                kv(i18n.t("diag.processes.lastSave"), procs.lastSaveAt() == null ? "—" : i18n.formatDateTime(procs.lastSaveAt())),
-                kv(i18n.t("diag.processes.conflicts"), procs.conflicts().isEmpty() ? i18n.t("diag.none") : String.join(" | ", procs.conflicts()))
-        );
-        if (!procs.monitoredGames().isEmpty()) {
-            Label sub = label(i18n.t("diag.processes.monitored", procs.monitoredGames().size()), "game-title");
-            procPanel.getChildren().add(sub);
-            for (var g : procs.monitoredGames()) {
-                String procNames = g.matchedExecutables() == null || g.matchedExecutables().isEmpty()
-                        ? ""
-                        : " · " + String.join(", ", g.matchedExecutables().stream().map(DiagnosticsView::fileNameOnly).toList());
-                String pids = g.pids().isEmpty() ? "" : " · PID: " + g.pids();
-                String statusStr = g.activeSession() && g.sessionStart() != null
-                        ? i18n.t("diag.processes.activeSession", i18n.formatTimeWithSeconds(g.sessionStart())) + procNames + pids
-                        : i18n.t("diag.processes.idle") + pids;
-                procPanel.getChildren().add(kv(g.name() + " (" + i18n.platformName(g.platform()) + ")",
-                        (g.targetExecutable().isBlank() ? "—" : DiagnosticSanitizer.sanitize(g.targetExecutable())) + "  ·  " + statusStr));
-            }
-        }
-        procPanel.getChildren().add(label(i18n.t("diag.artwork.tftNote"), "muted"));
-        body.getChildren().add(procPanel);
+        procPanelContainer = panel(i18n.t("diag.processes.title"));
+        processValues.clear();
+        previousProcesses = null;
+        inspectedRows.getChildren().clear();
+        gameRows.getChildren().clear();
+        renderProcessMonitoringContent(procPanelContainer, report.processes());
+        body.getChildren().add(procPanelContainer);
 
         // 3.5b Artwork Resolution
         VBox artPanel = panel(i18n.t("diag.artwork.title"));
@@ -301,7 +317,7 @@ public final class DiagnosticsView extends ScrollPane {
                 kv(i18n.t("diag.storage.cacheSize"), i18n.formatBytes(st.imageCacheBytes())),
                 kv(i18n.t("diag.storage.cacheLimit"), i18n.formatInt(st.imageCacheLimitMb()) + " MB"),
                 kv(i18n.t("diag.storage.diskFree"), i18n.formatBytes(st.diskFreeBytes())),
-                kv(i18n.t("diag.storage.integrity"), st.integrityCheckResult())
+                kv(i18n.t("diag.storage.integrity"), integrityText(st.integrityCheckResult()))
         );
         body.getChildren().add(storagePanel);
 
@@ -309,10 +325,14 @@ public final class DiagnosticsView extends ScrollPane {
         VBox perfPanel = panel(i18n.t("diag.perf.title"));
         perfHeapUsedLbl = label(i18n.formatBytes(perf.jvmHeapUsedBytes()), "muted");
         perfRamLbl = label(perf.processRamBytes() >= 0 ? i18n.formatBytes(perf.processRamBytes()) : i18n.t("common.unavailable"), "muted");
-        perfCpuLbl = label(perf.processCpuLoad() >= 0 ? i18n.formatDecimal(perf.processCpuLoad() * 100.0, 1) + "%" : i18n.t("common.unavailable"), "muted");
+        perfCpuLbl = label(cpuText(perf.processCpuLoad()), "muted");
         perfThreadsLbl = label(i18n.formatInt(perf.threadCount()), "muted");
         perfUptimeLbl = label(i18n.formatDurationClock(perf.uptimeMillis() / 1000L), "muted");
+        committedValue = label(i18n.formatBytes(perf.jvmHeapCommittedBytes()), "muted");
+        privateValue = label(memoryText(perf.privateBytes()), "muted");
         perfPanel.getChildren().addAll(
+                kvLabel(i18n.t("diag.perf.private"), privateValue),
+                kvLabel(i18n.t("diag.perf.committed"), committedValue),
                 kvLabel(i18n.t("diag.perf.heapUsed"), perfHeapUsedLbl),
                 kv(i18n.t("diag.perf.heapMax"), i18n.formatBytes(perf.jvmHeapMaxBytes())),
                 kvLabel(i18n.t("diag.perf.processRam"), perfRamLbl),
@@ -351,19 +371,145 @@ public final class DiagnosticsView extends ScrollPane {
         refreshLogsArea();
     }
 
+    public void refreshLiveMonitoring() {
+        if (procPanelContainer == null) return;
+        renderProcessMonitoringContent(procPanelContainer, service.liveProcesses(monitorActiveSupplier.get()));
+    }
+
+    private void renderProcessMonitoringContent(VBox procPanel, ProcessDiagnostics.Snapshot procs) {
+
+        String saveStatusText;
+        String saveStyle = "muted";
+        if (procs.lastSaveOk() == null) {
+            saveStatusText = i18n.t("diag.processes.savePending");
+        } else if (procs.lastSaveOk()) {
+            String when = procs.lastSaveAt() == null ? "—" : i18n.formatDateTime(procs.lastSaveAt());
+            saveStatusText = i18n.t("diag.processes.saveOk", when);
+            saveStyle = "status-text-green";
+        } else {
+            saveStatusText = i18n.t("diag.processes.saveError", DiagnosticSanitizer.sanitize(procs.lastSaveError()));
+            saveStyle = "status-text-red";
+        }
+
+        processValue(procPanel, "diag.card.monitor", i18n.t(procs.monitorActive() ? "diag.monitor.active" : "diag.monitor.unavailable"));
+        processValue(procPanel, "diag.processes.interval", procs.intervalSeconds() + " " + i18n.t("unit.second.short"));
+        processValue(procPanel, "diag.processes.lastPoll", procs.lastPollAt() == null ? "—" : i18n.formatTimeWithSeconds(procs.lastPollAt()));
+        processValue(procPanel, "diag.scanMs", String.format("%.2f ms", procs.meanScanMillis()));
+        processValue(procPanel, "settings.offline", Boolean.toString(procs.offline()));
+        processValue(procPanel, "diag.processes.scanned", i18n.formatInt(procs.processesScanned()));
+        processValue(procPanel, "diag.processes.recovered", i18n.formatInt(procs.recoveredRestricted()));
+        processValue(procPanel, "diag.processes.accessErrors", i18n.formatInt(procs.accessErrors()));
+        processValue(procPanel, "diag.processes.saveStatus", saveStatusText, saveStyle);
+        processValue(procPanel, "diag.processes.conflicts", procs.conflicts().isEmpty()
+                        ? i18n.t("diag.none")
+                        : String.join(" | ", procs.conflicts().stream().map(DiagnosticSanitizer::sanitize).toList()));
+
+        List<br.com.gameshelf.Playtime.ProcessInspection> inspections = procs.inspections() == null ? List.of() : procs.inspections();
+        if (previousProcesses == null) {
+            inspectionTitle.getStyleClass().setAll("label", "game-title");
+            gamesTitle.getStyleClass().setAll("label", "game-title");
+            Label tftNote = label(i18n.t("diag.artwork.tftNote"), "muted");
+            tftNote.setWrapText(true);
+            procPanel.getChildren().addAll(new Separator(), inspectionTitle, inspectedRows, gamesTitle, gameRows, tftNote);
+        }
+        monitorCardValue.setText(i18n.t(procs.monitorActive() ? "diag.monitor.active" : "diag.monitor.unavailable"));
+        if (previousProcesses == null || !inspections.equals(previousProcesses.inspections())) {
+            inspectionTitle.setText(i18n.t("diag.processes.inspected", inspections.size()));
+            inspectedRows.getChildren().clear();
+            if (inspections.isEmpty()) {
+                inspectedRows.getChildren().add(label(i18n.t("diag.processes.inspectedEmpty"), "muted"));
+            } else {
+                for (var ins : inspections) {
+                    String pathStr = ins.executablePath() == null || ins.executablePath().isBlank()
+                            ? i18n.t("diag.processes.pathRestricted", ins.resolutionSource())
+                            : DiagnosticSanitizer.sanitize(ins.executablePath()) + " [" + ins.resolutionSource() + "]";
+                    String statusBadge = switch (ins.status()) {
+                        case "MATCHED" -> i18n.t("diag.processes.statusMatched", ins.associatedGameName());
+                        case "CONFLICT" -> i18n.t("diag.processes.statusConflict", ins.associatedGameName());
+                        default -> i18n.t("diag.processes.statusIgnored")
+                                + (ins.associatedGameName() == null || ins.associatedGameName().isBlank() ? "" : " (" + ins.associatedGameName() + ")");
+                    };
+                    String style = switch (ins.status()) {
+                        case "MATCHED" -> "status-text-green";
+                        case "CONFLICT" -> "status-text-yellow";
+                        default -> "muted";
+                    };
+                    String detail = statusBadge + "  ·  " + pathStr
+                            + (ins.reason() == null || ins.reason().isBlank() ? "" : "  ·  " + DiagnosticSanitizer.sanitize(ins.reason()));
+                    inspectedRows.getChildren().add(kvLabel(ins.processName() + " (PID " + ins.pid() + ")", label(detail, style)));
+                }
+            }
+        }
+        if (previousProcesses == null || !procs.monitoredGames().equals(previousProcesses.monitoredGames())) {
+            var games = procs.monitoredGames();
+            gamesTitle.setText(i18n.t("diag.processes.monitored", games.size()));
+            gamesTitle.setManaged(!games.isEmpty());
+            gamesTitle.setVisible(!games.isEmpty());
+            if (gameRows.getChildren().size() > games.size())
+                gameRows.getChildren().remove(games.size(), gameRows.getChildren().size());
+            for (int i = 0; i < games.size(); i++) {
+                var g = games.get(i);
+                if (previousProcesses != null && i < previousProcesses.monitoredGames().size()
+                        && g.equals(previousProcesses.monitoredGames().get(i))) continue;
+                String procNames = g.matchedExecutables() == null || g.matchedExecutables().isEmpty()
+                        ? ""
+                        : " · " + String.join(", ", g.matchedExecutables().stream().map(DiagnosticsView::fileNameOnly).toList());
+                String pids = g.pids().isEmpty() ? "" : " · PID: " + g.pids();
+                String statusStr = g.activeSession() && g.sessionStart() != null
+                        ? i18n.t("diag.processes.activeSession", i18n.formatTimeWithSeconds(g.sessionStart()))
+                        + " (" + i18n.formatDurationClock(g.activeSessionSeconds()) + ")" + procNames + pids
+                        : i18n.t("diag.processes.idle") + pids;
+                String rowStyle = g.activeSession() ? "status-text-green" : "muted";
+                setGameValue(i,
+                        g.name() + " (" + i18n.platformName(g.platform()) + ")",
+                        (g.targetExecutable().isBlank() ? "—" : DiagnosticSanitizer.sanitize(g.targetExecutable())) + "  ·  " + statusStr, rowStyle);
+            }
+        }
+        previousProcesses = procs;
+    }
+
+    private String integrityText(String value) { return value.isBlank() ? i18n.t("diag.notChecked") : value; }
+    private String memoryText(long value) { return value < 0 ? i18n.t("common.unavailable") : i18n.formatBytes(value); }
+
+    private void processValue(VBox panel, String key, String value) { processValue(panel, key, value, "muted"); }
+    private void processValue(VBox panel, String key, String value, String style) {
+        var row = processValues.computeIfAbsent(key, k -> {
+            HBox box = kv(i18n.t(k), "");
+            panel.getChildren().add(box);
+            return box;
+        });
+        updateValue(row, value, style);
+    }
+
+    private void setGameValue(int i, String key, String value, String style) {
+        if (i == gameRows.getChildren().size()) gameRows.getChildren().add(kv(key, ""));
+        HBox row = (HBox) gameRows.getChildren().get(i);
+        ((Label) row.getChildren().get(0)).setText(key);
+        updateValue(row, value, style);
+    }
+
+    private static void updateValue(HBox row, String value, String style) {
+        Label label = (Label) row.getChildren().get(1);
+        if (!value.equals(label.getText())) label.setText(value);
+        if (!label.getStyleClass().contains(style)) label.getStyleClass().setAll("label", style);
+    }
+
     private void refreshLivePerformance() {
         if (heapCardValue == null) return;
         var perf = service.measurePerformance();
         heapCardValue.setText(i18n.formatBytes(perf.jvmHeapUsedBytes()));
         ramCardValue.setText(perf.processRamBytes() >= 0 ? i18n.formatBytes(perf.processRamBytes()) : i18n.t("common.unavailable"));
-        cpuCardValue.setText(perf.processCpuLoad() >= 0 ? i18n.formatDecimal(perf.processCpuLoad() * 100.0, 1) + "%" : i18n.t("common.unavailable"));
+        cpuCardValue.setText(cpuText(perf.processCpuLoad()));
         uptimeCardValue.setText(i18n.formatDurationClock(perf.uptimeMillis() / 1000L));
 
         if (perfHeapUsedLbl != null) perfHeapUsedLbl.setText(heapCardValue.getText());
+        privateValue.setText(memoryText(perf.privateBytes()));
+        committedValue.setText(i18n.formatBytes(perf.jvmHeapCommittedBytes()));
         if (perfRamLbl != null) perfRamLbl.setText(ramCardValue.getText());
         if (perfCpuLbl != null) perfCpuLbl.setText(cpuCardValue.getText());
         if (perfThreadsLbl != null) perfThreadsLbl.setText(i18n.formatInt(perf.threadCount()));
         if (perfUptimeLbl != null) perfUptimeLbl.setText(uptimeCardValue.getText());
+        followUpCpuSample(perf.processCpuLoad());
     }
 
     private void refreshLogsArea() {
@@ -521,8 +667,7 @@ public final class DiagnosticsView extends ScrollPane {
     }
 
     private void openPreview(boolean copyMode) {
-        DiagnosticReport report = currentReport != null ? currentReport
-                : service.snapshot(monitorActiveSupplier.get(), lastScanSupplier.get());
+        DiagnosticReport report = service.snapshot(monitorActiveSupplier.get(), lastScanSupplier.get());
         Collection<String> secrets = secretsSupplier.get();
 
         Dialog<ButtonType> dialog = new Dialog<>();

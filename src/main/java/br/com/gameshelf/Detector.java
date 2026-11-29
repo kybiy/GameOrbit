@@ -5,12 +5,17 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.io.*;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /** Cada detector pode ser expandido sem alterar a interface ou o contador. */
 public final class Detector {
     private Detector() {}
+
+    public static final Set<String> ALL_DETECTED_PLATFORMS = Set.of(
+            "Steam", "Epic Games", "Roblox", "Riot Games", "Loading Bay", "Xbox"
+    );
 
     public record RiotProductSpec(String productId, String displayName, List<String> relativeExecutables) {}
 
@@ -20,6 +25,7 @@ public final class Detector {
                     "League of Legends.exe"
             )),
             new RiotProductSpec("teamfighttactics", "Teamfight Tactics", List.of(
+                    "TFT/Binaries/Win64/TFTClient-Win64-Shipping.exe",
                     "Game/League of Legends.exe",
                     "League of Legends.exe"
             )),
@@ -96,7 +102,10 @@ public final class Detector {
     private static final Set<String> IGNORED_HELPER_EXES = Set.of(
             "steam.exe", "steamwebhelper.exe", "steamservice.exe",
             "epicgameslauncher.exe", "epicwebhelper.exe",
-            "riotclientservices.exe", "riotclientux.exe", "riotclientuxrender.exe",
+            "riotclientservices.exe", "riotclientux.exe", "riotclientuxrender.exe", "riotclientcrashhandler.exe",
+            "leagueclient.exe", "leagueclientux.exe", "leagueclientuxrender.exe",
+            "leaguecrashhandler.exe", "leaguecrashhandler64.exe",
+            "tftclient.exe", "crashpad_handler.exe", "vgc.exe", "vgtray.exe",
             "loadingbaylauncher.exe", "loadingbayinstaller.exe", "loadingbayservice.exe",
             "marvelrivals_launcher.exe", "offlinelauncher.exe",
             "unicrashreporter.exe", "crashreportclient.exe", "capturepro.exe",
@@ -114,7 +123,33 @@ public final class Detector {
         }
     }
 
-    public record Result(List<Game> games, List<String> warnings) {}
+    public record Result(
+            List<Game> games,
+            List<String> warnings,
+            Set<String> healthyPlatforms,
+            Set<Path> unavailableRoots,
+            Set<String> uncertainGameIds
+    ) {
+        public Result(List<Game> games, List<String> warnings) {
+            this(
+                    games,
+                    warnings,
+                    warnings == null || warnings.isEmpty() ? ALL_DETECTED_PLATFORMS : Set.of(),
+                    Set.of(),
+                    Set.of()
+            );
+        }
+    }
+
+    static boolean isDriveRootAvailable(Path path) {
+        if (path == null) return false;
+        try {
+            Path root = path.toAbsolutePath().normalize().getRoot();
+            return root == null || Files.isDirectory(root);
+        } catch (Exception e) {
+            return false;
+        }
+    }
 
     public static Result scan() {
         return scan(List.of());
@@ -147,25 +182,78 @@ public final class Detector {
         List<Path> customDirs = normalizeDirs(customSearchDirs);
         List<Game> out = new ArrayList<>();
         List<String> errors = new ArrayList<>();
+        Set<String> healthyPlatforms = new LinkedHashSet<>();
+        Set<Path> unavailableRoots = new LinkedHashSet<>();
+        Set<String> uncertainIds = new LinkedHashSet<>();
         Consumer<String> warn = errors::add;
+
+        AtomicBoolean steamHealthy = new AtomicBoolean(true);
         for (Path root : steamRoots(customDirs)) {
-            try { out.addAll(steam(root, warn)); } catch (Exception e) { warn.accept("Steam: " + e.getMessage()); }
+            try {
+                out.addAll(steam(root, warn, unavailableRoots, uncertainIds, steamHealthy));
+            } catch (Exception e) {
+                steamHealthy.set(false);
+                warn.accept("Steam: " + e.getMessage());
+            }
         }
-        try { out.addAll(epic(Path.of(env("ProgramData", "Epic/EpicGamesLauncher/Data/Manifests")), warn)); } catch (Exception e) { warn.accept("Epic: " + e.getMessage()); }
-        try { out.addAll(roblox(Path.of(env("LOCALAPPDATA", "Roblox/Versions")))); } catch (Exception e) { warn.accept("Roblox: " + e.getMessage()); }
-        try { out.addAll(riot(Path.of(env("ProgramData", "Riot Games")), File.listRoots(), customDirs, warn)); } catch (Exception e) { warn.accept("Riot: " + e.getMessage()); }
-        try { out.addAll(loadingBay(customDirs, warn)); } catch (Exception e) { warn.accept("Loading Bay: " + e.getMessage()); }
+        if (steamHealthy.get()) healthyPlatforms.add("Steam");
+
+        AtomicBoolean epicHealthy = new AtomicBoolean(true);
+        try {
+            out.addAll(epic(Path.of(env("ProgramData", "Epic/EpicGamesLauncher/Data/Manifests")),
+                    warn, unavailableRoots, uncertainIds, epicHealthy));
+        } catch (Exception e) {
+            epicHealthy.set(false);
+            warn.accept("Epic: " + e.getMessage());
+        }
+        if (epicHealthy.get()) healthyPlatforms.add("Epic Games");
+
+        try {
+            out.addAll(roblox(Path.of(env("LOCALAPPDATA", "Roblox/Versions"))));
+            healthyPlatforms.add("Roblox");
+        } catch (Exception e) {
+            warn.accept("Roblox: " + e.getMessage());
+        }
+
+        AtomicBoolean riotHealthy = new AtomicBoolean(true);
+        try {
+            out.addAll(riot(Path.of(env("ProgramData", "Riot Games")), File.listRoots(), customDirs,
+                    warn, unavailableRoots, uncertainIds, riotHealthy));
+        } catch (Exception e) {
+            riotHealthy.set(false);
+            warn.accept("Riot: " + e.getMessage());
+        }
+        if (riotHealthy.get()) healthyPlatforms.add("Riot Games");
+
+        AtomicBoolean lbHealthy = new AtomicBoolean(true);
+        try {
+            out.addAll(loadingBay(customDirs, warn, unavailableRoots, uncertainIds, lbHealthy));
+        } catch (Exception e) {
+            lbHealthy.set(false);
+            warn.accept("Loading Bay: " + e.getMessage());
+        }
+        if (lbHealthy.get()) healthyPlatforms.add("Loading Bay");
+
         try {
             XboxScanResult xbox = xboxAndStore(customDirs);
             out.addAll(xbox.games());
             xbox.warnings().forEach(warn);
+            if (xbox.warnings().isEmpty()) {
+                healthyPlatforms.add("Xbox");
+            }
         } catch (Exception e) {
             warn.accept("Xbox: " + e.getMessage());
         }
 
         Map<String, Game> unique = new LinkedHashMap<>();
         out.forEach(g -> unique.putIfAbsent(g.id(), g));
-        return new Result(List.copyOf(unique.values()), List.copyOf(errors));
+        return new Result(
+                List.copyOf(unique.values()),
+                List.copyOf(errors),
+                Set.copyOf(healthyPlatforms),
+                Set.copyOf(unavailableRoots),
+                Set.copyOf(uncertainIds)
+        );
     }
 
     public static String env(String key, String suffix) {
@@ -271,8 +359,19 @@ public final class Detector {
     }
 
     static List<Game> steam(Path root, Consumer<String> warn) throws IOException {
+        return steam(root, warn, new LinkedHashSet<>(), new LinkedHashSet<>(), new AtomicBoolean(true));
+    }
+
+    static List<Game> steam(
+            Path root,
+            Consumer<String> warn,
+            Set<Path> unavailableRoots,
+            Set<String> uncertainIds,
+            AtomicBoolean healthy
+    ) throws IOException {
         Set<Path> libs = new LinkedHashSet<>();
         libs.add(root);
+        Set<Path> configuredVdfLibs = new LinkedHashSet<>();
         for (Path vdf : List.of(root.resolve("steamapps/libraryfolders.vdf"), root.resolve("config/libraryfolders.vdf"))) {
             if (!Files.isRegularFile(vdf)) continue;
             try {
@@ -280,19 +379,36 @@ public final class Detector {
                 for (var e : data.entrySet()) {
                     if (e.getKey().matches("\\d+")) {
                         Object v = e.getValue();
-                        add(libs, v instanceof String ? (String) v : ManifestParser.str(ManifestParser.map(v), "path"));
+                        String rawPath = v instanceof String ? (String) v : ManifestParser.str(ManifestParser.map(v), "path");
+                        add(libs, rawPath);
+                        add(configuredVdfLibs, rawPath);
                     }
                 }
             } catch (Exception e) {
+                healthy.set(false);
                 warn.accept("Steam bibliotecas: " + e.getMessage());
             }
         }
         List<Game> games = new ArrayList<>();
         for (Path lib : libs) {
+            if (configuredVdfLibs.contains(lib) && (!isDriveRootAvailable(lib) || !Files.isDirectory(lib))) {
+                unavailableRoots.add(lib);
+                warn.accept("Steam library unavailable: " + lib);
+                continue;
+            }
             Path apps = lib.resolve("steamapps");
-            if (!Files.isDirectory(apps)) continue;
+            if (!Files.isDirectory(apps)) {
+                if (configuredVdfLibs.contains(lib)) {
+                    unavailableRoots.add(lib);
+                }
+                continue;
+            }
             try (DirectoryStream<Path> files = Files.newDirectoryStream(apps, "appmanifest_*.acf")) {
                 for (Path f : files) {
+                    String fn = f.getFileName().toString();
+                    String fallbackId = fn.matches("appmanifest_\\d+\\.acf")
+                            ? fn.substring("appmanifest_".length(), fn.length() - ".acf".length())
+                            : "";
                     try {
                         Map<String, Object> m = ManifestParser.map(ManifestParser.vdf(readManifest(f)).get("AppState"));
                         String id = ManifestParser.str(m, "appid"), name = ManifestParser.str(m, "name"), dir = ManifestParser.str(m, "installdir");
@@ -300,20 +416,42 @@ public final class Detector {
                                 || id.equals("228980") || id.equals("431960")
                                 || name.toLowerCase(Locale.ROOT).startsWith("steamworks common redistributables")) continue;
                         Path common = apps.resolve("common").toAbsolutePath().normalize(), folder = common.resolve(dir).normalize();
-                        if (!folder.startsWith(common) || folder.equals(common) || !Files.isDirectory(folder)) continue;
+                        if (!folder.startsWith(common) || folder.equals(common)) continue;
                         String flags = ManifestParser.str(m, "StateFlags");
                         if (!flags.isBlank() && (Long.parseLong(flags) & 4) == 0) continue;
+                        if (!Files.isDirectory(folder)) {
+                            if (!isDriveRootAvailable(folder) || !Files.isDirectory(common)) {
+                                unavailableRoots.add(folder);
+                                uncertainIds.add("steam:" + id);
+                            }
+                            continue;
+                        }
                         games.add(new Game("steam:" + id, name, "Steam", folder.toString(), "", "steam://rungameid/" + id, true, "", 0, false));
                     } catch (Exception e) {
+                        if (!fallbackId.isBlank()) uncertainIds.add("steam:" + fallbackId);
+                        else healthy.set(false);
                         warn.accept(f.getFileName() + ": " + e.getMessage());
                     }
                 }
+            } catch (IOException | SecurityException e) {
+                unavailableRoots.add(lib);
+                warn.accept("Steam (" + lib + "): " + e.getMessage());
             }
         }
         return games;
     }
 
     static List<Game> epic(Path manifests, Consumer<String> warn) throws IOException {
+        return epic(manifests, warn, new LinkedHashSet<>(), new LinkedHashSet<>(), new AtomicBoolean(true));
+    }
+
+    static List<Game> epic(
+            Path manifests,
+            Consumer<String> warn,
+            Set<Path> unavailableRoots,
+            Set<String> uncertainIds,
+            AtomicBoolean healthy
+    ) throws IOException {
         List<Game> games = new ArrayList<>();
         if (!Files.isDirectory(manifests)) return games;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(manifests, "*.item")) {
@@ -323,7 +461,13 @@ public final class Detector {
                     String id = ManifestParser.str(m, "AppName"), name = ManifestParser.str(m, "DisplayName"), loc = ManifestParser.str(m, "InstallLocation"), exe = ManifestParser.str(m, "LaunchExecutable");
                     if (id.isBlank() || name.isBlank() || loc.isBlank() || Boolean.TRUE.equals(m.get("bIsIncompleteInstall")) || Boolean.TRUE.equals(m.get("bIsDLC"))) continue;
                     Path folder = Path.of(loc).toAbsolutePath().normalize();
-                    if (!Files.isDirectory(folder)) continue;
+                    if (!Files.isDirectory(folder)) {
+                        if (!isDriveRootAvailable(folder)) {
+                            unavailableRoots.add(folder);
+                            uncertainIds.add("epic:" + id);
+                        }
+                        continue;
+                    }
                     String main = ManifestParser.str(m, "MainGameAppName");
                     if (!main.isBlank() && !main.equals(id)) continue;
                     Path executable = folder.resolve(exe).normalize();
@@ -333,6 +477,7 @@ public final class Detector {
                     String uri = "com.epicgames.launcher://apps/" + java.net.URLEncoder.encode(target, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20") + "?action=launch&silent=true";
                     games.add(new Game("epic:" + id, name, "Epic Games", folder.toString(), executable.toString(), uri, true, "", 0, false));
                 } catch (Exception e) {
+                    healthy.set(false);
                     warn.accept(f.getFileName() + ": " + e.getMessage());
                 }
             }
@@ -361,6 +506,18 @@ public final class Detector {
     }
 
     public static List<Game> riot(Path programDataRiot, File[] drives, List<Path> customDirs, Consumer<String> warn) {
+        return riot(programDataRiot, drives, customDirs, warn, new LinkedHashSet<>(), new LinkedHashSet<>(), new AtomicBoolean(true));
+    }
+
+    public static List<Game> riot(
+            Path programDataRiot,
+            File[] drives,
+            List<Path> customDirs,
+            Consumer<String> warn,
+            Set<Path> unavailableRoots,
+            Set<String> uncertainIds,
+            AtomicBoolean healthy
+    ) {
         Map<String, Game> byId = new LinkedHashMap<>();
 
         // Layer 1: %ProgramData%\Riot Games\Metadata\<product>.<patchline>
@@ -405,7 +562,14 @@ public final class Detector {
                                     }
                                 }
                             }
-                            if (installDir == null || !Files.isDirectory(installDir)) continue;
+                            if (installDir == null) continue;
+                            if (!Files.isDirectory(installDir)) {
+                                if (!isDriveRootAvailable(installDir)) {
+                                    unavailableRoots.add(installDir);
+                                    uncertainIds.add("riot:" + product);
+                                }
+                                continue;
+                            }
                             Path exe = resolveRiotExecutable(product, installDir);
                             if (exe == null) continue;
                             String displayName = resolveRiotDisplayName(product, shortcutName, installDir);
@@ -414,10 +578,12 @@ public final class Detector {
                                     installDir.toString(), exe.toString(), "", true, "", 0, false
                             ));
                         } catch (Exception e) {
+                            uncertainIds.add("riot:" + product);
                             if (warn != null) warn.accept("Riot (" + folderName + "): " + e.getMessage());
                         }
                     }
                 } catch (IOException e) {
+                    healthy.set(false);
                     if (warn != null) warn.accept("Riot Metadata: " + e.getMessage());
                 }
             }
@@ -553,6 +719,16 @@ public final class Detector {
     }
 
     static List<Game> loadingBay(List<Path> customDirs, Consumer<String> warn) {
+        return loadingBay(customDirs, warn, new LinkedHashSet<>(), new LinkedHashSet<>(), new AtomicBoolean(true));
+    }
+
+    static List<Game> loadingBay(
+            List<Path> customDirs,
+            Consumer<String> warn,
+            Set<Path> unavailableRoots,
+            Set<String> uncertainIds,
+            AtomicBoolean healthy
+    ) {
         List<LoadingBayRegistryEntry> regEntries = new ArrayList<>();
         for (String subkey : registrySubkeys("HKCU\\Software\\LoadingBay\\LoadingBayInstaller\\game")) {
             String gameId = subkey.substring(subkey.lastIndexOf('\\') + 1).strip();
@@ -563,6 +739,11 @@ public final class Detector {
             if (rawPath.isBlank()) continue;
             try {
                 Path installPath = Path.of(rawPath).toAbsolutePath().normalize();
+                if (!Files.isDirectory(installPath) && !isDriveRootAvailable(installPath)) {
+                    unavailableRoots.add(installPath);
+                    uncertainIds.add("loadingbay:" + gameId);
+                    continue;
+                }
                 String displayName = readLoadingBayDisplayName(gameId, installPath);
                 regEntries.add(new LoadingBayRegistryEntry(
                         gameId,
@@ -572,6 +753,7 @@ public final class Detector {
                         vals.getOrDefault("RunningProcessName", "")
                 ));
             } catch (InvalidPathException e) {
+                uncertainIds.add("loadingbay:" + gameId);
                 if (warn != null) warn.accept("Loading Bay (" + gameId + "): " + e.getMessage());
             }
         }
@@ -589,7 +771,10 @@ public final class Detector {
             libraryDirs.add(custom);
             libraryDirs.add(custom.resolve("Loading Bay Games"));
         }
-        return loadingBay(regEntries, List.copyOf(libraryDirs), warn);
+        return loadingBay(regEntries, List.copyOf(libraryDirs), w -> {
+            if (w != null && w.startsWith("Loading Bay (")) healthy.set(false);
+            if (warn != null) warn.accept(w);
+        });
     }
 
     private static String readLoadingBayDisplayName(String gameId, Path installPath) {

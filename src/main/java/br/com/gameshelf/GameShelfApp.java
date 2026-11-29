@@ -126,6 +126,7 @@ public final class GameShelfApp extends Application {
             PauseTransition hold = new PauseTransition(Duration.millis(140));
             hold.setOnFinished(e -> {
                 window.show();
+                window.onInitialReveal();
                 splash.fadeOutAndClose(() -> {
                     stage.toFront();
                     stage.requestFocus();

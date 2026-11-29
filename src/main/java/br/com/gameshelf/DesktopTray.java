@@ -54,9 +54,9 @@ final class DesktopTray {
         g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.setColor(new Color(146, 156, 255, 235));
         g.draw(new Arc2D.Double(4.5, 15.5, 39, 17, -25, 230, Arc2D.OPEN));
-        // Orbiting satellite node
+        // Orbiting satellite node resting on the bright front arc segment
         g.setColor(new Color(199, 210, 254));
-        g.fill(new Ellipse2D.Double(37.5, 16.0, 5.2, 5.2));
+        g.fill(new Ellipse2D.Double(40.2, 22.8, 5.2, 5.2));
         g.setTransform(oldTx);
 
         g.dispose();

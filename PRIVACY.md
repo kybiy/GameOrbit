@@ -24,6 +24,8 @@ All application data is stored locally in `%LOCALAPPDATA%\GameOrbit` (or `~/.gam
 
 GameOrbit also reads local game platform manifests (`libraryfolders.vdf`, `appmanifest_*.acf`, Epic `.item` manifests, Riot Games metadata, Loading Bay registry/install paths, Xbox/Microsoft Store `MicrosoftGame.Config` and `Get-StartApps`/`Get-AppxPackage`, Roblox versions, and Windows Registry Steam paths) and inspects running Windows process names/paths, JVM/process RAM & CPU metrics, and SQLite integrity locally in memory for playtime tracking and the **Diagnostics** panel. GameOrbit never reads Loading Bay account tokens.
 
+**Roblox client logs**: to tell the Roblox home menu/tray apart from an experience in progress, GameOrbit incrementally reads (only new lines) the Roblox client's own local log files in `%LOCALAPPDATA%\Roblox\logs`, limited to logs written since the running Roblox process started. Only a yes/no "in experience" state is kept in memory; log lines, server addresses, server/place IDs and account data are never stored, displayed, logged or sent anywhere. All processing is local; GameOrbit does not inject code, read Roblox memory or capture network traffic.
+
 ### 4. External Network Connections
 GameOrbit only makes outbound HTTPS requests in the following cases:
 1. **GitHub Releases API (`https://api.github.com/repos/kybiy/GameOrbit/releases`)**:
@@ -69,6 +71,8 @@ Todos os dados do aplicativo ficam gravados localmente em `%LOCALAPPDATA%\GameOr
 - **Arquivos auxiliares**: `instance.lock` (trava de instância única) e, quando existente de versões anteriores, o arquivo legado `library.properties`.
 
 O aplicativo também lê manifestos locais das plataformas de jogos (`libraryfolders.vdf`, `appmanifest_*.acf`, manifestos `.item` da Epic, metadados da Riot Games, caminhos de instalação da Loading Bay, `MicrosoftGame.Config` e `Get-StartApps`/`Get-AppxPackage` do Xbox/Store, pastas de versão do Roblox e Registro do Windows) e coleta localmente em memória processos em execução, métricas de RAM/CPU da JVM e do processo e integridade do SQLite para contabilizar o tempo de jogo e alimentar o painel de **Diagnóstico**. O GameOrbit nunca lê tokens de conta da Loading Bay.
+
+**Logs do cliente Roblox**: para diferenciar o menu/bandeja do Roblox de uma experiência em andamento, o GameOrbit lê de forma incremental (apenas linhas novas) os próprios arquivos de log locais do Roblox em `%LOCALAPPDATA%\Roblox\logs`, limitados aos logs gravados desde o início do processo em execução. Apenas o estado "em experiência: sim/não" é mantido em memória; linhas do log, endereços e IDs de servidores/experiências e dados de conta nunca são armazenados, exibidos, registrados ou enviados. Todo o processamento é local; o GameOrbit não injeta código, não lê a memória do Roblox e não captura tráfego de rede.
 
 ### 4. Conexões externas
 O GameOrbit realiza conexões HTTPS externas somente nas seguintes situações:

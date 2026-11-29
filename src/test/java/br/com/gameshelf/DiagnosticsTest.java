@@ -17,6 +17,23 @@ import static org.junit.jupiter.api.Assertions.*;
 final class DiagnosticsTest {
     @TempDir Path dir;
 
+    @Test
+    void cpuSampleIsCalculatingThenValidWithoutAveragingPauses() throws Exception {
+        Path dataDir = Files.createDirectories(dir.resolve("cpu"));
+        Library lib = new Library(dataDir.resolve("library.properties"));
+        DiagnosticsService svc = new DiagnosticsService(lib, new Playtime(lib), new Artwork(dataDir),
+                new AppLogger(dataDir), MainWindow.PLATFORMS);
+        var first = svc.measurePerformance();
+        assertEquals(DiagnosticsService.CPU_CALCULATING, first.processCpuLoad(), "First entry has no interval yet");
+        assertTrue(first.jvmHeapUsedBytes() > 0, "Heap/RAM are available immediately");
+        // Within the minimum interval the pending value is reused, not a noisy 0%.
+        assertEquals(DiagnosticsService.CPU_CALCULATING, svc.measurePerformance().processCpuLoad());
+        long until = System.nanoTime() + 650_000_000L;
+        while (System.nanoTime() < until) Math.sqrt(System.nanoTime()); // some CPU work
+        double load = svc.measurePerformance().processCpuLoad();
+        assertTrue(load >= 0.0 && load <= 1.0, "Valid sample after the follow-up: " + load);
+    }
+
     private static String escape(String s) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
