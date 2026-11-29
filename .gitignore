@@ -1,5 +1,6 @@
 target/
 dist/
+dist-*/
 build/
 releases/
 nbproject/private/
@@ -31,3 +32,8 @@ secrets.*
 *.jks
 settings-local.*
 *.local.properties
+
+# Resultados brutos de medi??o e configura??o local de agentes
+docs/performance/results-*/
+docs/performance/baseline-*/
+.claude/

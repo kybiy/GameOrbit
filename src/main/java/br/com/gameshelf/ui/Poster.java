@@ -15,6 +15,13 @@ public final class Poster extends Region {
     private final ImageView image=new ImageView();
     private final Rectangle mask=new Rectangle();
     private final int seed;
+    private Game game;
+    private Artwork service;
+    private Artwork.Kind kind;
+    private String local;
+    private int requestedWidth;
+    private Runnable cancel;
+    private javafx.beans.InvalidationListener visibility;
     private static final String[][] INKS={
         {"#292c59","#8078c5","#f4a388","#4c477c","#292940","#1a1c30"},
         {"#183b48","#43818a","#ffc88d","#366370","#224651","#152c37"},
@@ -27,11 +34,42 @@ public final class Poster extends Region {
     }
     public Poster(Game game,Artwork.Kind kind,String local,Artwork service) {
         this(game.id().hashCode());
-        service.load(game,kind,local,img->{image.setImage(img);requestLayout();});
+        this.game = game;
+        this.service = service;
+        this.kind = kind;
+        this.local = local;
+        visibility = o -> {
+            if (service.backgroundProperty().get()) {
+                if (cancel != null) cancel.run();
+                cancel = null;
+                if (image.getImage() == null) requestedWidth = 0;
+            } else requestLayout();
+        };
+        var weakVisibility = new javafx.beans.WeakInvalidationListener(visibility);
+        sceneProperty().addListener((o, old, scene) -> {
+            if (old != null) service.backgroundProperty().removeListener(weakVisibility);
+            if (scene == null) {
+                if (cancel != null) cancel.run();
+                cancel = null;
+                requestedWidth = 0;
+                image.setImage(null);
+            } else service.backgroundProperty().addListener(weakVisibility);
+            requestLayout();
+        });
     }
     @Override protected void layoutChildren() {
         double w=getWidth(),h=getHeight();
         if(w<=0||h<=0)return;
+        if (service != null && !service.backgroundProperty().get() && getScene() != null && getScene().getWindow() != null) {
+            double scale = getScene().getWindow().getOutputScaleX();
+            double pixels = Math.max(w, h / (kind == Artwork.Kind.COVER ? 1.5 : .375)) * scale;
+            int bucket = Math.min(kind == Artwork.Kind.COVER ? 384 : 1280, 64 * (int) Math.ceil(pixels / 64));
+            if (bucket != requestedWidth) {
+                if (cancel != null) cancel.run();
+                requestedWidth = bucket;
+                cancel = service.load(game, kind, local, bucket, img -> { image.setImage(img); requestLayout(); });
+            }
+        }
         mask.setWidth(w);mask.setHeight(h);
         Image src=image.getImage();
         if(src!=null){
@@ -40,7 +78,7 @@ public final class Poster extends Region {
             image.setViewport(new Rectangle2D((src.getWidth()-sw)/2,(src.getHeight()-sh)/2,sw,sh));
             image.setFitWidth(w);image.setFitHeight(h);canvas.setVisible(false);canvas.setWidth(0);canvas.setHeight(0);
         }else if(w!=canvas.getWidth()||h!=canvas.getHeight()){
-            canvas.setWidth(w);canvas.setHeight(h);draw(w,h);
+            canvas.setVisible(true);canvas.setWidth(w);canvas.setHeight(h);draw(w,h);
         }
     }
     private void draw(double w,double h) {

@@ -1,6 +1,8 @@
 ﻿param(
     [string]$ReleaseVersion = "",
-    [switch]$PortableOnly
+    [switch]$PortableOnly,
+    [string]$OutputDir = "",
+    [switch]$SkipMavenBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,11 +31,19 @@ if ([string]::IsNullOrWhiteSpace($ReleaseVersion)) {
     $ReleaseVersion = $PomVersion
 }
 
-# jpackage requires numeric MAJOR.MINOR.PATCH on Windows (without -alpha.2 suffix)
-if ($ReleaseVersion -match '^(\d+\.\d+\.\d+)') {
-    $NumericVersion = $Matches[1]
+# jpackage/MSI require numeric MAJOR.MINOR.BUILD (the MSI compares only these three fields).
+# Pre-releases must still increase, so BUILD = PATCH*1000 + stage offset:
+#   alpha.N -> N (0-199), beta.N -> 200+N, rc.N -> 400+N, stable -> 999.
+# 0.1.0-alpha.2 was shipped as 0.1.0; 0.1.0-alpha.3 -> 0.1.3; 0.1.0 final -> 0.1.999.
+if ($ReleaseVersion -match '^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$') {
+    $offset = switch ($Matches[4]) { 'alpha' { 0 } 'beta' { 200 } 'rc' { 400 } default { -1 } }
+    $stageNumber = if ($Matches[5]) { [int]$Matches[5] } else { 0 }
+    if ($offset -ge 0 -and $stageNumber -gt 199) { Fail "Número de pré-lançamento muito alto: '$ReleaseVersion'." }
+    $build = [int]$Matches[3] * 1000 + $(if ($offset -lt 0) { 999 } else { $offset + $stageNumber })
+    if ($build -gt 65535) { Fail "Versão excede o limite do MSI: '$ReleaseVersion'." }
+    $NumericVersion = "$($Matches[1]).$($Matches[2]).$build"
 } else {
-    Fail "Versão inválida para jpackage: '$ReleaseVersion'. Use formato semântico como 0.1.0 ou 0.1.0-alpha.2."
+    Fail "Versão inválida para jpackage: '$ReleaseVersion'. Use formato semântico como 0.1.0 ou 0.1.0-alpha.3."
 }
 
 Write-Host "=== GameOrbit Windows Packaging ===" -ForegroundColor Cyan
@@ -99,11 +109,15 @@ if (-not (Test-Path $IconPath)) {
     Fail "Ícone não encontrado em $IconPath."
 }
 
-# 6. Run tests and Maven package
-Write-Host "`n[1/5] Executando testes e compilando com Maven..." -ForegroundColor Yellow
-& $MvnCmd -B clean package
-if ($LASTEXITCODE -ne 0) {
-    Fail "Falha na compilação ou nos testes Maven (código $LASTEXITCODE)."
+# 6. Run tests and Maven package (-SkipMavenBuild reuses target/ from a verify that just ran)
+if ($SkipMavenBuild) {
+    Write-Host "`n[1/5] Reutilizando artefatos existentes em target/ (-SkipMavenBuild)..." -ForegroundColor Yellow
+} else {
+    Write-Host "`n[1/5] Executando testes e compilando com Maven..." -ForegroundColor Yellow
+    & $MvnCmd -B clean package
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Falha na compilação ou nos testes Maven (código $LASTEXITCODE)."
+    }
 }
 
 $MainJar = Join-Path $RepoRoot "target\gameorbit-$PomVersion.jar"
@@ -131,7 +145,13 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 9. Prepare dist directory
-$DistDir = Join-Path $RepoRoot "dist"
+$DistDir = if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+    Join-Path $RepoRoot "dist"
+} elseif ([System.IO.Path]::IsPathRooted($OutputDir)) {
+    $OutputDir
+} else {
+    Join-Path $RepoRoot $OutputDir
+}
 $AppImageDest = Join-Path $DistDir "app-image"
 if (Test-Path $DistDir) { Remove-Item $DistDir -Recurse -Force }
 New-Item -ItemType Directory -Path $AppImageDest -Force | Out-Null

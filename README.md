@@ -5,7 +5,7 @@
 # GameOrbit
 
 > **Universal Game Library & Playtime Tracker** — *Your entire gaming universe.*  
-> **Status do projeto (Alpha):** `v0.1.0-alpha.2` *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
+> **Status do projeto (Alpha):** `v0.1.0-alpha.3` *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
 
 Biblioteca de jogos para Windows 10 e 11, com interface JavaFX em português e inglês. Trata-se de uma **iniciativa gratuita e de código aberto, desenvolvida por um estudante de Ciência da Computação**, para reunir jogos detectados no computador e cadastros manuais com contagem automática de horas — inclusive quando o jogo é iniciado fora do GameOrbit.
 
@@ -50,7 +50,7 @@ Para gerar e abrir o pacote no mesmo sistema operacional da compilação, execut
 
 ```sh
 mvn clean package
-java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0.jar
+java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-alpha.3.jar
 ```
 
 O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é usado nos testes. O Windows mantém os controles nativos de movimentação, redimensionamento e maximização da janela.
@@ -77,7 +77,7 @@ O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é
 | Riot Games | Lê metadados em `%ProgramData%\Riot Games\Metadata`, `RiotClientInstalls.json` e pastas por unidade para League of Legends, **Teamfight Tactics**, VALORANT, 2XKO (`lion`) e Legends of Runeterra. Inicia pelo `RiotClientServices.exe` e monitora o executável real do jogo. |
 | Loading Bay | Detecta jogos instalados via registro e pastas `Loading Bay Games` (ex.: Marvel Rivals, Once Human, Identity V), inicia pelo protocolo/launcher `LoadingBayLauncher.exe` e monitora o processo do jogo. |
 | Xbox / Microsoft Store | Detecta jogos em `XboxGames` (`MicrosoftGame.Config`), pacotes da Microsoft Store/Xbox App via AUMID (incluindo Minecraft Launcher, Minecraft Java Edition e Minecraft Bedrock Edition) e inicia via `shell:AppsFolder\<AUMID>`. Monitora o processo Java do Minecraft por argumentos (sem contar GameOrbit/NetBeans) e `Minecraft.Windows.exe` no Bedrock. |
-| Roblox | Identifica a versão ativa de `RobloxPlayerBeta.exe` em **Jogos locais** e inicia diretamente o aplicativo desktop (`RobloxPlayerBeta.exe --app`), com opção de abrir o site como alternativa se o cliente não existir. |
+| Roblox | Identifica a versão ativa de `RobloxPlayerBeta.exe` em **Jogos locais** e inicia diretamente o aplicativo desktop (`RobloxPlayerBeta.exe --app`), com opção de abrir o site como alternativa se o cliente não existir. As horas só contam durante uma experiência confirmada pelos logs locais do cliente; o menu e a bandeja não contam. |
 | Outras plataformas | Cadastro manual por executável ou atalho, além de pastas adicionais configuráveis em **Configurações**. Plataformas como GOG, Ubisoft Connect, EA App e Battle.net já aparecem no menu da biblioteca e estão previstas para detecção automática futura. |
 
 O monitor verifica os processos aproximadamente a cada dois segundos. Steam e Epic usam a pasta da instalação e exclusões de launchers comuns. Jogos manuais usam o caminho do executável monitorado. Para jogos com launchers intermediários, processos protegidos ou runtimes compartilhados, a identificação depende dos caminhos disponíveis no Windows. Um `javaw.exe` compartilhado pode precisar de uma instalação de runtime exclusiva para identificar o jogo corretamente.
@@ -143,7 +143,7 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
 - **Capas de jogos fora da Steam**: alguns títulos podem exigir uma chave pessoal do **SteamGridDB** (opcional) ou seleção manual de imagem local, caso não estejam disponíveis nas fontes públicas.
 - **Plataformas previstas no menu**: algumas lojas exibidas na barra lateral (**GOG**, **Ubisoft Connect**, **EA App** e **Battle.net**) ainda não possuem detecção automática completa e dependem de cadastro manual ou pasta personalizada.
 - **Cliente intermediário da Riot**: o **League of Legends** pode exigir que o usuário clique em **Jogar** dentro do Riot Client após o lançamento pelo GameOrbit; a contagem de horas inicia assim que o processo do jogo entrar em execução.
-- **Estágio Alpha**: o aplicativo ainda se encontra em fase Alpha (`v0.1.0-alpha.2`), sujeito a ajustes visuais, de detecção e de comportamento.
+- **Estágio Alpha**: o aplicativo ainda se encontra em fase Alpha (`v0.1.0-alpha.3`), sujeito a ajustes visuais, de detecção e de comportamento.
 - **Assinatura digital no Windows**: o instalador e os executáveis ainda não possuem assinatura digital (solicitação à SignPath Foundation pendente de aprovação — consulte [CODE_SIGNING.md](CODE_SIGNING.md)).
 - **Runtimes compartilhados e sistema operacional**: jogos em `javaw.exe` sem argumentos diferenciadores podem exigir executável monitorado exclusivo; a detecção automática de lojas e a integração de barra de título visam Windows 10 e 11.
 
@@ -164,10 +164,10 @@ Para gerar o instalador (`.exe`), a versão portátil (`.zip`) e o arquivo `SHA2
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
-Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-alpha.2`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
+Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-alpha.3`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-alpha.2"
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-alpha.3"
 ```
 
 ## Contribuição, privacidade, créditos e segurança
@@ -192,7 +192,7 @@ Este projeto está licenciado sob a [Licença MIT](LICENSE).
 - **Downloads**: get the Windows installer (`GameOrbit-*-win-x64.exe`), portable ZIP (`GameOrbit-*-portable-win-x64.zip`), and `SHA256SUMS.txt` (with bundled Java runtime) on [GitHub Releases](https://github.com/kybiy/GameOrbit/releases).
 - **Platforms & Artwork**: automatic multi-drive detection for Steam, Epic Games, Riot Games (League of Legends, Teamfight Tactics, VALORANT, 2XKO, Legends of Runeterra), Loading Bay (Marvel Rivals), Xbox / Microsoft Store (including Minecraft Java & Bedrock), Roblox, plus manual apps/shortcuts; multi-source cover lookup with optional DPAPI-protected SteamGridDB v2 integration.
 - **UI & Visual Polish**: animated orbital Splash Screen with 3D depth, theme-integrated Windows 11 DWM title bar, modern JavaFX system tray menu, rounded confirmation dialogs, live `pt-BR`/`en-US` switching, and Light/Dark themes with custom accent color.
-- **Known Limitations**: Alpha software (unsigned binaries while SignPath Foundation approval is pending); League of Legends and Teamfight Tactics share the same game executable; some sidebar stores (GOG, Ubisoft Connect, EA App, Battle.net) do not have full auto-detection yet; Riot Client may require clicking Play; some non-Steam covers may need manual selection or a personal SteamGridDB key.
+- **Known Limitations**: Alpha software (unsigned binaries while SignPath Foundation approval is pending); League of Legends and Teamfight Tactics share the same game executable; some sidebar stores (GOG, Ubisoft Connect, EA App, Battle.net) do not have full auto-detection yet; Riot Client may require clicking Play; Roblox playtime counts only during experiences confirmed by the local client logs; some non-Steam covers may need manual selection or a personal SteamGridDB key.
 - **Build & Test**:
   ```sh
   mvn -B clean test

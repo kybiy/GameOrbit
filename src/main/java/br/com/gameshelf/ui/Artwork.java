@@ -6,6 +6,8 @@ import br.com.gameshelf.ManifestParser;
 import br.com.gameshelf.NetworkPolicy;
 import br.com.gameshelf.service.update.AppVersion;
 import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.scene.image.Image;
 
 import java.io.*;
@@ -70,7 +72,14 @@ public final class Artwork implements AutoCloseable {
     private final HttpClient httpClient;
     private final ExecutorService pool = Executors.newFixedThreadPool(
             3, Thread.ofPlatform().daemon().name("gameorbit-art-", 0).factory());
-    private final Map<String, CompletableFuture<Image>> pending = new HashMap<>();
+    private static final class Request {
+        final List<Consumer<Image>> viewers = new ArrayList<>();
+        Future<?> work;
+    }
+    private final Map<String, Request> pending = new HashMap<>();
+    // Serialize resolution of the same disk asset across display sizes and explicit batch lookups.
+    private final Object[] assetLocks = Stream.generate(Object::new).limit(32).toArray(Object[]::new);
+    private volatile boolean closed;
     private final Map<String, Instant> misses = new ConcurrentHashMap<>();
     private final LinkedHashMap<String, Image> images = new LinkedHashMap<>(32, .75f, true);
     private final Map<String, LookupRecord> diagnostics = new ConcurrentHashMap<>();
@@ -79,8 +88,11 @@ public final class Artwork implements AutoCloseable {
     private volatile Supplier<String> gridDbKeySupplier = () -> "";
     private volatile Supplier<List<Path>> steamRootsSupplier = List::of;
     private long decodedBytes;
-    private boolean background;
+    private final ReadOnlyBooleanWrapper background = new ReadOnlyBooleanWrapper();
     private volatile int limitMb = 256;
+    private volatile long diskBytes = -1;
+    private static final java.util.regex.Pattern CACHE_NAME = java.util.regex.Pattern.compile(
+            "(?:[0-9]+-(?:COVER|BANNER)|(?:art-)?[a-f0-9-]{36})\\.jpg");
 
     public Artwork(Path data) {
         this(data, Artwork::defaultHttpGet);
@@ -100,53 +112,73 @@ public final class Artwork implements AutoCloseable {
     }
 
     public void background(boolean hidden) {
-        background = hidden;
+        background.set(hidden);
         if (hidden) {
             images.clear();
             decodedBytes = 0;
         }
     }
 
+    ReadOnlyBooleanProperty backgroundProperty() { return background.getReadOnlyProperty(); }
+
     private static long bytes(Image image) {
         return (long) image.getWidth() * (long) image.getHeight() * 4;
     }
 
     public void load(Game g, Kind kind, String local, Consumer<Image> show) {
+        load(g, kind, local, kind == Kind.COVER ? 384 : 1280, show);
+    }
+
+    Runnable load(Game g, Kind kind, String local, int width, Consumer<Image> show) {
+        if (closed) return () -> {};
         String custom = local == null ? "" : local.strip();
-        String key = g.id() + "/" + kind + "/" + custom;
+        String key = g.id() + "/" + kind + "/" + width + "/" + custom;
         Image hit = images.get(key);
         if (hit != null) {
             show.accept(hit);
-            return;
+            return () -> {};
         }
-        if (misses.getOrDefault(key, Instant.EPOCH).isAfter(Instant.now())) {
-            return;
+        if (misses.getOrDefault(key, Instant.EPOCH).isAfter(Instant.now())) return () -> {};
+        Request request = pending.computeIfAbsent(key, k -> new Request());
+        request.viewers.add(show);
+        if (request.work == null) {
+            request.work = pool.submit(() -> {
+                Image result = resolve(g, kind, custom, width);
+                if (!closed) Platform.runLater(() -> finish(key, request, result));
+            });
         }
-        CompletableFuture<Image> task = pending.get(key);
-        if (task == null) {
-            task = CompletableFuture.supplyAsync(() -> read(g, kind, custom), pool);
-            pending.put(key, task);
-            task.whenComplete((image, error) -> Platform.runLater(() -> {
-                pending.remove(key);
-                if (image == null) {
-                    misses.put(key, Instant.now().plusSeconds(300));
-                } else if (!background) {
-                    Image previous = images.put(key, image);
-                    decodedBytes += bytes(image) - (previous == null ? 0 : bytes(previous));
-                    while (decodedBytes > 16L * 1024 * 1024 && !images.isEmpty()) {
-                        decodedBytes -= bytes(images.pollFirstEntry().getValue());
-                    }
-                }
-            }));
-        }
-        task.thenAccept(image -> {
-            if (image != null) Platform.runLater(() -> show.accept(image));
-        });
+        return () -> {
+            request.viewers.remove(show);
+            if (request.viewers.isEmpty() && pending.remove(key, request)) request.work.cancel(true);
+        };
     }
 
-    /** Synchronous resolution helper useful for tests and explicit batch checks. */
+    private void finish(String key, Request request, Image image) {
+        if (!pending.remove(key, request) || closed) return;
+        if (image == null) {
+            misses.put(key, Instant.now().plusSeconds(300));
+        } else {
+            if (!background.get()) {
+                Image previous = images.put(key, image);
+                decodedBytes += bytes(image) - (previous == null ? 0 : bytes(previous));
+                while (decodedBytes > 16L * 1024 * 1024 && !images.isEmpty())
+                    decodedBytes -= bytes(images.pollFirstEntry().getValue());
+            }
+            for (var viewer : List.copyOf(request.viewers)) viewer.accept(image);
+        }
+        request.viewers.clear();
+    }
+
     public Image resolveNow(Game g, Kind kind, String custom) {
-        return read(g, kind, custom == null ? "" : custom.strip());
+        return resolve(g, kind, custom == null ? "" : custom.strip(), kind == Kind.COVER ? 384 : 1280);
+    }
+
+    private Image resolve(Game g, Kind kind, String custom, int width) {
+        Object lock = assetLocks[Math.floorMod(cacheFileFor(g, kind, custom).hashCode(), assetLocks.length)];
+        synchronized (lock) {
+            if (closed || Thread.currentThread().isInterrupted()) return null;
+            return read(g, kind, custom, width);
+        }
     }
 
     public boolean hasCachedOrCustom(Game g, Kind kind, String custom) {
@@ -215,7 +247,7 @@ public final class Artwork implements AutoCloseable {
         return List.copyOf(list);
     }
 
-    private Image read(Game g, Kind kind, String custom) {
+    private Image read(Game g, Kind kind, String custom, int width) {
         String diagKey = g.id() + "/" + kind;
         int lastHttp = 0;
         List<String> notes = new ArrayList<>();
@@ -226,8 +258,8 @@ public final class Artwork implements AutoCloseable {
             if (!custom.isBlank() && !catalog) {
                 Path p = safePath(custom);
                 if (p != null && Files.isRegularFile(p)) {
-                    byte[] bytes = Files.readAllBytes(p);
-                    Image img = decode(bytes, kind);
+                    byte[] bytes = readBoundedImageFile(p);
+                    Image img = decode(bytes, kind, width);
                     if (img != null) {
                         record(diagKey, g, kind, custom, "Local custom file", "HIT_CUSTOM", false, 0, "User-configured artwork");
                         return img;
@@ -242,7 +274,7 @@ public final class Artwork implements AutoCloseable {
             Path cacheFile = cacheFileFor(g, kind, custom);
             if (Files.isRegularFile(cacheFile)) {
                 try (InputStream in = Files.newInputStream(cacheFile)) {
-                    Image cached = decode(in.readNBytes(MAX_IMAGE_BYTES + 1), kind);
+                    Image cached = decode(in.readNBytes(MAX_IMAGE_BYTES + 1), kind, width);
                     if (cached != null) {
                         record(diagKey, g, kind, cacheFile.getFileName().toString(),
                                 "Disk cache", catalog ? "HIT_CUSTOM" : "HIT_CACHE", true, 0, "Loaded from persistent cache");
@@ -254,7 +286,7 @@ public final class Artwork implements AutoCloseable {
 
             // Explicit SteamGridDB selection by user
             if (catalog) {
-                DownloadResult dl = fetchAndCacheImage(custom, kind, cacheFile);
+                DownloadResult dl = fetchAndCacheImage(custom, kind, cacheFile, width);
                 if (dl.image != null) {
                     record(diagKey, g, kind, custom, "SteamGridDB (custom selection)", "HIT_CUSTOM", false, dl.httpStatus, "Downloaded selected catalog artwork");
                     return dl.image;
@@ -267,7 +299,7 @@ public final class Artwork implements AutoCloseable {
             // 3. Local launcher assets (Steam librarycache / Xbox UWP Assets)
             LocalAssetResult localAsset = findLocalLauncherAsset(g, kind);
             if (localAsset != null && localAsset.bytes != null) {
-                Image localImg = decode(localAsset.bytes, kind);
+                Image localImg = decode(localAsset.bytes, kind, width);
                 if (localImg != null) {
                     safeStore(cacheFile, localAsset.bytes);
                     record(diagKey, g, kind, g.id(), localAsset.source, "HIT_LOCAL", false, 0, localAsset.detail);
@@ -284,7 +316,7 @@ public final class Artwork implements AutoCloseable {
             // 4. Official Steam CDN & Steam Store API
             if (g.id().matches("steam:[0-9]+")) {
                 String appId = g.id().substring("steam:".length());
-                SteamFetchResult steamRes = fetchSteamByAppId(appId, kind, cacheFile);
+                SteamFetchResult steamRes = fetchSteamByAppId(appId, kind, cacheFile, width);
                 if (steamRes.httpStatus != 0) lastHttp = steamRes.httpStatus;
                 if (steamRes.image != null) {
                     record(diagKey, g, kind, "steam:" + appId, steamRes.source, "HIT_STEAM", false, steamRes.httpStatus, steamRes.detail);
@@ -292,7 +324,7 @@ public final class Artwork implements AutoCloseable {
                 }
                 notes.add(steamRes.detail);
             } else {
-                SteamFetchResult crossRes = fetchCrossPlatformViaSteamStore(g, kind, cacheFile);
+                SteamFetchResult crossRes = fetchCrossPlatformViaSteamStore(g, kind, cacheFile, width);
                 if (crossRes.httpStatus != 0) lastHttp = crossRes.httpStatus;
                 if (crossRes.image != null) {
                     record(diagKey, g, kind, crossRes.identifier, crossRes.source, "HIT_STEAM_STORE", false, crossRes.httpStatus, crossRes.detail);
@@ -311,7 +343,7 @@ public final class Artwork implements AutoCloseable {
                     notes.add("SteamGridDB rate-limited (HTTP 429 cooldown)");
                     lastHttp = 429;
                 } else {
-                    SteamFetchResult gridRes = fetchFromSteamGridDb(g, kind, apiKey, cacheFile);
+                    SteamFetchResult gridRes = fetchFromSteamGridDb(g, kind, apiKey, cacheFile, width);
                     if (gridRes.httpStatus != 0) lastHttp = gridRes.httpStatus;
                     if (gridRes.image != null) {
                         record(diagKey, g, kind, gridRes.identifier, "SteamGridDB", "HIT_STEAMGRIDDB", false, gridRes.httpStatus, gridRes.detail);
@@ -452,7 +484,7 @@ public final class Artwork implements AutoCloseable {
     private record SteamFetchResult(String identifier, String source, Image image, int httpStatus, String detail) {}
     private record DownloadResult(Image image, int httpStatus, String error) {}
 
-    private SteamFetchResult fetchSteamByAppId(String appId, Kind kind, Path cacheFile) {
+    private SteamFetchResult fetchSteamByAppId(String appId, Kind kind, Path cacheFile, int width) {
         List<String> assets = kind == Kind.COVER
                 ? List.of("library_600x900.jpg", "library_capsule.jpg")
                 : List.of("library_hero.jpg", "header.jpg");
@@ -460,7 +492,7 @@ public final class Artwork implements AutoCloseable {
         int lastHttp = 0;
         for (String asset : assets) {
             String url = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/" + appId + "/" + asset;
-            DownloadResult dl = fetchAndCacheImage(url, kind, cacheFile);
+            DownloadResult dl = fetchAndCacheImage(url, kind, cacheFile, width);
             if (dl.httpStatus != 0) lastHttp = dl.httpStatus;
             if (dl.image != null) {
                 return new SteamFetchResult("steam:" + appId, "Steam CDN", dl.image, dl.httpStatus, asset);
@@ -485,7 +517,7 @@ public final class Artwork implements AutoCloseable {
                         addIfPresent(urls, ManifestParser.str(data, "header_image"));
                     }
                     for (String candidateUrl : urls) {
-                        DownloadResult dl = fetchAndCacheImage(candidateUrl, kind, cacheFile);
+                        DownloadResult dl = fetchAndCacheImage(candidateUrl, kind, cacheFile, width);
                         if (dl.httpStatus != 0) lastHttp = dl.httpStatus;
                         if (dl.image != null) {
                             return new SteamFetchResult("steam:" + appId, "Steam Store appdetails", dl.image, dl.httpStatus, "Resolved hashed store image");
@@ -499,7 +531,7 @@ public final class Artwork implements AutoCloseable {
         return new SteamFetchResult("steam:" + appId, "Steam CDN", null, lastHttp, "Steam CDN returned HTTP " + lastHttp);
     }
 
-    private SteamFetchResult fetchCrossPlatformViaSteamStore(Game g, Kind kind, Path cacheFile) {
+    private SteamFetchResult fetchCrossPlatformViaSteamStore(Game g, Kind kind, Path cacheFile, int width) {
         int lastHttp = 0;
         String bestAppId = null;
         String bestName = "";
@@ -535,7 +567,7 @@ public final class Artwork implements AutoCloseable {
         if (bestAppId == null || bestScore < 80) {
             return new SteamFetchResult(g.id(), "Steam Store search", null, lastHttp, "No verified match on Steam Store");
         }
-        SteamFetchResult fetched = fetchSteamByAppId(bestAppId, kind, cacheFile);
+        SteamFetchResult fetched = fetchSteamByAppId(bestAppId, kind, cacheFile, width);
         return new SteamFetchResult(
                 "steam:" + bestAppId,
                 fetched.image != null ? "Steam Store (matched: " + bestName + ")" : "Steam Store search",
@@ -545,12 +577,12 @@ public final class Artwork implements AutoCloseable {
         );
     }
 
-    private SteamFetchResult fetchFromSteamGridDb(Game g, Kind kind, String apiKey, Path cacheFile) {
+    private SteamFetchResult fetchFromSteamGridDb(Game g, Kind kind, String apiKey, Path cacheFile, int width) {
         GridDb db = new GridDb(apiKey);
         int lastHttp = 0;
         Long verifiedId = GridDb.loadVerifiedCatalog().get(g.id());
         if (verifiedId != null) {
-            SteamFetchResult verifiedResult = downloadSteamGridDbArts(db, verifiedId, g.name(), "catalog", kind, cacheFile);
+            SteamFetchResult verifiedResult = downloadSteamGridDbArts(db, verifiedId, g.name(), "catalog", kind, cacheFile, width);
             if (verifiedResult.image != null || verifiedResult.httpStatus == 401 || verifiedResult.httpStatus == 403 || verifiedResult.httpStatus == 429) {
                 return verifiedResult;
             }
@@ -592,18 +624,18 @@ public final class Artwork implements AutoCloseable {
             return new SteamFetchResult(g.id(), "SteamGridDB", null, lastHttp,
                     "keyLoaded=true, endpoint=" + usedEndpoint + ", gameId=none, reason=No verified match");
         }
-        return downloadSteamGridDbArts(db, bestGridGameId, bestName, "autocomplete", kind, cacheFile);
+        return downloadSteamGridDbArts(db, bestGridGameId, bestName, "autocomplete", kind, cacheFile, width);
     }
 
     private SteamFetchResult downloadSteamGridDbArts(
-            GridDb db, long gameId, String matchedName, String matchMethod, Kind kind, Path cacheFile) {
+            GridDb db, long gameId, String matchedName, String matchMethod, Kind kind, Path cacheFile, int width) {
         String gridEndpoint = "/api/v2/" + (kind == Kind.COVER ? "grids" : "heroes") + "/game/" + gameId;
         int lastHttp = 0;
         try {
             List<GridDb.Art> arts = db.images(gameId, kind == Kind.COVER);
             String lastDlErr = "none";
             for (GridDb.Art art : arts) {
-                DownloadResult dl = fetchAndCacheImage(art.url(), kind, cacheFile);
+                DownloadResult dl = fetchAndCacheImage(art.url(), kind, cacheFile, width);
                 if (dl.httpStatus != 0) lastHttp = dl.httpStatus;
                 if (dl.image != null) {
                     boolean cached = Files.isRegularFile(cacheFile);
@@ -638,7 +670,7 @@ public final class Artwork implements AutoCloseable {
         }
     }
 
-    private DownloadResult fetchAndCacheImage(String url, Kind kind, Path cacheFile) {
+    private DownloadResult fetchAndCacheImage(String url, Kind kind, Path cacheFile, int width) {
         try {
             HttpPayload res = getWithRetry(url);
             if (res.statusCode != 200) {
@@ -650,7 +682,7 @@ public final class Artwork implements AutoCloseable {
             if (res.body.length == 0 || res.body.length > MAX_IMAGE_BYTES) {
                 return new DownloadResult(null, res.statusCode, "Image size invalid or exceeded limit");
             }
-            Image image = decode(res.body, kind);
+            Image image = decode(res.body, kind, width);
             if (image == null) {
                 return new DownloadResult(null, res.statusCode, "Image decoding failed or unsupported format");
             }
@@ -665,6 +697,7 @@ public final class Artwork implements AutoCloseable {
         IOException lastEx = null;
         HttpPayload lastPayload = null;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS_PER_SOURCE; attempt++) {
+            if (closed || Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Artwork request cancelled");
             NetworkPolicy.requireOnline();
             try {
                 HttpPayload res = httpClient.get(url);
@@ -745,8 +778,9 @@ public final class Artwork implements AutoCloseable {
         }
     }
 
-    private Image decode(byte[] bytes, Kind kind) throws IOException {
+    private Image decode(byte[] bytes, Kind kind, int width) throws IOException {
         if (bytes == null || bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) return null;
+        int decodeWidth;
         try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = javax.imageio.ImageIO.getImageReaders(input);
             if (!readers.hasNext()) return null;
@@ -757,12 +791,18 @@ public final class Artwork implements AutoCloseable {
                 if (!Set.of("png", "jpeg").contains(fmt)) return null;
                 long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
                 if (pixels <= 0 || pixels > MAX_PIXELS) return null;
+                int sourceW = reader.getWidth(0), sourceH = reader.getHeight(0);
+                double targetH = kind == Kind.COVER ? width * 1.5 : width * 0.375;
+                double cropScale = Math.max((double) width / sourceW, targetH / sourceH);
+                double maxScale = Math.min((kind == Kind.COVER ? 384.0 : 1280.0) / sourceW,
+                        (kind == Kind.COVER ? 576.0 : 480.0) / sourceH);
+                decodeWidth = Math.max(1, (int) Math.ceil(sourceW * Math.min(1, Math.min(cropScale, maxScale))));
             } finally {
                 reader.dispose();
             }
         }
         var in = new ByteArrayInputStream(bytes);
-        Image image = new Image(in, kind == Kind.COVER ? 384 : 1280, kind == Kind.COVER ? 576 : 480, true, true);
+        Image image = new Image(in, decodeWidth, 0, true, true);
         return image.isError() ? null : image;
     }
 
@@ -775,6 +815,7 @@ public final class Artwork implements AutoCloseable {
 
     private synchronized void store(Path file, byte[] bytes) throws IOException {
         Files.createDirectories(cache);
+        long previous = Files.isRegularFile(file) ? Files.size(file) : 0;
         Path tmp = Files.createTempFile(cache, "art-", ".tmp");
         try {
             Files.write(tmp, bytes);
@@ -782,31 +823,36 @@ public final class Artwork implements AutoCloseable {
         } finally {
             Files.deleteIfExists(tmp);
         }
-        trim(limitMb);
+        if (diskBytes >= 0) diskBytes += bytes.length - previous;
+        if (diskBytes < 0 || diskBytes > limitMb * 1024L * 1024L) trim(limitMb);
     }
 
     public void limit(int mb) {
         limitMb = mb;
         pool.execute(() -> {
             try {
-                trim(mb);
+                trim(limitMb);
             } catch (IOException ignored) {
             }
         });
     }
 
     public synchronized void trim(int mb) throws IOException {
-        if (!Files.isDirectory(cache)) return;
+        diskBytes = -1;
+        if (!Files.isDirectory(cache)) { diskBytes = 0; return; }
         try (var entries = Files.list(cache)) {
-            var files = entries.filter(f -> f.getFileName().toString().matches("(?:[0-9]+-(?:COVER|BANNER)|(?:art-)?[a-f0-9-]{36})\\.jpg"))
+            var files = entries.filter(f -> CACHE_NAME.matcher(f.getFileName().toString()).matches())
                     .map(Path::toFile)
                     .sorted(Comparator.comparingLong(File::lastModified).reversed())
                     .toList();
-            long size = 0;
+            long size = 0, kept = 0;
             for (var file : files) {
-                size += file.length();
+                long length = file.length();
+                size += length;
                 if (size > mb * 1024L * 1024L) Files.deleteIfExists(file.toPath());
+                else kept += length;
             }
+            diskBytes = kept;
         }
     }
 
@@ -824,24 +870,13 @@ public final class Artwork implements AutoCloseable {
         return limitMb;
     }
 
-    public synchronized long cacheSizeBytes() {
-        if (!Files.isDirectory(cache)) return 0L;
-        try (var entries = Files.walk(cache)) {
-            return entries.filter(Files::isRegularFile).mapToLong(p -> {
-                try {
-                    return Files.size(p);
-                } catch (IOException e) {
-                    return 0L;
-                }
-            }).sum();
-        } catch (IOException e) {
-            return 0L;
-        }
-    }
+    public long cacheSizeBytes() { return diskBytes; }
 
     @Override
     public void close() {
+        closed = true;
         pool.shutdownNow();
+        runOnFxIfStarted(() -> { pending.clear(); images.clear(); decodedBytes = 0; });
     }
 
     private static void addIfPresent(List<String> list, String value) {

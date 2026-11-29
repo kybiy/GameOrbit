@@ -26,7 +26,7 @@ public final class Ui {
     }
     public static Node icon(String name) {
         String path=switch(name) {
-            case "orbit" -> "M17.5 8.5 A7.2 7.2 0 1 0 19 14 H13.5 M4.2 15.8 C8.5 19.6 17.5 12.2 20.6 7.8 M19.5 6.8 A1.1 1.1 0 1 1 19.49 6.8";
+            case "orbit" -> "M17.5 8.5 A7.2 7.2 0 1 0 19 14 H13.5 M4.2 15.8 C8.5 19.6 17.5 12.2 20.6 7.8 M20.5 8.1 A1.1 1.1 0 1 1 20.49 8.1";
             case "library" -> "M3 4 L7 4 L7 20 L3 20 Z M10 4 L13 4 L13 20 L10 20 Z M15 6 L18 5 L22 19 L19 20 Z";
             case "heart" -> "M12 20 C8 17 2 13 2 8 C2 3 9 2 12 7 C15 2 22 3 22 8 C22 13 16 18 12 20 Z";
             case "clock" -> "M12 2 A10 10 0 1 1 11.99 2 M12 6 L12 12 L16 15";

@@ -66,7 +66,9 @@ public record DiagnosticReport(
     public record PerformanceInfo(
             long jvmHeapUsedBytes,
             long jvmHeapMaxBytes,
+            long jvmHeapCommittedBytes,
             long processRamBytes,
+            long privateBytes,
             double processCpuLoad,
             int threadCount,
             long lastDetectionMs,
@@ -106,7 +108,9 @@ public record DiagnosticReport(
         sb.append("=== Performance ===").append('\n');
         sb.append("JVM Heap       : ").append(performance.jvmHeapUsedBytes()).append(" / ")
                 .append(performance.jvmHeapMaxBytes()).append(" bytes\n");
-        sb.append("Process RAM    : ").append(performance.processRamBytes() >= 0 ? performance.processRamBytes() + " bytes" : "Unavailable").append('\n');
+        sb.append("Heap committed : ").append(performance.jvmHeapCommittedBytes()).append(" bytes\n");
+        sb.append("Private bytes  : ").append(performance.privateBytes() < 0 ? "Unavailable" : performance.privateBytes()).append('\n');
+        sb.append("Working Set    : ").append(performance.processRamBytes() >= 0 ? performance.processRamBytes() + " bytes" : "Unavailable").append('\n');
         sb.append("Process CPU    : ").append(performance.processCpuLoad() >= 0 ? String.format(Locale.ROOT, "%.2f%%", performance.processCpuLoad() * 100.0) : "Unavailable").append('\n');
         sb.append("Threads        : ").append(performance.threadCount()).append('\n');
         sb.append("Detection time : ").append(performance.lastDetectionMs()).append(" ms\n\n");
@@ -160,12 +164,36 @@ public record DiagnosticReport(
 
         sb.append("=== Process Monitoring ===").append('\n');
         sb.append("Active         : ").append(processes.monitorActive()).append(" (interval=").append(processes.intervalSeconds()).append("s)\n");
-        sb.append("Mean scan (ms): ").append(processes.meanScanMillis()).append(", offline=").append(processes.offline()).append('\n');
-        sb.append("Scanned procs  : ").append(processes.processesScanned()).append(", accessErrors=").append(processes.accessErrors()).append('\n');
+        sb.append("Last poll (UTC): ").append(processes.lastPollAt() == null ? "never" : ISO.format(processes.lastPollAt())).append('\n');
+        sb.append("Last save (UTC): ").append(processes.lastSaveAt() == null ? "pending" : ISO.format(processes.lastSaveAt()))
+                .append(" (status=").append(processes.lastSaveOk() == null ? "pending" : (processes.lastSaveOk() ? "ok" : "error: " + DiagnosticSanitizer.sanitize(processes.lastSaveError(), extraSecrets))).append(")\n");
+        sb.append("Mean scan (ms) : ").append(processes.meanScanMillis()).append(", offline=").append(processes.offline()).append('\n');
+        sb.append("Scanned procs  : ").append(processes.processesScanned())
+                .append(", recoveredWin32=").append(processes.recoveredRestricted())
+                .append(", accessErrors=").append(processes.accessErrors()).append('\n');
         sb.append("Active games   : ").append(processes.monitoredGames().stream().filter(ProcessDiagnostics.MonitoredGameInfo::activeSession).count()).append('\n');
         sb.append("Conflicts      : ").append(processes.conflicts().size()).append('\n');
         for (String c : processes.conflicts()) {
             sb.append("    conflict: ").append(DiagnosticSanitizer.sanitize(c, extraSecrets)).append('\n');
+        }
+        if (processes.inspections() != null && !processes.inspections().isEmpty()) {
+            sb.append("Inspected procs: ").append(processes.inspections().size()).append('\n');
+            for (var ins : processes.inspections()) {
+                sb.append("    proc: ").append(DiagnosticSanitizer.sanitize(ins.processName(), extraSecrets))
+                        .append(" (PID ").append(ins.pid()).append(")")
+                        .append(" | status=").append(ins.status())
+                        .append(" | source=").append(ins.resolutionSource());
+                if (ins.associatedGameId() != null && !ins.associatedGameId().isBlank()) {
+                    sb.append(" | gameId=").append(ins.associatedGameId());
+                }
+                if (ins.executablePath() != null && !ins.executablePath().isBlank()) {
+                    sb.append(" | path=").append(DiagnosticSanitizer.sanitize(ins.executablePath(), extraSecrets));
+                }
+                if (ins.reason() != null && !ins.reason().isBlank()) {
+                    sb.append(" | reason=").append(DiagnosticSanitizer.sanitize(ins.reason(), extraSecrets));
+                }
+                sb.append('\n');
+            }
         }
         sb.append('\n');
 
@@ -266,6 +294,8 @@ public record DiagnosticReport(
         sb.append("  \"performance\": {\n");
         sb.append("    \"jvmHeapUsedBytes\": ").append(performance.jvmHeapUsedBytes()).append(",\n");
         sb.append("    \"jvmHeapMaxBytes\": ").append(performance.jvmHeapMaxBytes()).append(",\n");
+        sb.append("    \"jvmHeapCommittedBytes\": ").append(performance.jvmHeapCommittedBytes()).append(",\n");
+        sb.append("    \"privateBytes\": ").append(performance.privateBytes()).append(",\n");
         sb.append("    \"processRamBytes\": ").append(performance.processRamBytes()).append(",\n");
         sb.append("    \"processCpuLoad\": ").append(String.format(Locale.ROOT, "%.4f", performance.processCpuLoad())).append(",\n");
         sb.append("    \"threadCount\": ").append(performance.threadCount()).append(",\n");
@@ -293,7 +323,11 @@ public record DiagnosticReport(
         sb.append("  \"processes\": {\n");
         sb.append("    \"monitorActive\": ").append(processes.monitorActive()).append(",\n");
         sb.append("    \"intervalSeconds\": ").append(processes.intervalSeconds()).append(",\n");
+        sb.append("    \"lastPollAt\": ").append(q(processes.lastPollAt() == null ? "" : ISO.format(processes.lastPollAt()))).append(",\n");
+        sb.append("    \"lastSaveAt\": ").append(q(processes.lastSaveAt() == null ? "" : ISO.format(processes.lastSaveAt()))).append(",\n");
+        sb.append("    \"lastSaveStatus\": ").append(q(processes.lastSaveOk() == null ? "pending" : (processes.lastSaveOk() ? "ok" : "error"))).append(",\n");
         sb.append("    \"processesScanned\": ").append(processes.processesScanned()).append(",\n");
+        sb.append("    \"recoveredRestricted\": ").append(processes.recoveredRestricted()).append(",\n");
         sb.append("    \"accessErrors\": ").append(processes.accessErrors()).append(",\n");
         sb.append("    \"activeSessionsCount\": ").append(processes.monitoredGames().stream().filter(ProcessDiagnostics.MonitoredGameInfo::activeSession).count()).append(",\n");
         sb.append("    \"conflicts\": ").append(jsonArray(processes.conflicts(), extraSecrets)).append("\n");

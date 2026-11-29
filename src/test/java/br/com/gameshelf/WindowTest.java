@@ -4,6 +4,7 @@ import br.com.gameshelf.service.i18n.LanguagePreference;
 import br.com.gameshelf.service.i18n.LocalizationService;
 import br.com.gameshelf.service.update.ReleaseInfo;
 import br.com.gameshelf.ui.Artwork;
+import br.com.gameshelf.ui.CardAnimator;
 import br.com.gameshelf.ui.GameOrbitDialog;
 import br.com.gameshelf.ui.SplashScreen;
 import br.com.gameshelf.ui.TrayPopupMenu;
@@ -55,6 +56,7 @@ final class WindowTest {
         Library lib = new Library(dir.resolve("library.properties"));
         lib.settingValue("language", LanguagePreference.PT_BR.code());
         lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
         MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
         boolean live = Boolean.getBoolean("gameshelf.liveArt");
         String[][] fixtures = {
@@ -252,6 +254,8 @@ final class WindowTest {
             assertTrue(SplashScreen.isSatelliteInFront(64.0, 85.0));
 
             var target = splash.finalSatellitePosition();
+            assertTrue(SplashScreen.isSatelliteInFront(target.getX(), target.getY()),
+                    "Final satellite position should rest on the bright front orbital arc");
             assertEquals(target.getX(), splash.satelliteDot().getTranslateX(), 0.5);
             assertEquals(target.getY(), splash.satelliteDot().getTranslateY(), 0.5);
             assertTrue(splash.satelliteDot().isVisible());
@@ -350,6 +354,292 @@ final class WindowTest {
             snapshot(lightExit, "exit-dialog-light");
             return null;
         });
+    }
+
+    @Test
+    void uninstalledGamesDisappearWithoutInstallFilterAndCardAnimationWorks() throws Exception {
+        Path uiDir = Files.createDirectories(dir.resolve("uninstall-ui"));
+        Library lib = new Library(uiDir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "true");
+        Game g1 = new Game("steam:620", "Portal 2", "Steam", "C:/Steam/Portal 2", "", "steam://rungameid/620", true, "", 3600, true);
+        Game g2 = new Game("steam:2001760", "Beast of Reincarnation", "Steam", "C:/Steam/BeastOfReincarnation", "", "steam://rungameid/2001760", true, "", 7200, true);
+        lib.add(g1);
+        lib.add(g2);
+        lib.settingValue("cover.steam:2001760", "custom-beast.png");
+
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, uiDir));
+        try {
+            fx(() -> {
+                window.stage.show();
+                window.navigate("Todos os jogos");
+                window.root.applyCss();
+                window.root.layout();
+
+                // Verify only Platform and Sort filters remain (no Installation filter exposed)
+                assertEquals(2, window.shelfView().filterControlCount());
+                var combos = window.shelfView().lookupAll(".combo-box").stream()
+                        .map(n -> (ComboBox<?>) n).toList();
+                assertEquals(2, combos.size(), "Only Platform and Sort ComboBoxes should exist in LibraryView");
+                for (ComboBox<?> cb : combos) {
+                    assertFalse(cb.getItems().stream().anyMatch(item ->
+                            "Desinstalados".equals(item) || "Qualquer instalação".equals(item)
+                                    || "Uninstalled".equals(item) || "Any installation".equals(item)));
+                }
+                assertEquals(2, window.shelfView().shownCount());
+
+                // Simulate Beast of Reincarnation uninstalled on Steam
+                lib.merge(new Detector.Result(List.of(g1), List.of(), Detector.ALL_DETECTED_PLATFORMS, Set.of(), Set.of()));
+                window.shelfView().refresh();
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(1, window.shelfView().shownCount(), "Uninstalled game must vanish from main library");
+                assertFalse(lib.get("steam:2001760").installed());
+                assertEquals(7200, lib.get("steam:2001760").seconds());
+                assertTrue(lib.get("steam:2001760").favorite());
+                assertEquals("custom-beast.png", lib.setting("cover.steam:2001760", ""));
+
+                // Uninstalled game must also be absent from Favorites and platform views
+                window.navigate("Favoritos");
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(1, window.shelfView().shownCount());
+                window.navigate("Steam");
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(1, window.shelfView().shownCount());
+
+                // Reinstall Beast of Reincarnation: reappears automatically with preserved data and no duplicates
+                lib.merge(new Detector.Result(List.of(g1, g2.withSeconds(0).withFavorite(false)), List.of(), Detector.ALL_DETECTED_PLATFORMS, Set.of(), Set.of()));
+                window.navigate("Todos os jogos");
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(2, window.shelfView().shownCount());
+                assertEquals(2, lib.snapshot().size());
+                assertEquals(7200, lib.get("steam:2001760").seconds());
+                assertTrue(lib.get("steam:2001760").favorite());
+
+                // Verify live rendered game tiles genuinely animate on section open (surviving VirtualFlow layout passes)
+                var liveTiles = window.shelfView().lookupAll(".game-tile").stream().toList();
+                assertFalse(liveTiles.isEmpty(), "Expected rendered game tiles in LibraryView");
+                assertTrue(liveTiles.stream().anyMatch(CardAnimator::isAnimating),
+                        "Visible cards must actively animate in sequence after opening/switching sections");
+
+                // Irrelevant refresh (e.g. 2s playtime monitor tick with unchanged visible game IDs) must NOT start a new wave
+                long waveBeforeTick = window.shelfView().currentWaveId();
+                window.shelfView().refresh();
+                window.shelfView().refresh();
+                assertEquals(waveBeforeTick, window.shelfView().currentWaveId(),
+                        "Unchanged refresh ticks must not re-trigger card entrance wave");
+
+                // Verify CardAnimator spatial deal parameters and clean rest state
+                StackPane sampleCard = new StackPane();
+                CardAnimator.animateDeal(sampleCard, 2, false, 0.0);
+                assertTrue(CardAnimator.isAnimating(sampleCard));
+                assertEquals(CardAnimator.GRID_OFFSET_X, sampleCard.getTranslateX(), 1e-6);
+                assertEquals(CardAnimator.GRID_OFFSET_Y, sampleCard.getTranslateY(), 1e-6);
+                assertEquals(CardAnimator.GRID_INITIAL_ROTATE_DEG, sampleCard.getRotate(), 1e-6);
+
+                // Once elapsed time exceeds wave window (simulating scroll later), CardAnimator leaves card at rest
+                CardAnimator.animateDeal(sampleCard, 2, false, 5_000.0);
+                assertFalse(CardAnimator.isAnimating(sampleCard));
+                assertEquals(1.0, sampleCard.getOpacity(), 1e-6);
+                assertEquals(0.0, sampleCard.getTranslateX(), 1e-6);
+                assertEquals(0.0, sampleCard.getTranslateY(), 1e-6);
+                assertEquals(1.0, sampleCard.getScaleX(), 1e-6);
+                assertEquals(0.0, sampleCard.getRotate(), 1e-6);
+                return null;
+            });
+        } finally {
+            fx(() -> {
+                window.stop();
+                window.stage.close();
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void entireViewportDealsOnceAndRecycledRowsKeepCurrentPlaytime() throws Exception {
+        Library library = new Library(dir.resolve("library.properties"));
+        library.settingValue("coverSize", "134");
+        library.settingValue("offline", "true");
+        for (int i = 0; i < 1200; i++)
+            library.add(new Game("fixture:" + i, "Game %04d".formatted(i), "Local",
+                    "", "fixture-" + i + ".exe", "", true, "", 0, false));
+        fx(() -> {
+            var window = new MainWindow(new Stage(), library, dir);
+            try {
+                window.stage.show();
+                var shelf = window.shelfView();
+                for (int[] size : List.of(new int[]{820, 570}, new int[]{2300, 1440})) {
+                    window.root.resize(size[0], size[1]);
+                    window.navigate("Todos os jogos");
+                    window.root.applyCss();
+                    window.root.layout();
+                    var tiles = visibleTiles(shelf);
+                    assertEquals(1200, shelf.shownCount());
+                    assertTrue(size[0] < 1000 ? tiles.size() > 1 : tiles.size() > 18);
+                    assertTrue(shelf.lookupAll(".game-tile").size() < 200, "Expected a virtualized viewport");
+                    double previous = -1;
+                    for (var tile : tiles) {
+                        assertTrue(CardAnimator.isAnimating(tile), tile.getAccessibleText());
+                        var animation = tile.getProperties().values().stream()
+                                .filter(javafx.animation.ParallelTransition.class::isInstance)
+                                .map(javafx.animation.ParallelTransition.class::cast).findFirst().orElseThrow();
+                        double delay = animation.getDelay().toMillis();
+                        assertTrue(delay > previous && delay <= 448.01);
+                        previous = delay;
+                    }
+                }
+                long wave = shelf.currentWaveId();
+                var tile = visibleTiles(shelf).getFirst();
+                var status = (Label) tile.lookup(".running-badge");
+                assertFalse(status.isVisible());
+                var time = (Label) tile.lookup(".muted");
+                String initial = time.getText();
+                library.checkpoint(new Session("first", "fixture:0", 100, 225, 125), 125);
+                shelf.monitorTick(Set.of("fixture:0"));
+                assertSame(tile, visibleTiles(shelf).getFirst());
+                assertTrue(status.isVisible());
+                assertNotEquals(initial, time.getText());
+                var list = (ListView<?>) shelf.lookup(".game-list");
+                list.scrollTo(list.getItems().size() - 1);
+                window.root.layout();
+                assertTrue(visibleTiles(shelf).stream().noneMatch(CardAnimator::isAnimating));
+                shelf.monitorTick(Set.of());
+                list.scrollTo(0);
+                window.root.layout();
+                var recycled = visibleTiles(shelf).getFirst();
+                assertEquals(time.getText(), ((Label) recycled.lookup(".muted")).getText());
+                assertFalse(recycled.lookup(".running-badge").isVisible());
+                assertEquals(wave, shelf.currentWaveId());
+                library.settingValue("animations", "false");
+                window.navigate("Todos os jogos");
+                window.root.layout();
+                assertTrue(visibleTiles(shelf).stream().noneMatch(CardAnimator::isAnimating));
+            } finally {
+                window.stop();
+                window.stage.hide();
+                NetworkPolicy.offline(false);
+            }
+            return null;
+        });
+    }
+
+    private static List<javafx.scene.Node> visibleTiles(LibraryView shelf) {
+        var flow = (javafx.scene.control.skin.VirtualFlow<?>) shelf.lookup(".game-list").lookup(".virtual-flow");
+        List<javafx.scene.Node> tiles = new ArrayList<>();
+        for (int i = flow.getFirstVisibleCell().getIndex(); i <= flow.getLastVisibleCell().getIndex(); i++) {
+            var cell = flow.getVisibleCell(i);
+            if (!cell.isEmpty())
+                tiles.addAll(((javafx.scene.layout.HBox) cell.getGraphic()).getChildren());
+        }
+        return tiles;
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void hiddenWindowTracksAndPersistsUntilTheProcessExits() throws Exception {
+        var executable = Files.copy(Path.of(System.getenv("SystemRoot"), "System32", "ping.exe"), dir.resolve("OrbitFixture.exe"));
+        Path props = dir.resolve("library.properties");
+        Library lib = new Library(props);
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("scanOnStart", "false");
+        lib.settingValue("offline", "true");
+        lib.add(new Game("local:fixture", "Fixture", "Local", "", executable.toString(), "", true, "", 0, false));
+        var window = fx(() -> {
+            var app = new MainWindow(new Stage(), lib, dir);
+            app.show();
+            app.stage.hide();
+            return app;
+        });
+        Process fixture = new ProcessBuilder(executable.toString(), "-t", "127.0.0.1")
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            awaitCondition(() -> lib.get("local:fixture").seconds() >= 2);
+            assertFalse(fx(window.stage::isShowing));
+            fixture.destroyForcibly().waitFor();
+            awaitCondition(() -> window.tracker.sessions().isEmpty());
+            awaitCondition(() -> {
+                var copy = new Library(props);
+                return copy.history("local:fixture").size() == 1
+                        && copy.get("local:fixture").seconds() == lib.get("local:fixture").seconds();
+            });
+        } finally {
+            fixture.destroyForcibly();
+            fx(() -> { window.stop(); NetworkPolicy.offline(false); return null; });
+        }
+    }
+
+    private static void awaitCondition(Callable<Boolean> condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (!condition.call()) {
+            assertTrue(System.nanoTime() < deadline, "Timed out waiting for the condition");
+            Thread.sleep(100);
+        }
+    }
+
+    @Test
+    void artworkSharesDecodesAndEvictsByPixelCost() throws Exception {
+        var path = dir.resolve("solid.png");
+        ImageIO.write(new BufferedImage(600, 900, BufferedImage.TYPE_INT_RGB), "png", path.toFile());
+        assertTrue(Files.size(path) < 16_384);
+        var art = new Artwork(dir);
+        try {
+            var first = loadCover(art, 0, path);
+            assertEquals(384, first.getWidth());
+            assertSame(first, loadCover(art, 0, path));
+            for (int i = 1; i <= 20; i++) loadCover(art, i, path);
+            assertNotSame(first, loadCover(art, 0, path), "Decoded pixels should exceed 16 MiB");
+            assertTrue(Files.isRegularFile(path));
+        } finally {
+            fx(() -> { art.close(); return null; });
+        }
+    }
+
+    private static javafx.scene.image.Image loadCover(Artwork art, int i, Path file) throws Exception {
+        var result = new CompletableFuture<javafx.scene.image.Image>();
+        Game g = new Game("cache:" + i, "Cover", "Local", "", "", "", true, "", 0, false);
+        fx(() -> { art.load(g, Artwork.Kind.COVER, file.toString(), result::complete); return null; });
+        return result.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void detachingLastPosterCancelsSharedLookup() throws Exception {
+        var started = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        NetworkPolicy.offline(false);
+        var art = new Artwork(dir, url -> {
+            calls.incrementAndGet();
+            started.countDown();
+            try { Thread.sleep(15000); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); interrupted.countDown(); }
+            return new Artwork.HttpPayload(404, "", new byte[0]);
+        });
+        var container = new StackPane();
+        var stage = fx(() -> {
+            Stage s = new Stage();
+            Game g = new Game("steam:123", "Poster", "Steam", "", "", "", true, "", 0, false);
+            for (int i = 0; i < 2; i++)
+                container.getChildren().add(new br.com.gameshelf.ui.Poster(g, Artwork.Kind.COVER, "", art));
+            s.setScene(new Scene(container, 100, 150));
+            s.show();
+            container.layout();
+            return s;
+        });
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            fx(() -> { container.getChildren().removeFirst(); return null; });
+            assertEquals(1, interrupted.getCount());
+            fx(() -> { container.getChildren().clear(); return null; });
+            assertTrue(interrupted.await(5, TimeUnit.SECONDS));
+            assertEquals(1, calls.get());
+        } finally {
+            fx(() -> { stage.hide(); art.close(); return null; });
+        }
     }
 
     private static void verifyPlatformNavigation(MainWindow window) {

@@ -108,6 +108,7 @@ public final class GridDb {
     }
 
     private List<Map<String, Object>> get(String path) throws IOException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException("Artwork lookup cancelled");
         if (key.isBlank()) {
             throw new GridDbException(0, "SteamGridDB API key not configured");
         }
