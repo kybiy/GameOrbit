@@ -107,6 +107,7 @@ public final class LocalizationService {
     }
 
     public String platformName(String canonical) {
+        if ("Xbox".equals(canonical)) return t("platform.xbox");
         if ("Local".equals(canonical)) return t("platform.local");
         if ("Outros".equals(canonical)) return t("platform.other");
         return canonical;

@@ -7,6 +7,7 @@ import br.com.gameshelf.ui.UpdateDialog;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 import java.io.*;
@@ -96,14 +97,60 @@ final class SettingsView {
         VBox library = panel(app.i18n.t("settings.library"));
         CheckBox tray = toggle(app, "tray", true, () -> {});
         tray.setDisable(!app.tray.available());
+        VBox customDirsBox = new VBox(6);
+        Runnable rebuildCustomDirs = () -> {
+            customDirsBox.getChildren().clear();
+            String raw = app.library.setting("customSearchDirs", "");
+            List<String> current = new ArrayList<>();
+            for (String line : raw.split("\\R")) {
+                if (!line.isBlank()) current.add(line.strip());
+            }
+            if (current.isEmpty()) {
+                customDirsBox.getChildren().add(label(app.i18n.t("settings.customDirs.empty"), "muted"));
+            } else {
+                for (String dirPath : current) {
+                    Label pathLbl = label(dirPath, "muted");
+                    pathLbl.setWrapText(true);
+                    HBox.setHgrow(pathLbl, Priority.ALWAYS);
+                    Button removeBtn = button(app.i18n.t("settings.customDirs.remove"), null, "quiet", () -> {
+                        List<String> next = current.stream().filter(d -> !d.equalsIgnoreCase(dirPath)).toList();
+                        app.prefer("customSearchDirs", String.join("\n", next));
+                        app.navigate("Configurações");
+                    });
+                    customDirsBox.getChildren().add(row(8, pathLbl, removeBtn));
+                }
+            }
+        };
+        rebuildCustomDirs.run();
+        Button addDirBtn = button(app.i18n.t("settings.customDirs.add"), "folder", "quiet", () -> {
+            DirectoryChooser dc = new DirectoryChooser();
+            dc.setTitle(app.i18n.t("settings.customDirs.chooseTitle"));
+            File chosen = dc.showDialog(app.stage);
+            if (chosen != null && chosen.isDirectory()) {
+                String normalized = chosen.toPath().toAbsolutePath().normalize().toString();
+                String raw = app.library.setting("customSearchDirs", "");
+                Set<String> updated = new LinkedHashSet<>();
+                for (String line : raw.split("\\R")) {
+                    if (!line.isBlank()) updated.add(line.strip());
+                }
+                if (updated.add(normalized)) {
+                    app.prefer("customSearchDirs", String.join("\n", updated));
+                    rebuildCustomDirs.run();
+                    app.scan();
+                }
+            }
+        });
         library.getChildren().addAll(
+                line(app.i18n.t("settings.offline"),toggle(app,"offline",false,()->{NetworkPolicy.offline(app.flag("offline",false));app.art.retry();})),
                 line(app.i18n.t("settings.scanOnStart"), toggle(app, "scanOnStart", true, () -> {})),
                 line(app.i18n.t("settings.tray"), tray),
                 line(app.i18n.t("settings.steamArtwork"), button(app.i18n.t("settings.retryArtwork"), "refresh", "quiet", () -> {
                     app.art.retry();
                     app.shelfArtworkChanged();
                     app.message(app.i18n.t("settings.artworkRetried"));
-                }))
+                })),
+                line(app.i18n.t("settings.customDirs"), addDirBtn),
+                customDirsBox
         );
 
         VBox updates = panel(app.i18n.t("update.section"));
@@ -171,6 +218,13 @@ final class SettingsView {
                 button(app.i18n.t("settings.exportGames"), null, "quiet", () -> export(app, "games")),
                 button(app.i18n.t("settings.exportHistory"), null, "quiet", () -> export(app, "sessions"))
         );
+        exports.getChildren().add(button(app.i18n.t("settings.restore"),"folder","quiet",()->{
+            FileChooser chooser=new FileChooser();var source=chooser.showOpenDialog(app.stage);if(source==null)return;
+            if(!app.actions.confirm(br.com.gameshelf.ui.GameOrbitDialog.Kind.WARNING,"warning",app.i18n.t("settings.restore"),app.i18n.t("settings.restoreConfirm"),app.i18n.t("settings.restore.confirmAction"),false))return;
+            app.work(()->{var safety=app.tracker.restore(source.toPath());javafx.application.Platform.runLater(()->{
+                NetworkPolicy.offline(app.flag("offline",false));app.art.retry();app.applyTheme();app.navigate("Todos os jogos");app.message(safety.toString());
+            });});
+        }));
         data.getChildren().add(exports);
 
         VBox catalog = panel(app.i18n.t("settings.steamGridDb"));
@@ -180,12 +234,61 @@ final class SettingsView {
         HBox.setHgrow(key, Priority.ALWAYS);
         Label note = label(app.i18n.t("settings.steamGridDb.note"), "muted");
         note.setWrapText(true);
+        Label connStatus = label("", "muted");
+        connStatus.setWrapText(true);
+        Button saveKeyBtn = button(app.i18n.t("settings.steamGridDb.save"), null, "quiet", () -> {
+            String cleaned = GridDb.cleanKey(key.getText());
+            key.setText(cleaned);
+            app.prefer("gridDbKey", cleaned);
+            app.art.retry();
+            app.shelfArtworkChanged();
+            if (!cleaned.isBlank()) {
+                app.actions.fetchMissingCovers();
+            } else {
+                app.message(app.i18n.t("settings.steamGridDb.saved"));
+            }
+        });
+        Button testConnBtn = button(app.i18n.t("settings.steamGridDb.test"), "update", "quiet", null);
+        testConnBtn.setOnAction(e -> {
+            testConnBtn.setDisable(true);
+            connStatus.getStyleClass().setAll("label", "muted");
+            connStatus.setText(app.i18n.t("settings.steamGridDb.testing"));
+            String rawKey = key.getText();
+            app.work(() -> {
+                GridDb.ConnectionResult res = new GridDb(rawKey).testConnection();
+                javafx.application.Platform.runLater(() -> {
+                    testConnBtn.setDisable(false);
+                    String statusKey = switch (res.status()) {
+                        case SUCCESS -> "settings.steamGridDb.status.success";
+                        case INVALID_KEY -> "settings.steamGridDb.status.invalid";
+                        case NOT_CONFIGURED -> "settings.steamGridDb.status.notConfigured";
+                        case RATE_LIMITED -> "settings.steamGridDb.status.rateLimited";
+                        case OFFLINE -> "settings.steamGridDb.status.offline";
+                        case CONNECTION_ERROR -> "settings.steamGridDb.status.connError";
+                    };
+                    String styleClass = switch (res.status()) {
+                        case SUCCESS -> "status-text-green";
+                        case RATE_LIMITED, OFFLINE, NOT_CONFIGURED -> "status-text-yellow";
+                        case INVALID_KEY, CONNECTION_ERROR -> "status-text-red";
+                    };
+                    String text = app.i18n.t(statusKey);
+                    connStatus.getStyleClass().setAll("label", styleClass);
+                    connStatus.setText(text);
+                    if (res.status() == GridDb.ConnectionStatus.SUCCESS) {
+                        app.statusManager.showSuccess(() -> text);
+                    } else if (res.status() == GridDb.ConnectionStatus.INVALID_KEY
+                            || res.status() == GridDb.ConnectionStatus.CONNECTION_ERROR) {
+                        app.statusManager.showError(() -> text);
+                    } else {
+                        app.statusManager.showWarning(() -> text);
+                    }
+                });
+            });
+        });
         catalog.getChildren().addAll(
                 note,
-                row(8, key, button(app.i18n.t("settings.steamGridDb.save"), null, "quiet", () -> {
-                    app.prefer("gridDbKey", key.getText().strip());
-                    app.message(app.i18n.t("settings.steamGridDb.saved"));
-                }))
+                row(8, key, testConnBtn, saveKeyBtn),
+                connStatus
         );
 
         page.getChildren().addAll(look, library, updates, catalog, data, button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
@@ -196,7 +299,7 @@ final class SettingsView {
         FileChooser fc = new FileChooser();
         boolean db = type.equals("db");
         fc.setTitle(app.i18n.t("settings.saveCopyTitle"));
-        fc.setInitialFileName(db ? "gameshelf-backup.db" : "gameshelf-" + type + ".csv");
+        fc.setInitialFileName(db ? "gameorbit-backup.db" : "gameorbit-" + type + ".csv");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(
                 app.i18n.t(db ? "settings.filter.sqlite" : "settings.filter.csv"),
                 db ? "*.db" : "*.csv"
@@ -237,6 +340,7 @@ final class SettingsView {
         page.getStyleClass().add("page");
 
         VBox card = panel(app.i18n.t("app.name"));
+        Label slogan = label(app.i18n.t("app.slogan"), "accent-text");
         Label summary = label(app.i18n.t("about.summary"), "muted");
         summary.setWrapText(true);
         Button checkBtn = button(app.i18n.t("about.checkUpdates"), "update", "primary", null);
@@ -255,7 +359,7 @@ final class SettingsView {
                     "external", "quiet", () -> app.showUpdateDialog(app.availableUpdate())
             ));
         }
-        card.getChildren().addAll(summary, label(app.i18n.t("about.tech", AppVersion.CURRENT), "muted"), updateActions);
+        card.getChildren().addAll(slogan, summary, label(app.i18n.t("about.tech", AppVersion.CURRENT), "muted"), updateActions);
         page.getChildren().add(card);
 
         VBox support = panel(app.i18n.t("about.detection"));

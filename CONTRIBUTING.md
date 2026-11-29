@@ -1,6 +1,6 @@
-# Contribuindo com o GameShelf
+# Contribuindo com o GameOrbit
 
-Obrigado pelo interesse em contribuir com o **GameShelf**! Este guia descreve o fluxo de trabalho para colaboradores e contribuidores externos.
+Obrigado pelo interesse em contribuir com o **GameOrbit**! Este guia descreve o fluxo de trabalho para colaboradores e contribuidores externos.
 
 ## 1. Requisitos e configuração do ambiente
 
@@ -12,14 +12,14 @@ Obrigado pelo interesse em contribuir com o **GameShelf**! Este guia descreve o 
 
 - **Colaboradores com acesso direto**:
   ```sh
-  git clone https://github.com/kybiy/GameShelf.git
-  cd GameShelf
+  git clone https://github.com/kybiy/GameOrbit.git
+  cd GameOrbit
   ```
 - **Contribuidores externos**: faça um *fork* no GitHub, clone o seu fork e adicione o repositório principal como `upstream`:
   ```sh
-  git clone https://github.com/<seu-usuario>/GameShelf.git
-  cd GameShelf
-  git remote add upstream https://github.com/kybiy/GameShelf.git
+  git clone https://github.com/<seu-usuario>/GameOrbit.git
+  cd GameOrbit
+  git remote add upstream https://github.com/kybiy/GameOrbit.git
   ```
 
 ### Abrir no NetBeans ou executar pelo terminal
@@ -61,6 +61,12 @@ Para validar também a interface em uma sessão gráfica (gera capturas em `targ
 
 ```sh
 mvn "-Dgameshelf.uiTest=true" test
+```
+
+Para gerar pacotes locais no Windows (`.zip` portátil ou `.exe` com WiX Toolset 3.11+ / WiX 4+):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
 ## 4. Commits e Pull Requests

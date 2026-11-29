@@ -16,6 +16,7 @@ public final class ProcessDiagnostics {
             String platform,
             String targetExecutable,
             List<Long> pids,
+            List<String> matchedExecutables,
             boolean activeSession,
             Instant sessionStart
     ) {}
@@ -23,6 +24,8 @@ public final class ProcessDiagnostics {
     public record Snapshot(
             boolean monitorActive,
             int intervalSeconds,
+            double meanScanMillis,
+            boolean offline,
             int processesScanned,
             int accessErrors,
             Instant lastPollAt,
@@ -37,6 +40,7 @@ public final class ProcessDiagnostics {
         List<Game> games = library.snapshot();
         Map<String, Long> activeSessions = tracker.sessions();
         Map<String, List<Long>> matchedPids = tracker.matchedPids();
+        Map<String, List<Playtime.MatchedProcess>> matchedProcs = tracker.matchedProcesses();
 
         Map<String, Instant> activeStartByGame = new HashMap<>();
         for (String gameId : activeSessions.keySet()) {
@@ -58,12 +62,17 @@ public final class ProcessDiagnostics {
             if (!norm.isBlank()) {
                 exeOwners.computeIfAbsent(norm, k -> new ArrayList<>()).add(g.name());
             }
+            List<String> procExes = matchedProcs.getOrDefault(g.id(), List.of()).stream()
+                    .map(Playtime.MatchedProcess::executable)
+                    .distinct()
+                    .toList();
             monitored.add(new MonitoredGameInfo(
                     g.id(),
                     g.name(),
                     g.platform(),
                     target,
                     matchedPids.getOrDefault(g.id(), List.of()),
+                    procExes,
                     activeSessions.containsKey(g.id()),
                     activeStartByGame.get(g.id())
             ));
@@ -79,6 +88,8 @@ public final class ProcessDiagnostics {
         return new Snapshot(
                 monitorActive,
                 2,
+                tracker.meanScanMillis(),
+                Boolean.parseBoolean(library.setting("offline","false")),
                 tracker.lastProcessesScanned(),
                 tracker.lastAccessErrors(),
                 tracker.lastPollAt(),

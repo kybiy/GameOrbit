@@ -49,11 +49,33 @@ final class DiagnosticsTest {
         Path rVer = Files.createDirectories(robloxVersions.resolve("version-abc"));
         Files.createFile(rVer.resolve("RobloxPlayerBeta.exe"));
 
+        Path riotProgramData = Files.createDirectories(dir.resolve("ProgramData/Riot Games"));
+        Path lionDir = Files.createDirectories(dir.resolve("RiotGames/2XKO/Live"));
+        Files.createFile(Files.createDirectories(lionDir.resolve("Lion/Binaries/Win64")).resolve("Lion-Win64-Shipping.exe"));
+        Path lionMeta = Files.createDirectories(riotProgramData.resolve("Metadata/lion.live"));
+        Files.createFile(lionMeta.resolve("lion.live.ok"));
+        Files.writeString(lionMeta.resolve("lion.live.product_settings.yaml"),
+                "product_install_full_path: \"" + lionDir.toString().replace('\\', '/') + "\"\n");
+
         Library lib = new Library(dir.resolve("data/library.properties"));
         lib.add(new Game("local:manual1", "Manual Game", "Local", dir.toString(), "C:/Games/Manual.exe", "", true, "", 0, false));
+        lib.add(new Game("loadingbay:31", "Marvel Rivals", "Loading Bay", dir.resolve("LB").toString(), "D:/Loading Bay Games/Marvel Rivals/Marvel.exe", "loadingbay://mygame/?gameId=31", true, "", 0, false));
 
         List<PlatformDiagnostics.PlatformReport> reports = PlatformDiagnostics.inspectAll(
-                lib, MainWindow.PLATFORMS, List.of(steamRoot), epicManifests, robloxVersions, new File[0]);
+                lib, MainWindow.PLATFORMS, List.of(steamRoot), epicManifests, robloxVersions,
+                riotProgramData, new File[0], List.of());
+
+        var riot = reports.stream().filter(r -> r.canonicalName().equals("Riot Games")).findFirst().orElseThrow();
+        assertEquals(PlatformDiagnostics.DetectorKind.IMPLEMENTED, riot.detectorKind());
+        assertEquals(1, riot.gamesCount());
+        assertNotNull(riot.riotDetails());
+        assertEquals(List.of("riot:lion"), riot.riotDetails().productIds());
+
+        var lb = reports.stream().filter(r -> r.canonicalName().equals("Loading Bay")).findFirst().orElseThrow();
+        assertEquals(PlatformDiagnostics.DetectorKind.IMPLEMENTED, lb.detectorKind());
+        assertEquals(1, lb.gamesCount());
+        assertNotNull(lb.loadingBayDetails());
+        assertEquals(List.of("loadingbay:31"), lb.loadingBayDetails().gameIds());
 
         var steam = reports.stream().filter(r -> r.canonicalName().equals("Steam")).findFirst().orElseThrow();
         assertEquals(PlatformDiagnostics.Health.WARNING, steam.health());
@@ -116,12 +138,26 @@ final class DiagnosticsTest {
         for (int i = 0; i < 40; i++) {
             logger.debug("Loop", "Padding log entry number " + i + " for rotation test");
         }
-        assertTrue(Files.exists(dataDir.resolve("logs/gameshelf.log")));
-        assertTrue(Files.exists(dataDir.resolve("logs/gameshelf.1.log")));
+        assertTrue(Files.exists(dataDir.resolve("logs/gameorbit.log")));
+        assertTrue(Files.exists(dataDir.resolve("logs/gameorbit.1.log")));
 
         DiagnosticsService svc = new DiagnosticsService(lib, tracker, art, logger, MainWindow.PLATFORMS);
         assertEquals("ok", svc.runIntegrityCheck());
         assertEquals(1, lib.snapshot().size()); // Non-destructive
+
+        svc.recordLaunch(new Launcher.LaunchAttempt(
+                java.time.Instant.parse("2026-11-26T18:00:00Z"),
+                "local:secret-game",
+                "Private Secret Game Title",
+                "Local",
+                Launcher.LaunchKind.LOCAL_EXECUTABLE,
+                "ProcessBuilder (.exe)",
+                "C:\\Users\\Alice\\Games\\Secret.exe",
+                false,
+                2,
+                "Failed for C:\\Users\\Alice\\Games\\Secret.exe with sgdb-secret-999"
+        ));
+        tracker.tick(List.of("C:\\Users\\Alice\\Games\\Secret.exe"), 0);
 
         DiagnosticReport report = svc.snapshot(true, "Biblioteca local");
         LocalizationService i18n = new LocalizationService(LanguagePreference.EN_US);
@@ -133,9 +169,14 @@ final class DiagnosticsTest {
             assertFalse(exported.contains("sgdb-secret-999"));
             assertFalse(exported.contains("Private Secret Game Title"), "Full personal game history must not be exported");
             assertFalse(exported.contains("abc12345"));
+            assertTrue(exported.contains("local:secret-game"));
+            assertTrue(exported.contains("ProcessBuilder (.exe)"));
+            assertTrue(exported.contains("Secret.exe"));
         }
+        assertTrue(txt.contains("winError=2"));
         assertTrue(json.startsWith("{"));
         assertTrue(json.contains("\"integrityCheckResult\": \"ok\""));
+        assertTrue(json.contains("\"windowsErrorCode\": 2"));
         art.close();
     }
 
@@ -150,6 +191,9 @@ final class DiagnosticsTest {
         var snap = ProcessDiagnostics.capture(lib, tracker, true);
         assertEquals(2, snap.monitoredGames().size());
         assertEquals(1, snap.conflicts().size());
-        assertTrue(snap.monitoredGames().stream().allMatch(ProcessDiagnostics.MonitoredGameInfo::activeSession));
+        assertTrue(snap.monitoredGames().stream().noneMatch(ProcessDiagnostics.MonitoredGameInfo::activeSession));
+        lib.remove("local:2");
+        tracker.tick(List.of("C:/Games/Shared/app.exe"),2_000_000_000L);
+        assertTrue(ProcessDiagnostics.capture(lib,tracker,true).monitoredGames().getFirst().activeSession());
     }
 }

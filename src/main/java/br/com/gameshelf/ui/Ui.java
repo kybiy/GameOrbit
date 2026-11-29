@@ -26,6 +26,7 @@ public final class Ui {
     }
     public static Node icon(String name) {
         String path=switch(name) {
+            case "orbit" -> "M17.5 8.5 A7.2 7.2 0 1 0 19 14 H13.5 M4.2 15.8 C8.5 19.6 17.5 12.2 20.6 7.8 M19.5 6.8 A1.1 1.1 0 1 1 19.49 6.8";
             case "library" -> "M3 4 L7 4 L7 20 L3 20 Z M10 4 L13 4 L13 20 L10 20 Z M15 6 L18 5 L22 19 L19 20 Z";
             case "heart" -> "M12 20 C8 17 2 13 2 8 C2 3 9 2 12 7 C15 2 22 3 22 8 C22 13 16 18 12 20 Z";
             case "clock" -> "M12 2 A10 10 0 1 1 11.99 2 M12 6 L12 12 L16 15";
@@ -55,6 +56,8 @@ public final class Ui {
             case "cpu" -> "M7 7 H17 V17 H7 Z M9 3 V7 M15 3 V7 M9 17 V21 M15 17 V21 M3 9 H7 M3 15 H7 M17 9 H21 M17 15 H21";
             case "memory" -> "M3 7 H21 V17 H3 Z M7 10 V14 M11 10 V14 M15 10 V14 M19 17 V19 M5 17 V19";
             case "database" -> "M12 3 C7 3 4 4.8 4 7 V17 C4 19.2 7 21 12 21 C17 21 20 19.2 20 17 V7 C20 4.8 17 3 12 3 M4 7 C4 9.2 7 11 12 11 C17 11 20 9.2 20 7 M4 12 C4 14.2 7 16 12 16 C17 16 20 14.2 20 12";
+            case "power" -> "M12 3 V11 M7.4 6.1 A7.5 7.5 0 1 0 16.6 6.1";
+            case "window" -> "M4 5 H20 V19 H4 Z M4 9.5 H20";
             default -> "M4 7 L12 3 L20 7 L12 11 Z M4 12 L12 16 L20 12 M4 17 L12 21 L20 17";
         };
         SVGPath shape=new SVGPath(); shape.setContent(path); shape.getStyleClass().add("glyph");

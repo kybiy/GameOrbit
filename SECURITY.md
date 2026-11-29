@@ -2,7 +2,7 @@
 
 ## Reportando vulnerabilidades
 
-Se você descobrir uma vulnerabilidade de segurança no **GameShelf**, **não abra uma issue pública**.
+Se você descobrir uma vulnerabilidade de segurança no **GameOrbit**, **não abra uma issue pública**.
 
 Em vez disso, utilize o recurso de **Private Vulnerability Reporting** (Security Advisories) na aba **Security** do repositório no GitHub para relatar o problema diretamente aos mantenedores.
 

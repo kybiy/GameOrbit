@@ -1,14 +1,21 @@
 package br.com.gameshelf;
 
 import br.com.gameshelf.service.i18n.LanguagePreference;
+import br.com.gameshelf.service.i18n.LocalizationService;
 import br.com.gameshelf.service.update.ReleaseInfo;
 import br.com.gameshelf.ui.Artwork;
+import br.com.gameshelf.ui.GameOrbitDialog;
+import br.com.gameshelf.ui.SplashScreen;
+import br.com.gameshelf.ui.TrayPopupMenu;
 import br.com.gameshelf.ui.UpdateDialog;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.StackPane;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +33,17 @@ import static org.junit.jupiter.api.Assertions.*;
 final class WindowTest {
     @TempDir Path dir;
 
+    @BeforeAll
+    static void initFx() {
+        Platform.startup(() -> {});
+        Platform.setImplicitExit(false);
+    }
+
+    @AfterAll
+    static void shutdownFx() {
+        Platform.exit();
+    }
+
     private static <T> T fx(Callable<T> job) throws Exception {
         FutureTask<T> task = new FutureTask<>(job);
         Platform.runLater(task);
@@ -34,8 +52,6 @@ final class WindowTest {
 
     @Test
     void libraryDetailsI18nDiagnosticsAndUpdateDialog() throws Exception {
-        Platform.startup(() -> {});
-        Platform.setImplicitExit(false);
         Library lib = new Library(dir.resolve("library.properties"));
         lib.settingValue("language", LanguagePreference.PT_BR.code());
         lib.settingValue("update.auto", "false");
@@ -58,6 +74,10 @@ final class WindowTest {
                     lib.add(new Game((live ? "steam:" : "local:") + f[0], f[1], live ? "Steam" : "Local", "", "", "", true, "", 0, f == fixtures[0]));
                 window.navigate("Todos os jogos");
                 window.message("Biblioteca de teste");
+                assertNotNull(window.statusManager.node());
+                window.statusManager.beginLaunch(fixtures[0] != null ? lib.snapshot().getFirst() : null);
+                window.statusManager.onMonitorTick(Set.of(lib.snapshot().getFirst().id()), Set.of());
+                assertTrue(window.root.lookup(".status-msg-box") != null);
                 return null;
             });
 
@@ -134,12 +154,12 @@ final class WindowTest {
 
                 // Update Dialog card screenshot
                 ReleaseInfo sampleUpdate = new ReleaseInfo(
-                        "v0.1.0-alpha.2", "0.1.0-alpha.2", "GameShelf v0.1.0 — Alpha 2",
+                        "v0.1.0-alpha.2", "0.1.0-alpha.2", "GameOrbit v0.1.0 — Alpha 2",
                         "• Melhorias na detecção de jogos\n• Suporte aos idiomas pt-BR e en-US\n• Novo painel de diagnóstico técnico",
-                        Instant.parse("2026-11-27T14:00:00Z"), true, false,
-                        "https://github.com/kybiy/GameShelf/releases/tag/v0.1.0-alpha.2",
-                        List.of(new ReleaseInfo.Asset("GameShelf-0.1.0-alpha.2-win-x64.exe", 62_773_760L,
-                                "https://github.com/kybiy/GameShelf/releases/download/v0.1.0-alpha.2/GameShelf-0.1.0-alpha.2-win-x64.exe"))
+                        Instant.parse("2026-11-28T14:00:00Z"), true, false,
+                        "https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-alpha.2",
+                        List.of(new ReleaseInfo.Asset("GameOrbit-0.1.0-alpha.2-win-x64.exe", 62_773_760L,
+                                "https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-alpha.2/GameOrbit-0.1.0-alpha.2-win-x64.exe"))
                 );
                 StackPane updateWrap = new StackPane(UpdateDialog.buildContent(window.i18n, sampleUpdate, a -> {}));
                 updateWrap.getStyleClass().add("root");
@@ -198,8 +218,138 @@ final class WindowTest {
                 window.stage.hide();
                 return null;
             });
-            Platform.exit();
         }
+    }
+
+    @Test
+    void splashScreenAnimatesOnlySatelliteAlongOrbit() throws Exception {
+        SplashScreen splash = fx(() -> new SplashScreen(null));
+        CountDownLatch animFinished = new CountDownLatch(1);
+        fx(() -> {
+            splash.showAndPlay(animFinished::countDown);
+            return null;
+        });
+        assertTrue(animFinished.await(6, TimeUnit.SECONDS), "Splash animation did not complete in time");
+
+        CountDownLatch closed = new CountDownLatch(1);
+        fx(() -> {
+            splash.setProgress(1.0);
+            assertEquals(0.0, splash.letterG().getRotate(), 1e-6);
+            assertEquals(0.0, splash.backOrbitArc().getRotate(), 1e-6);
+            assertEquals(0.0, splash.orbitalArc().getRotate(), 1e-6);
+            assertTrue(splash.backOrbitArc().isVisible());
+            assertSame(splash.satelliteDot(), splash.orbitTransition().getNode());
+
+            var layers = splash.logoPane().getChildren();
+            int backIdx = layers.indexOf(splash.backOrbitArc().getParent());
+            int gIdx = layers.indexOf(splash.letterG());
+            int frontIdx = layers.indexOf(splash.orbitalArc().getParent());
+            assertTrue(backIdx >= 0 && gIdx > backIdx && frontIdx > gIdx, "Expected back orbit -> G -> front orbit layering");
+            assertSame(splash.backOrbitArc().getParent(), splash.backSatelliteDot().getParent());
+            assertSame(splash.orbitalArc().getParent(), splash.satelliteDot().getParent());
+
+            assertFalse(SplashScreen.isSatelliteInFront(64.0, 43.0));
+            assertTrue(SplashScreen.isSatelliteInFront(64.0, 85.0));
+
+            var target = splash.finalSatellitePosition();
+            assertEquals(target.getX(), splash.satelliteDot().getTranslateX(), 0.5);
+            assertEquals(target.getY(), splash.satelliteDot().getTranslateY(), 0.5);
+            assertTrue(splash.satelliteDot().isVisible());
+            assertFalse(splash.backSatelliteDot().isVisible());
+
+            assertEquals("GameOrbit", splash.titleLabel().getText());
+            assertEquals(1.0, splash.titleLabel().getOpacity(), 1e-6);
+            assertEquals("Your entire gaming universe.", splash.sloganLabel().getText());
+            assertEquals(1.0, splash.sloganLabel().getOpacity(), 1e-6);
+            assertEquals(1.0, splash.progressBar().getProgress(), 1e-6);
+
+            snapshot(splash.stage().getScene(), "splash-screen");
+            splash.fadeOutAndClose(closed::countDown);
+            return null;
+        });
+
+        assertTrue(closed.await(4, TimeUnit.SECONDS), "Splash fade-out did not close in time");
+        assertFalse(fx(() -> splash.stage().isShowing()));
+    }
+
+    @Test
+    void titleBarTrayMenuAndExitDialogThemesWorkCleanly() throws Exception {
+        // 1. DWM COLORREF conversion (#RRGGBB -> 0x00BBGGRR)
+        assertEquals(0x002B1F1C, WindowsCaption.toColorRef("#1C1F2B"));
+        assertEquals(0x00403330, WindowsCaption.toColorRef("#303340"));
+
+        String css = Objects.requireNonNull(getClass().getResource("/css/gameshelf.css")).toExternalForm();
+        LocalizationService i18n = new LocalizationService(LanguagePreference.PT_BR);
+
+        // 2. Tray menu open/close + dark/light snapshots + item verification
+        TrayPopupMenu trayMenu = fx(() -> {
+            TrayPopupMenu menu = new TrayPopupMenu(i18n, () -> {}, () -> {});
+            menu.applyTheme(List.of(css), false, "");
+            menu.showAt(400, 300);
+            assertTrue(menu.isShowing());
+            assertEquals("Abrir GameOrbit", menu.openButton().getText());
+            assertEquals("Sair do GameOrbit", menu.exitButton().getText());
+            assertTrue(menu.exitButton().getStyleClass().contains("danger"));
+
+            Scene darkTrayScene = new Scene(menu.buildPreviewContainer(), Color.web("#11141c"));
+            snapshot(darkTrayScene, "tray-menu-dark");
+
+            menu.applyTheme(List.of(css), true, "");
+            Scene lightTrayScene = new Scene(menu.buildPreviewContainer(), Color.web("#f2f3f8"));
+            snapshot(lightTrayScene, "tray-menu-light");
+            return menu;
+        });
+        fx(() -> {
+            trayMenu.hide();
+            assertFalse(trayMenu.isShowing());
+            trayMenu.dispose();
+            return null;
+        });
+        assertNotNull(trayMenu);
+
+        // 3. Exit confirmation card (pt-BR dark & light): never generic "OK", supports cancel & confirm callbacks
+        fx(() -> {
+            boolean[] flags = new boolean[2]; // [0]=canceled, [1]=confirmed
+            var darkCard = GameOrbitDialog.buildCard(
+                    GameOrbitDialog.Kind.DANGER,
+                    "power",
+                    i18n.t("exit.confirm.title"),
+                    i18n.t("exit.confirm.body"),
+                    i18n.t("common.cancel"),
+                    i18n.t("exit.confirm.action"),
+                    true,
+                    () -> flags[0] = true,
+                    () -> flags[1] = true
+            );
+            var buttons = darkCard.lookupAll(".button").stream().map(Button.class::cast).toList();
+            assertEquals(2, buttons.size());
+            assertEquals("Cancelar", buttons.get(0).getText());
+            assertEquals("Encerrar", buttons.get(1).getText());
+            assertTrue(buttons.get(1).getStyleClass().contains("danger"));
+            assertTrue(buttons.stream().noneMatch(b -> "OK".equalsIgnoreCase(b.getText())));
+
+            buttons.get(0).fire();
+            buttons.get(1).fire();
+            assertTrue(flags[0] && flags[1]);
+
+            Scene darkExit = new Scene(GameOrbitDialog.wrapThemedCard(darkCard, List.of(css), false, "", 18), Color.web("#11141c"));
+            snapshot(darkExit, "exit-dialog-dark");
+
+            var lightCard = GameOrbitDialog.buildCard(
+                    GameOrbitDialog.Kind.DANGER,
+                    "power",
+                    i18n.t("exit.confirm.title"),
+                    i18n.t("exit.confirm.body"),
+                    i18n.t("common.cancel"),
+                    i18n.t("exit.confirm.action"),
+                    true,
+                    () -> {},
+                    () -> {}
+            );
+            Scene lightExit = new Scene(GameOrbitDialog.wrapThemedCard(lightCard, List.of(css), true, "", 18), Color.web("#f2f3f8"));
+            snapshot(lightExit, "exit-dialog-light");
+            return null;
+        });
     }
 
     private static void verifyPlatformNavigation(MainWindow window) {
@@ -209,7 +359,7 @@ final class WindowTest {
         ScrollPane scroll = (ScrollPane) side.lookup(".scroll-pane");
         assertFalse(MainWindow.PLATFORMS.contains("Roblox"));
         for (String platform : MainWindow.PLATFORMS) {
-            String title = platform.equals("Local") ? "Jogos locais" : platform;
+            String title = window.i18n.platformName(platform);
             Button button = side.lookupAll(".nav").stream().map(Button.class::cast)
                     .filter(b -> title.equals(b.getAccessibleText())).findFirst().orElseThrow();
             double overflow = scroll.getContent().getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();

@@ -31,7 +31,7 @@ import static br.com.gameshelf.ui.Ui.*;
 
 public final class MainWindow {
     static final List<String> PLATFORMS = List.of(
-            "Steam", "Epic Games", "Riot Games", "Xbox", "GOG",
+            "Steam", "Epic Games", "Riot Games", "Loading Bay", "Xbox", "GOG",
             "Ubisoft Connect", "EA App", "Battle.net", "Rockstar Games", "Local", "Outros"
     );
 
@@ -52,7 +52,7 @@ public final class MainWindow {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("gameshelf-library").factory());
 
-    private final Label status;
+    final StatusMessageManager statusManager;
     private final Label monitorLabel;
     private final LibraryView shelf;
     private final BooleanProperty compactMenu = new SimpleBooleanProperty();
@@ -71,23 +71,31 @@ public final class MainWindow {
     private String lastScanError;
     private ReleaseInfo availableUpdate;
 
+    private final Path showRequest;
     MainWindow(Stage stage, Library library, Path data) {
+        showRequest=data.resolve("show-window.request");
         this.stage = stage;
         this.library = library;
         this.i18n = new LocalizationService(LanguagePreference.fromCode(library.setting("language", "system")));
         this.tracker = new Playtime(library);
+        NetworkPolicy.offline(Boolean.parseBoolean(library.setting("offline","false")));
         this.art = new Artwork(data);
         this.art.limit(Integer.parseInt(library.setting("cacheMb", "256")));
+        this.art.setGridDbKeySupplier(() -> library.setting("gridDbKey", ""));
+        this.art.setSteamRootsSupplier(() -> Detector.steamRoots(customSearchDirs()));
         this.logger = new AppLogger(data);
-        this.logger.info("App", "GameShelf initialized (v" + AppVersion.CURRENT + ")");
+        this.logger.info("App", "GameOrbit initialized (v" + AppVersion.CURRENT + ")");
         this.diagnosticsService = new DiagnosticsService(library, tracker, art, logger, PLATFORMS);
-        this.status = label(i18n.t("status.preparing"), "muted");
+        this.diagnosticsService.setCustomSearchDirs(this::customSearchDirs);
+        this.statusManager = new StatusMessageManager(i18n, () -> flag("animations", true));
+        this.statusManager.showInfo(i18n.t("status.preparing"));
         this.monitorLabel = label(i18n.t("monitor.active"), "monitor-label");
         this.scanStatus = i18n.t("status.localLibrary");
         this.actions = new GameActions(this);
         this.shelf = new LibraryView(this);
 
         Scene scene = new Scene(root);
+        root.getStyleClass().add("main-shell");
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/css/gameshelf.css")).toExternalForm());
         stage.setScene(scene);
         stage.setTitle(i18n.t("app.name"));
@@ -118,9 +126,8 @@ public final class MainWindow {
             }
         });
 
-        status.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(status, Priority.ALWAYS);
-        HBox footer = row(10, status, monitorLabel);
+        HBox.setHgrow(statusManager.node(), Priority.ALWAYS);
+        HBox footer = row(10, statusManager.node(), monitorLabel);
         footer.getStyleClass().add("footer");
         root.setBottom(footer);
 
@@ -129,6 +136,8 @@ public final class MainWindow {
             if (tray.available() && flag("tray", true)) stage.hide();
             else exit();
         });
+        stage.showingProperty().addListener((o,a,b)->art.background(!b||stage.isIconified()));
+        stage.iconifiedProperty().addListener((o,a,b)->art.background(b||!stage.isShowing()));
         stage.setOnShown(e -> Platform.runLater(this::themeCaption));
 
         applyTheme();
@@ -141,12 +150,15 @@ public final class MainWindow {
             stage.show();
             stage.setIconified(false);
             stage.toFront();
+            themeCaption();
         }, this::exit);
+        tray.applyTheme(root.getScene().getStylesheets(), flag("light", false), root.getStyle());
         Platform.setImplicitExit(false);
         stage.show();
         stage.centerOnScreen();
         monitor.scheduleWithFixedDelay(() -> {
             try {
+                if(Files.deleteIfExists(showRequest))Platform.runLater(()->{stage.show();stage.setIconified(false);stage.toFront();});
                 tracker.poll();
                 Platform.runLater(() -> tick(true));
             } catch (Exception e) {
@@ -161,7 +173,7 @@ public final class MainWindow {
             }
         }, 5, 5, TimeUnit.SECONDS);
         if (flag("scanOnStart", true)) scan();
-        else status.setText(scanStatus);
+        else statusManager.showTemporaryInfo(() -> scanStatus);
 
         if (flag("update.auto", true)) {
             monitor.schedule(() -> checkUpdatesAsync(false, null), 2, TimeUnit.SECONDS);
@@ -177,11 +189,24 @@ public final class MainWindow {
         save();
     }
 
+    private static double linear(double c){return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);}
     void applyTheme() {
+        boolean light = flag("light", false);
         root.getStyleClass().remove("light");
-        if (flag("light", false)) root.getStyleClass().add("light");
+        if (light) root.getStyleClass().add("light");
+        String accent=library.setting("accent","#929cff");
+        if(!accent.matches("#[0-9a-fA-F]{6}"))accent="#929cff";
+        var c=javafx.scene.paint.Color.web(accent);
+        double y=.2126*linear(c.getRed())+.7152*linear(c.getGreen())+.0722*linear(c.getBlue());
+        root.setStyle("-shelf-accent: "+accent+"; -shelf-on-accent: "+(y>.179?"black":"white")+";");
         themeCaption();
-        root.setStyle("-shelf-accent: " + library.setting("accent", "#929cff") + ";");
+        if (root.getScene() != null) {
+            tray.applyTheme(root.getScene().getStylesheets(), light, root.getStyle());
+        }
+    }
+
+    void refreshWindowChrome() {
+        themeCaption();
     }
 
     void applyLanguage(LanguagePreference pref) {
@@ -191,8 +216,7 @@ public final class MainWindow {
         tray.updateTexts(i18n);
         monitorLabel.setText(i18n.t(monitorOk ? "monitor.active" : "monitor.unavailable"));
         refreshScanStatusText();
-        status.setText(scanStatus);
-        status.setTooltip(new Tooltip(scanStatus));
+        statusManager.refreshLanguage();
 
         if (gameId != null) {
             Game g = library.get(gameId);
@@ -278,12 +302,12 @@ public final class MainWindow {
                     availableUpdate = null;
                     updateBadgeVisible.set(false);
                     if (manual) {
-                        actions.alert(Alert.AlertType.INFORMATION, i18n.t("update.section"),
-                                i18n.t("update.upToDate", "v" + AppVersion.CURRENT)).showAndWait();
+                        actions.message(GameOrbitDialog.Kind.INFO, i18n.t("update.section"),
+                                i18n.t("update.upToDate", "v" + AppVersion.CURRENT));
                     }
                 } else if (manual) {
                     String key = result.status() == UpdateService.Status.RATE_LIMITED ? "update.rateLimited" : "update.error";
-                    actions.alert(Alert.AlertType.WARNING, i18n.t("update.section"), i18n.t(key)).showAndWait();
+                    actions.message(GameOrbitDialog.Kind.WARNING, i18n.t("update.section"), i18n.t(key));
                 }
                 if (onFinished != null) onFinished.accept(result);
             });
@@ -424,7 +448,7 @@ public final class MainWindow {
         if (root.getLeft() != null) return;
 
         VBox links = new VBox(3);
-        var logo = icon("library");
+        var logo = icon("orbit");
         StackPane mark = new StackPane(logo);
         mark.getStyleClass().add("brand-mark");
         HBox brand = row(11, mark);
@@ -520,6 +544,7 @@ public final class MainWindow {
             String code = switch (name) {
                 case "Epic Games" -> "EP";
                 case "Riot Games" -> "RI";
+                case "Loading Bay" -> "LB";
                 case "Battle.net" -> "B";
                 case "Rockstar Games" -> "R★";
                 case "Ubisoft Connect" -> "U";
@@ -575,6 +600,7 @@ public final class MainWindow {
         monitorOk = ok;
         monitorLabel.setText(i18n.t(ok ? "monitor.active" : "monitor.unavailable"));
         var active = tracker.sessions().keySet();
+        statusManager.onMonitorTick(active, tracker.activeLauncherPlatforms());
         if (stage.isShowing() && !stage.isIconified()) {
             if (activity != null && (!active.isEmpty() || !playing.isEmpty())) activity.tick(!playing.equals(active));
             if (root.getCenter() == shelf && (!playing.equals(active) || !active.isEmpty())) shelf.refresh();
@@ -582,14 +608,30 @@ public final class MainWindow {
         }
     }
 
+    List<Path> customSearchDirs() {
+        String raw = library.setting("customSearchDirs", "");
+        if (raw == null || raw.isBlank()) return List.of();
+        List<Path> dirs = new ArrayList<>();
+        for (String line : raw.split("\\R")) {
+            if (line.isBlank()) continue;
+            try {
+                Path p = Path.of(line.strip()).toAbsolutePath().normalize();
+                if (Files.isDirectory(p) && !dirs.contains(p)) dirs.add(p);
+            } catch (InvalidPathException ignored) {
+            }
+        }
+        return List.copyOf(dirs);
+    }
+
     void scan() {
         if (scanning || closing) return;
         scanning = true;
-        status.setText(i18n.t("status.scanning"));
+        statusManager.showLoading(() -> i18n.t("status.scanning"));
         shelf.scanning(true);
+        List<Path> customDirs = customSearchDirs();
         work(() -> {
             try {
-                Detector.Result result = Detector.scan();
+                Detector.Result result = Detector.scan(customDirs);
                 library.merge(result.games(), result.warnings().isEmpty());
                 library.save();
                 lastDetectedCount = result.games().size();
@@ -605,8 +647,7 @@ public final class MainWindow {
                     scanning = false;
                     refreshScanStatusText();
                     shelf.scanning(false);
-                    status.setText(scanStatus);
-                    status.setTooltip(new Tooltip(scanStatus));
+                    statusManager.showTemporaryInfo(() -> scanStatus);
                     shelf.refresh();
                     if (activity != null) activity.update();
                 });
@@ -637,23 +678,28 @@ public final class MainWindow {
     }
 
     void report(Exception e) {
-        Platform.runLater(() -> {
-            status.setText(i18n.t("status.error", e.getMessage()));
-            status.setTooltip(new Tooltip(status.getText()));
-        });
+        Platform.runLater(() -> statusManager.showError(() -> i18n.t("status.error", e.getMessage())));
     }
 
     void message(String text) {
-        status.setText(text);
+        statusManager.showTemporaryInfo(text);
     }
 
     void exit() {
-        Alert a = actions.alert(Alert.AlertType.CONFIRMATION, i18n.t("exit.confirm.title"), i18n.t("exit.confirm.body"));
-        if (a.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) Platform.exit();
+        if (GameOrbitDialog.confirmExit(
+                stage,
+                root.getScene().getStylesheets(),
+                flag("light", false),
+                root.getStyle(),
+                flag("animations", true),
+                i18n)) {
+            Platform.exit();
+        }
     }
 
     void stop() throws Exception {
         closing = true;
+        statusManager.dispose();
         if (diagnosticsView != null) diagnosticsView.dispose();
         tray.close();
         art.close();
