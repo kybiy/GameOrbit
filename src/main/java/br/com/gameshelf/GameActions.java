@@ -86,6 +86,13 @@ final class GameActions {
     }
 
     void launch(Game g) {
+        if (g == null) return;
+        if (!g.installed()) {
+            message(GameOrbitDialog.Kind.WARNING,
+                    app.i18n.t("launcher.err.dialogTitle", g.name()),
+                    app.i18n.t("launcher.err.notInstalled"));
+            return;
+        }
         String args = app.library.setting("args." + g.id(), "");
         String workDir = app.library.setting("work." + g.id(), "");
         javafx.application.Platform.runLater(() -> app.statusManager.beginLaunch(g));

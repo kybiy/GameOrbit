@@ -6,6 +6,8 @@ import javafx.geometry.*;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.input.*;
+import javafx.scene.control.skin.ListViewSkin;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.layout.*;
 import javafx.util.Duration;
 import java.io.File;
@@ -18,14 +20,29 @@ final class LibraryView extends VBox {
     private final TextField search = new TextField();
     private final Button missingArt, scan, grid, list, add;
     private final ComboBox<String> platform = new ComboBox<>();
-    private final ComboBox<String> install = new ComboBox<>();
     private final ComboBox<String> sort = new ComboBox<>();
-    private final ListView<List<Game>> rows = new ListView<>();
+    private final ListView<List<Game>> rows = new ListView<>() {
+        @Override protected Skin<?> createDefaultSkin() { return new RowsSkin(this); }
+    };
+
+    private static final class RowsSkin extends ListViewSkin<List<Game>> {
+        RowsSkin(ListView<List<Game>> rows) { super(rows); }
+        VirtualFlow<ListCell<List<Game>>> flow() { return getVirtualFlow(); }
+    }
     private final StackPane body = new StackPane();
 
     private String section = "", lastEmpty = "";
     private List<Game> shown = List.of();
+    private List<String> lastAnimatedIds = List.of();
     private Set<String> active = Set.of();
+
+    private boolean dealAfterLayout;
+    private long tileVersion;
+    private long builtVersion = -1;
+    private long waveId;
+    private double waveLeadDelayMs;
+    private boolean pendingWave = true;
+
     private boolean listMode, updatingFilters;
     private int columns;
     private double cardWidth;
@@ -52,21 +69,25 @@ final class LibraryView extends VBox {
         switcher.getStyleClass().add("switcher");
         HBox searchRow = row(12, input, switcher);
 
-        populateFilters(0, 0, 0);
-        FlowPane filters = new FlowPane(8, 6, platform, install, sort);
+        populateFilters(0, 0);
+        FlowPane filters = new FlowPane(8, 6, platform, sort);
         filters.setAlignment(Pos.CENTER_LEFT);
 
-        search.textProperty().addListener((o, a, b) -> refresh());
-        for (var f : List.of(platform, install, sort)) {
+        search.textProperty().addListener((o, a, b) -> {
+            if (!updatingFilters && !Objects.equals(a, b)) refresh();
+        });
+        for (var f : List.of(platform, sort)) {
             f.setOnAction(e -> {
-                if (!updatingFilters) refresh();
+                if (!updatingFilters) {
+                    pendingWave = true;
+                    refresh();
+                }
             });
         }
 
         rows.getStyleClass().add("game-list");
         rows.setFocusTraversable(false);
         rows.setCellFactory(v -> new GameRow());
-        widthProperty().addListener((o, a, b) -> layoutRows());
         body.widthProperty().addListener((o, a, b) -> layoutRows());
         VBox.setVgrow(body, Priority.ALWAYS);
         getChildren().addAll(head, searchRow, filters, count, body);
@@ -86,20 +107,13 @@ final class LibraryView extends VBox {
         updateModeButtons();
     }
 
-    private void populateFilters(int platIdx, int instIdx, int sortIdx) {
+    private void populateFilters(int platIdx, int sortIdx) {
         updatingFilters = true;
         try {
             platform.getItems().clear();
             platform.getItems().add(app.i18n.t("library.filter.platform.all"));
             for (String p : MainWindow.PLATFORMS) platform.getItems().add(app.i18n.platformName(p));
             platform.getSelectionModel().select(Math.clamp(platIdx, 0, platform.getItems().size() - 1));
-
-            install.getItems().setAll(
-                    app.i18n.t("library.filter.install.all"),
-                    app.i18n.t("library.filter.install.installed"),
-                    app.i18n.t("library.filter.install.notInstalled")
-            );
-            install.getSelectionModel().select(Math.clamp(instIdx, 0, install.getItems().size() - 1));
 
             sort.getItems().setAll(
                     app.i18n.t("library.sort.name"),
@@ -125,18 +139,81 @@ final class LibraryView extends VBox {
         list.setTooltip(new Tooltip(app.i18n.t("library.view.list")));
         list.setAccessibleText(app.i18n.t("library.view.list"));
         platform.setAccessibleText(app.i18n.t("library.filter.platform.accessible"));
-        install.setAccessibleText(app.i18n.t("library.filter.install.accessible"));
         sort.setAccessibleText(app.i18n.t("library.sort.accessible"));
+    }
+
+    int shownCount() {
+        return shown.size();
+    }
+
+    int filterControlCount() {
+        return 2; // platform + sort (no installation filter exposed)
+    }
+
+    long currentWaveId() {
+        return waveId;
+    }
+
+    void replayEntranceWave(double leadDelayMs) {
+        if (shown.isEmpty()) {
+            pendingWave = true;
+            waveLeadDelayMs = Math.max(0.0, leadDelayMs);
+            return;
+        }
+        startWave(leadDelayMs);
+    }
+
+    private void startWave(double leadDelayMs) {
+        waveId++;
+        waveLeadDelayMs = Math.max(0, leadDelayMs);
+        dealAfterLayout = app.flag("animations", true);
+        pendingWave = false;
+        if (rows.getSkin() instanceof RowsSkin skin) {
+            if (!dealAfterLayout) forEachVisibleTile(skin.flow(), CardAnimator::reset);
+            skin.flow().requestLayout();
+        }
+        requestLayout();
+    }
+
+    private static void forEachVisibleTile(VirtualFlow<ListCell<List<Game>>> flow,
+                                           java.util.function.Consumer<Node> action) {
+        var first = flow.getFirstVisibleCell();
+        var last = flow.getLastVisibleCell();
+        if (first == null || last == null) return;
+        for (int i = first.getIndex(); i <= last.getIndex(); i++) {
+            var cell = flow.getVisibleCell(i);
+            if (cell != null && !cell.isEmpty() && cell.getGraphic() instanceof HBox line)
+                line.getChildren().forEach(action);
+        }
+    }
+
+    @Override protected void layoutChildren() {
+        super.layoutChildren();
+        if (!dealAfterLayout || rows.getScene() == null || !(rows.getSkin() instanceof RowsSkin skin)) return;
+        // A VirtualFlow may lay itself out more than once while its parent is resized.
+        // Capture the viewport only after the list has its final size for this layout.
+        body.layout();
+        rows.layout();
+        var flow = skin.flow();
+        flow.layout();
+        if (flow.getHeight() <= 0) return;
+        List<Node> tiles = new ArrayList<>();
+        forEachVisibleTile(flow, tiles::add);
+        if (tiles.isEmpty()) return;
+        dealAfterLayout = false;
+        for (int i = 0; i < tiles.size(); i++)
+            CardAnimator.animateDeal(tiles.get(i), i, tiles.size(), listMode, -waveLeadDelayMs);
+        waveLeadDelayMs = 0;
     }
 
     void refreshLanguage() {
         int platIdx = platform.getSelectionModel().getSelectedIndex();
-        int instIdx = install.getSelectionModel().getSelectedIndex();
         int sortIdx = sort.getSelectionModel().getSelectedIndex();
-        populateFilters(platIdx, instIdx, sortIdx);
+        populateFilters(platIdx, sortIdx);
         applyStaticTexts();
         updateHeading();
         lastEmpty = "";
+        tileVersion++;
         shown = List.of();
         refresh();
     }
@@ -158,14 +235,16 @@ final class LibraryView extends VBox {
             updatingFilters = true;
             try {
                 platform.getSelectionModel().select(idx >= 0 ? idx + 1 : 0);
+                search.clear();
             } finally {
                 updatingFilters = false;
             }
             platform.setDisable(idx >= 0);
-            search.clear();
         }
+        pendingWave = true;
+        waveLeadDelayMs = 0.0;
         updateHeading();
-        layoutRows();
+        computeColumnMetrics();
         refresh();
     }
 
@@ -174,10 +253,13 @@ final class LibraryView extends VBox {
     }
 
     private void mode(boolean listView) {
+        if (listMode == listView) return;
         listMode = listView;
         app.prefer("list", Boolean.toString(listMode));
         updateModeButtons();
-        layoutRows();
+        startWave(0);
+        computeColumnMetrics();
+        rebuild();
     }
 
     private void updateModeButtons() {
@@ -186,9 +268,12 @@ final class LibraryView extends VBox {
         (listMode ? list : grid).getStyleClass().add("selected");
     }
 
-    void refresh() {
+    void refresh() { refresh(true); }
+
+    private void refresh(boolean allowWave) {
         if (section.isEmpty()) return;
         List<Game> all = app.library.snapshot();
+        List<Game> installedAll = all.stream().filter(Game::installed).toList();
         Map<String, Long> last = new HashMap<>();
         if (section.equals("Recentes") || sort.getSelectionModel().getSelectedIndex() == 2)
             app.library.history(null).forEach(s -> last.merge(s.gameId(), s.end(), Math::max));
@@ -209,13 +294,11 @@ final class LibraryView extends VBox {
         String canonicalPlatformFilter = platIdx > 0 && platIdx <= MainWindow.PLATFORMS.size()
                 ? MainWindow.PLATFORMS.get(platIdx - 1)
                 : null;
-        int instIdx = install.getSelectionModel().getSelectedIndex();
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
 
-        List<Game> result = all.stream()
+        List<Game> result = installedAll.stream()
                 .filter(g -> g.name().toLowerCase(Locale.ROOT).contains(query))
                 .filter(g -> canonicalPlatformFilter == null || g.platform().equals(canonicalPlatformFilter))
-                .filter(g -> instIdx == 0 || g.installed() == (instIdx == 1))
                 .filter(g -> !section.equals("Favoritos") || g.favorite())
                 .filter(g -> !section.equals("Recentes") || last.containsKey(g.id()))
                 .sorted(by.thenComparing(byName))
@@ -226,19 +309,26 @@ final class LibraryView extends VBox {
         count.setText(app.i18n.t(countKey, app.i18n.formatInt(result.size()), platform.getValue()));
 
         if (result.isEmpty()) {
-            String state = all.isEmpty() ? "library" : query.isEmpty() && instIdx == 0 ? section : "filter";
+            String state = installedAll.isEmpty() ? "library" : query.isEmpty() ? section : "filter";
             if (!lastEmpty.equals(state)) {
                 body.getChildren().setAll(empty(state));
                 lastEmpty = state;
             }
             shown = List.of();
+            lastAnimatedIds = List.of();
+            dealAfterLayout = false;
+            pendingWave = false;
             rows.getItems().clear();
         } else {
-            boolean same = shown.size() == result.size() && now.equals(active);
+            List<String> nextIds = result.stream().map(Game::id).toList();
+            boolean idsChanged = !nextIds.equals(lastAnimatedIds);
+            boolean same = builtVersion == tileVersion && !idsChanged && shown.size() == result.size();
             for (int i = 0; same && i < shown.size(); i++) {
                 Game a = shown.get(i), b = result.get(i);
-                same = a.withSeconds(a.seconds() / 60).equals(b.withSeconds(b.seconds() / 60));
+                same = a == b || a.withSeconds(b.seconds()).equals(b);
             }
+            if (pendingWave || (allowWave && idsChanged)) startWave(waveLeadDelayMs);
+            lastAnimatedIds = nextIds;
             shown = result;
             active = Set.copyOf(now);
             if (!lastEmpty.isEmpty() || !body.getChildren().contains(rows)) {
@@ -247,28 +337,56 @@ final class LibraryView extends VBox {
             }
             lastEmpty = "";
             if (!same) rebuild();
+            updateVisibleTiles();
         }
     }
 
+    void monitorTick(Set<String> running) {
+        boolean sessionChanged = !running.equals(active);
+        active = running;
+        int order = sort.getSelectionModel().getSelectedIndex();
+        if (order == 1 || (sessionChanged && (order == 2 || section.equals("Recentes")))) refresh(false);
+        else updateVisibleTiles();
+    }
+
+    private void updateVisibleTiles() {
+        if (!(rows.getSkin() instanceof RowsSkin skin)) return;
+        forEachVisibleTile(skin.flow(), tile -> ((TileStatus) tile.getUserData()).update());
+    }
+
     void invalidate() {
+        tileVersion++;
+        builtVersion = tileVersion;
         rows.refresh();
     }
 
-    private void layoutRows() {
+    private boolean computeColumnMetrics() {
         double available = Math.max(180, body.getWidth() - 22);
         int target = Integer.parseInt(app.library.setting("coverSize", "176"));
-        columns = listMode ? 1 : Math.max(1, (int) ((available + 16) / (target + 16)));
-        cardWidth = listMode ? available : Math.min(target, available);
-        rebuild();
+        int nextColumns = listMode ? 1 : Math.max(1, (int) ((available + 16) / (target + 16)));
+        double nextWidth = listMode ? available : Math.min(target, available);
+        boolean changed = nextColumns != columns || Math.abs(nextWidth - cardWidth) > 0.5;
+        columns = nextColumns;
+        cardWidth = nextWidth;
+        if (changed) tileVersion++;
+        rows.setFixedCellSize(listMode ? 91 : Math.ceil(cardWidth * 1.5) + 66);
+        return changed;
+    }
+
+    private void layoutRows() {
+        if (computeColumnMetrics()) {
+            rebuild();
+        }
     }
 
     private void rebuild() {
+        if (columns < 1) computeColumnMetrics();
         if (columns < 1 || shown.isEmpty()) return;
+        builtVersion = tileVersion;
         List<List<Game>> chunks = new ArrayList<>();
         for (int i = 0; i < shown.size(); i += columns)
             chunks.add(shown.subList(i, Math.min(i + columns, shown.size())));
         rows.getItems().setAll(chunks);
-        rows.refresh();
     }
 
     private Node empty(String state) {
@@ -308,9 +426,20 @@ final class LibraryView extends VBox {
     }
 
     private final class GameRow extends ListCell<List<Game>> {
+        private long version = -1;
+        @Override protected boolean isItemChanged(List<Game> oldItem, List<Game> newItem) {
+            return version != tileVersion || super.isItemChanged(oldItem, newItem);
+        }
         @Override
         protected void updateItem(List<Game> games, boolean empty) {
+            var previous = getItem();
             super.updateItem(games, empty);
+            if (!empty && getGraphic() != null && version == tileVersion && Objects.equals(previous, games)) {
+                for (Node tile : ((HBox) getGraphic()).getChildren()) ((TileStatus) tile.getUserData()).update();
+                return;
+            }
+            if (getGraphic() instanceof HBox old) old.getChildren().forEach(CardAnimator::cancel);
+            version = tileVersion;
             setText(null);
             if (empty || games == null) {
                 setGraphic(null);
@@ -318,7 +447,8 @@ final class LibraryView extends VBox {
             }
             HBox line = row(16);
             line.setPadding(new Insets(3, 0, 12, 0));
-            for (Game g : games) line.getChildren().add(entry(g));
+
+            for (Game game : games) line.getChildren().add(entry(game));
             setGraphic(line);
         }
     }
@@ -334,18 +464,18 @@ final class LibraryView extends VBox {
         Label name = label(g.name(), "game-title");
         name.setMaxWidth(listMode ? Double.MAX_VALUE : w);
         String platformText = app.i18n.platformName(g.platform());
-        Label meta = label(platformText + (g.seconds() >= 60 ? "   ·   " + app.i18n.formatDurationShort(g.seconds()) : ""), "muted");
+        Label meta = label("", "muted");
         VBox caption = new VBox(3, name, meta);
 
-        boolean running = active.contains(g.id());
+        Label status = label("", listMode ? "muted" : "running-badge");
         if (g.favorite() && !listMode) {
             Label heart = label("♥", "cover-heart");
             StackPane.setAlignment(heart, Pos.TOP_RIGHT);
             StackPane.setMargin(heart, new Insets(8));
             frame.getChildren().add(heart);
         }
-        if (running && !listMode) {
-            Label badge = label(app.i18n.t("library.tile.playing"), "running-badge");
+        if (!listMode) {
+            Label badge = status;
             StackPane.setAlignment(badge, Pos.BOTTOM_LEFT);
             StackPane.setMargin(badge, new Insets(8));
             frame.getChildren().add(badge);
@@ -353,12 +483,11 @@ final class LibraryView extends VBox {
         Button play = button(app.i18n.t("library.tile.play"), "play", "cover-play", () -> app.actions.launch(g));
         play.setVisible(false);
         play.setManaged(false);
-        play.setDisable(!g.installed() || running);
+
 
         Region tile;
         if (listMode) {
-            String statusText = app.i18n.t(running ? "library.tile.running" : g.installed() ? "library.tile.installed" : "library.tile.notInstalled");
-            HBox r = row(14, frame, caption, spring(), label(statusText, running ? "live" : "muted"));
+            HBox r = row(14, frame, caption, spring(), status);
             if (g.favorite()) r.getChildren().add(label("♥", "accent-text"));
             r.setPrefWidth(cardWidth);
             r.getStyleClass().add("game-row");
@@ -372,26 +501,28 @@ final class LibraryView extends VBox {
             tile = v;
         }
 
+        TileStatus live = new TileStatus(g.id(), meta, status, play, listMode, platformText);
+        tile.setUserData(live);
+        live.update();
         tile.getStyleClass().add("game-tile");
         tile.setFocusTraversable(true);
         tile.setAccessibleText(g.name() + " · " + platformText);
         tile.setOnKeyPressed(e -> {
             if (e.getTarget()==tile && (e.getCode()==KeyCode.ENTER || e.getCode()==KeyCode.SPACE)) {
-                app.details(g);
+                app.details(app.library.get(g.id()));
                 e.consume();
             }
         });
         tile.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY) {
-                app.details(g);
+                app.details(app.library.get(g.id()));
                 e.consume();
             }
         });
-        tile.setOnContextMenuRequested(e -> app.actions.menu(g).show(tile, e.getScreenX(), e.getScreenY()));
+        tile.setOnContextMenuRequested(e -> app.actions.menu(app.library.get(g.id())).show(tile, e.getScreenX(), e.getScreenY()));
         TranslateTransition hover = new TranslateTransition(Duration.millis(170), frame);
         play.visibleProperty().bind(tile.hoverProperty().or(tile.focusedProperty()).or(play.focusedProperty()).and(play.disabledProperty().not()).and(new javafx.beans.property.SimpleBooleanProperty(!listMode)));
         tile.hoverProperty().addListener((o, old, on) -> {
-
             if (!listMode && app.flag("animations", true)) {
                 hover.stop();
                 hover.setToY(on ? -3 : 0);
@@ -399,5 +530,44 @@ final class LibraryView extends VBox {
             }
         });
         return tile;
+    }
+    private final class TileStatus {
+        final String id, platform;
+        final Label time, status;
+        final Button play;
+        final boolean list;
+        long minute = -1;
+        Boolean running;
+
+        TileStatus(String id, Label time, Label status, Button play, boolean list, String platform) {
+            this.id = id;
+            this.time = time;
+            this.status = status;
+            this.play = play;
+            this.list = list;
+            this.platform = platform;
+        }
+
+        void update() {
+            Game game = app.library.get(id);
+            if (game == null) return;
+            long currentMinute = game.seconds() / 60;
+            if (currentMinute != minute) {
+                minute = currentMinute;
+                time.setText(platform + (minute == 0 ? "" : "   ·   " + app.i18n.formatDurationShort(game.seconds())));
+            }
+            boolean now = active.contains(id);
+            if (running != null && now == running) return;
+            running = now;
+            play.setDisable(now || !game.installed());
+            if (list) {
+                status.setText(app.i18n.t(now ? "library.tile.running" : "library.tile.installed"));
+                status.getStyleClass().setAll("label", now ? "live" : "muted");
+            } else {
+                status.setText(app.i18n.t("library.tile.playing"));
+                status.setManaged(now);
+                status.setVisible(now);
+            }
+        }
     }
 }

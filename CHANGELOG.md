@@ -2,6 +2,23 @@
 
 Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são documentadas neste arquivo.
 
+## [0.1.0-alpha.3] — 2026-11-29
+
+### Português (Brasil)
+- **Correções**: monitoramento do League of Legends com Vanguard; contagem do Roblox apenas durante experiências (menu e bandeja não contam), via leitura incremental dos logs locais do cliente; ocultação automática de jogos desinstalados com preservação do histórico após reinstalação; proteção contra falsos positivos em discos desconectados; animação de distribuição em todos os cards visíveis; refinamento do logotipo orbital.
+- **Desempenho**: monitoramento Win32/JNA com cache por processo; menos reconstruções da interface JavaFX; cache e decodificação de imagens no tamanho de exibição; atualizações suspensas na bandeja; gravações SQLite em lote; métricas de diagnóstico imediatas.
+- **Empacotamento**: versão MSI derivada da pré-versão (`0.1.0-alpha.3` → `0.1.3`) para atualizar corretamente a Alpha 2 mantendo o Upgrade UUID; `-SkipMavenBuild` e `-OutputDir` em `build-windows.ps1`.
+- **Validação**: 73 testes automatizados aprovados.
+- **Limitações**: TFT compartilha o executável do LoL; o Roblox depende dos marcadores dos logs locais; binários sem assinatura digital.
+
+### English (United States)
+- **Fixes**: League of Legends monitoring with Vanguard; Roblox counted only during experiences (menu and tray do not count) through incremental reading of the client's local logs; uninstalled games hidden automatically with history preserved after reinstall; false-positive protection for disconnected drives; deal animation on every visible card; refined orbital logo.
+- **Performance**: Win32/JNA monitoring with per-process cache; fewer JavaFX rebuilds; image cache and decoding at display size; updates suspended in the tray; batched SQLite writes; immediate diagnostics metrics.
+- **Packaging**: MSI version derived from the pre-release (`0.1.0-alpha.3` → `0.1.3`) so Alpha 2 upgrades in place with the same Upgrade UUID; `-SkipMavenBuild` and `-OutputDir` in `build-windows.ps1`.
+- **Validation**: 73 automated tests passing.
+- **Limitations**: TFT shares the LoL executable; Roblox depends on local log markers; binaries are not digitally signed.
+
+---
 ## [0.1.0-alpha.2] — 2026-11-28
 
 ### Português (Brasil)

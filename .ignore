@@ -1,0 +1,20 @@
+# Exclusões de busca (ripgrep / Grep / Glob). NÃO afeta o versionamento: a política continua no .gitignore.
+target/
+dist/
+dist-test/
+dist-*/
+build/
+releases/
+nbproject/private/
+.cache/
+cache/
+docs/performance/baseline-*/
+docs/performance/results-*/
+*.jar
+*.exe
+*.msi
+*.class
+*.log
+*.db
+*.db-*
+*.sqlite*
