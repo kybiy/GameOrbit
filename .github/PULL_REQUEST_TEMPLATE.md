@@ -6,7 +6,7 @@ Por que esta alteração é necessária ou qual issue ela resolve?
 
 ## Testes realizados
 - [ ] `mvn -B clean verify` executado com sucesso
-- [ ] `mvn "-Dgameshelf.uiTest=true" test` executado (se aplicável)
+- [ ] `mvn "-Dgameorbit.uiTest=true" test` executado (se aplicável)
 
 Descreva quaisquer cenários adicionais testados.
 

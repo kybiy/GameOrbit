@@ -1,0 +1,173 @@
+name: Release build
+
+# Builds the exact code of a version tag, runs every test, packages the Windows x64 installer and
+# the portable ZIP, writes SHA256SUMS.txt and verifies it. Nothing is published automatically:
+#  - a tag push only produces workflow artifacts;
+#  - a DRAFT release is created only when the maintainer runs this workflow manually with
+#    create_draft=true, and that job runs in the protected "release" environment
+#    (configure required reviewers in Settings > Environments > release).
+# Publishing the draft stays a manual action of the maintainer on GitHub.
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build (e.g. v0.1.0-alpha.4)'
+        required: true
+        type: string
+      create_draft:
+        description: 'Create a DRAFT GitHub release with the verified files (not published)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false   # never cancel a release build halfway
+
+jobs:
+  build:
+    name: Build, test and package ${{ inputs.tag || github.ref_name }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+
+      - name: Check tag, pom.xml and AppVersion agree
+        id: version
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)$') { throw "Tag '$env:TAG' is not vMAJOR.MINOR.PATCH[-alpha|beta|rc.N]" }
+          $version = $Matches[1]
+          [xml]$pom = Get-Content pom.xml
+          $pomVersion = $pom.project.version.Trim()
+          $appVersion = (Select-String src/main/java/br/com/gameorbit/service/update/AppVersion.java -Pattern 'CURRENT = "([^"]+)"').Matches[0].Groups[1].Value
+          if ($pomVersion -ne $version) { throw "pom.xml version $pomVersion != tag $version" }
+          if ($appVersion -ne $version) { throw "AppVersion.CURRENT $appVersion != tag $version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$env:TAG" >> $env:GITHUB_OUTPUT
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          # No dependency cache on release builds: every artifact comes from a clean resolution.
+
+      - name: All tests (unit, integration, UI)
+        shell: pwsh
+        run: mvn -B -ntp "-Dgameorbit.uiTest=true" clean verify
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-test-reports-${{ github.run_id }}
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Ensure WiX 3 is available
+        shell: pwsh
+        run: |
+          $candle = Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $candle) {
+            choco install wixtoolset --version=3.14.1 -y --no-progress
+            $candle = Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $candle) { throw "WiX 3 not found" }
+
+      - name: Package installer + portable ZIP + SHA256SUMS
+        shell: pwsh
+        run: |
+          .\build-windows.ps1 -SkipMavenBuild -OutputDir dist-release -ReleaseVersion "${{ steps.version.outputs.version }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify artifact integrity
+        shell: pwsh
+        run: |
+          .\scripts\verify-dist.ps1 -Dist dist-release -Version "${{ steps.version.outputs.version }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload unsigned release files
+        id: upload-unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gameorbit-${{ steps.version.outputs.version }}-windows-unsigned
+          path: |
+            dist-release/*.exe
+            dist-release/*.zip
+            dist-release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      # ---- SignPath Foundation (prepared, disabled) -------------------------------------------
+      # Enable only after the project is approved by SignPath Foundation and the maintainer has
+      # configured: secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID and
+      # SIGNPATH_PROJECT_SLUG, and set variable SIGNPATH_ENABLED=true. See CODE_SIGNING.md and
+      # .signpath/artifact-configuration.xml. Each signing request still needs manual approval
+      # in SignPath. Signed files would then replace the unsigned ones and SHA256SUMS must be
+      # regenerated and re-verified before any draft is created.
+      - name: Submit signing request to SignPath (disabled until approved)
+        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: windows-release
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          wait-for-completion: true
+          output-artifact-directory: dist-signed
+
+  draft-release:
+    name: Create DRAFT release (manual, approval required)
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.create_draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write   # the only job with write access: it creates a draft, never publishes
+    steps:
+      - name: Download verified files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gameorbit-${{ needs.build.outputs.version }}-windows-unsigned
+          path: files
+
+      - name: Re-check SHA256SUMS after transfer
+        working-directory: files
+        run: sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Create draft release (not published)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          gh release create "$TAG" files/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --prerelease \
+            --title "GameOrbit $TAG" \
+            --notes "Draft generated by the release workflow. Unsigned build. Review the files and release notes before publishing manually."

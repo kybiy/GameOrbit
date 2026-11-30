@@ -34,8 +34,9 @@ if ([string]::IsNullOrWhiteSpace($ReleaseVersion)) {
 # jpackage/MSI require numeric MAJOR.MINOR.BUILD (the MSI compares only these three fields).
 # Pre-releases must still increase, so BUILD = PATCH*1000 + stage offset:
 #   alpha.N -> N (0-199), beta.N -> 200+N, rc.N -> 400+N, stable -> 999.
-# 0.1.0-alpha.2 was shipped as 0.1.0; 0.1.0-alpha.3 -> 0.1.3; 0.1.0 final -> 0.1.999.
-if ($ReleaseVersion -match '^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$') {
+# 0.1.0-alpha.2 was shipped as 0.1.0; 0.1.0-alpha.3 -> 0.1.3; 0.1.0-alpha.4 -> 0.1.4; 0.1.0 final -> 0.1.999.
+# A trailing build label (e.g. 0.1.0-alpha.4-test) only names the files; it does not change the MSI version.
+if ($ReleaseVersion -match '^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?(?:-[0-9A-Za-z]+)?$') {
     $offset = switch ($Matches[4]) { 'alpha' { 0 } 'beta' { 200 } 'rc' { 400 } default { -1 } }
     $stageNumber = if ($Matches[5]) { [int]$Matches[5] } else { 0 }
     if ($offset -ge 0 -and $stageNumber -gt 199) { Fail "Número de pré-lançamento muito alto: '$ReleaseVersion'." }
@@ -167,7 +168,7 @@ Write-Host "`n[3/5] Gerando app-image portátil via jpackage..." -ForegroundColo
     --icon $IconPath `
     --input $InputDir `
     --main-jar "gameorbit-$PomVersion.jar" `
-    --main-class "br.com.gameshelf.Main" `
+    --main-class "br.com.gameorbit.Main" `
     --java-options "-Xms16m" `
     --java-options "-XX:+UseSerialGC" `
     --runtime-image $RuntimeDir `
@@ -193,10 +194,15 @@ if (-not (Test-Path $PortableZip)) {
 
 $Artifacts = @($PortableZip)
 
-# 12. Generate per-user installer EXE (preserves GameShelf upgrade UUID for seamless upgrades)
+# 12. Generate per-user installer EXE (preserves the GameShelf-era upgrade UUID for seamless upgrades)
 if (-not $PortableOnly) {
     Write-Host "`n[5/5] Gerando instalador Windows (.exe) via jpackage..." -ForegroundColor Yellow
+    # main.wxs do jpackage + remoção da entrada "Iniciar com o Windows" desta instalação ao desinstalar.
+    $InstallerResources = Join-Path $RepoRoot "target\installer-resources"
+    & (Join-Path $RepoRoot "scripts\new-installer-resources.ps1") -OutDir $InstallerResources
+    if (-not $?) { Fail "Falha ao preparar os recursos do instalador." }
     & jpackage `
+        --resource-dir $InstallerResources `
         --type exe `
         --name "GameOrbit" `
         --app-version $NumericVersion `

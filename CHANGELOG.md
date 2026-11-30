@@ -2,6 +2,39 @@
 
 Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são documentadas neste arquivo.
 
+## [0.1.0-alpha.4] — 2026-11-30
+
+### Português (Brasil)
+- **Minecraft Java**: contado em qualquer launcher e loader (oficial, CurseForge, Forge, NeoForge, Fabric, Quilt, OptiFine) pela linha de comando do Java, reduzida a evidência; argumentos sensíveis descartados. Card único também só com CurseForge.
+- **Dados**: esquema SQLite v2 com migrações transacionais e backup automático; restauração sem travar o monitor; trava de instância antes da migração; falhas do DPAPI não apagam a chave.
+- **Monitoramento**: falhas de varredura não fragmentam sessões; executável do manifesto antes da pasta; regra única de auxiliares (`ExecutableRules`); **Revincular executável** para jogos manuais.
+- **Diagnóstico**: erros de detecção antes ignorados agora aparecem por plataforma e vão ao log uma vez, sanitizados.
+- **Atualizador**: `per_page=10` com paginação limitada, corpo limitado a 2 MB durante a leitura, timeouts e rejeição de respostas inválidas.
+- **CI/Release**: permissões mínimas, concurrency, ações fixadas por SHA, testes gráficos, relatórios de falha, validação do pacote; workflow de release por tag (instalador, ZIP, SHA256SUMS verificados) sem publicação automática; SignPath preparado e desativado.
+- **Documentação**: matriz de suporte, procedimento de antivírus, política de assinatura e privacidade (linha de comando Java) atualizadas; `docs/ARCHITECTURE.md` e `docs/LEARNING_GUIDE.md`.
+- **Código**: renomeação interna para `br.com.gameorbit` (dados, instalador e IDs preservados); detecção, monitoramento e capas divididos em classes menores sem mudar o comportamento.
+- **Idiomas**: navegação independente do idioma; mensagens de erro de backup, biblioteca, migração e SteamGridDB traduzidas.
+- **Acessibilidade**: foco de teclado visível, cards e diagnóstico operáveis por teclado e com nomes para leitores de tela, contraste AA no tema claro.
+- **Inicialização com o Windows** (opcional, desativada por padrão): entrada própria em `HKCU\...\Run` com `--startup`, opção de iniciar minimizado na bandeja sem splash, correção automática de caminhos após mudança de pasta, remoção na desinstalação apenas da entrada desta instalação.
+- **Estatísticas por período**: Hoje, Últimos 3/7/14 dias, Este mês e Todo o período (padrão), lembrado entre páginas e reinícios; cálculo pelas sessões registradas (corte no início do período, divisão à meia-noite local, horário de verão, simultâneos contados uma vez); horas antigas sem sessões só no histórico completo; cards horizontais com imagem, tempo no período, total, última atividade e barra relativa.
+- **Validação**: 162 testes automatizados (incluindo fuzzing dos parsers JSON/VDF); validações manuais registradas em `docs/ALPHA4_PROGRESS.md`.
+
+### English (United States)
+- **Minecraft Java**: counted with any launcher and loader through the Java command line, reduced to evidence; sensitive arguments discarded. Single card also with CurseForge only.
+- **Data**: SQLite schema v2 with transactional migrations and automatic backup; restore without blocking the monitor; instance lock before migration; DPAPI failures never erase the key.
+- **Monitoring**: failed scans no longer split sessions; manifest executable before folder; single helper rule; **Relink executable** for manual games.
+- **Diagnostics**: previously swallowed detection errors are shown per platform and logged once, sanitized.
+- **Updater**: `per_page=10` with bounded pagination, 2 MB body cap enforced while reading, timeouts, invalid responses rejected.
+- **CI/Release**: least privilege, concurrency, SHA-pinned actions, UI tests, failure reports, package validation; tag-based release workflow (verified installer, ZIP, SHA256SUMS) with no automatic publishing; SignPath prepared and disabled.
+- **Docs**: support matrix, antivirus procedure, signing policy and privacy (Java command line) updated; `docs/ARCHITECTURE.md` and `docs/LEARNING_GUIDE.md`.
+- **Code**: internal rename to `br.com.gameorbit` (data, installer and game IDs preserved); detection, monitoring and artwork split into smaller classes without behaviour changes.
+- **Languages**: language-independent navigation; backup, library, migration and SteamGridDB errors translated.
+- **Accessibility**: visible keyboard focus, keyboard-operable and screen-reader-named cards and diagnostics, AA contrast on the light theme.
+- **Start with Windows** (optional, off by default): own `HKCU\...\Run` entry with `--startup`, optional start minimized to the tray without the splash, automatic path repair after the app moves, removal on uninstall only of that installation's entry.
+- **Statistics by period**: Today, Last 3/7/14 days, This month and All time (default), remembered across pages and restarts; computed from recorded sessions (clipped to the period, split at local midnight, DST-aware, simultaneous intervals counted once); undated legacy hours only in the full history; horizontal cards with image, time in period, total, last activity and relative bar.
+- **Validation**: 162 automated tests (including JSON/VDF parser fuzzing); manual validations recorded in `docs/ALPHA4_PROGRESS.md`.
+
+---
 ## [0.1.0-alpha.3] — 2026-11-29
 
 ### Português (Brasil)

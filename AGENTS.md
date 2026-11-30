@@ -3,11 +3,11 @@
 Regras para qualquer agente de código neste repositório. Curto de propósito: leia só o que a tarefa exige.
 
 ## Projeto em 6 linhas
-- App desktop JavaFX 21 / Java 21 (Maven). Pacote raiz `br.com.gameshelf` (nome antigo; o produto é **GameOrbit**).
-- Entrada: `Main` → `GameShelfApp`. Detecção de jogos: `Detector`, `ManifestParser`. Dados: `GameDatabase`, `GridDb`, `Library`, `Playtime`, `DataMigration`.
-- UI: `MainWindow`, `LibraryView`, `ActivityView`, `SettingsView`, `ui/*`. Serviços: `service/{diagnostics,i18n,update}`.
+- App desktop JavaFX 21 / Java 21 (Maven). Pacote raiz `br.com.gameorbit` (renomeado na ETAPA 5; `GameShelf` só sobrevive em código de migração/compatibilidade).
+- Entrada: `Main` → `GameOrbitApp`. Detecção: `Detector` → `DetectionRunner` → `*Detector` por plataforma. Monitor: `Playtime` + `ProcessMatcher`/`JavaProcessRules`/`WindowsProcessApi`. Dados: `GameDatabase`, `Library`, `DataMigration`. Mapa completo: `docs/ARCHITECTURE.md`.
+- UI: `MainWindow` (navegação por `Page`), `LibraryView`, `ActivityView`, `SettingsView`, `ui/*`. Erros ao usuário: `UserMessageException` + `i18n.describe`. Serviços: `service/{diagnostics,i18n,update}`.
 - Textos de UI: `src/main/resources/i18n/messages*.properties` (manter as 3 variantes em sincronia).
-- Testes: `src/test/java/br/com/gameshelf/*Test.java` (JUnit 5). Não exigem jogos instalados nem chaves.
+- Testes: `src/test/java/br/com/gameorbit/*Test.java` (JUnit 5). Não exigem jogos instalados nem chaves.
 - Maven não está no PATH: os scripts em `scripts/` resolvem o `mvn.cmd` (NetBeans/`MAVEN_HOME`).
 
 ## Comandos (prefira estes a montar comandos novos)
@@ -20,7 +20,7 @@ Regras para qualquer agente de código neste repositório. Curto de propósito: 
 | Medição de desempenho | `docs/performance/measure.ps1` (ver cabeçalho do script) |
 
 ## Contexto e tokens
-1. **Busque antes de ler.** Use Grep/Glob por classe, método ou chave i18n; leia só o trecho (offset/limit), não o arquivo inteiro. Arquivos grandes (`LibraryView`, `MainWindow`, `Detector`, `GameShelfApp`) nunca por inteiro sem necessidade.
+1. **Busque antes de ler.** Use Grep/Glob por classe, método ou chave i18n; leia só o trecho (offset/limit), não o arquivo inteiro. Arquivos grandes (`LibraryView`, `MainWindow`, `Detector`, `GameOrbitApp`) nunca por inteiro sem necessidade.
 2. **Carregue só o relevante** para a tarefa atual; não explore o repositório "por garantia".
 3. **Fora das buscas comuns:** `target/`, `dist/`, `dist-test/`, `build/`, `releases/`, caches, resultados de medição (`docs/performance/baseline-*`), `*.jar`, `*.exe`, `*.msi`, `*.db`, logs. Já configurado em `.ignore` (não muda o que é versionado). Imagens/ícones: não abra salvo se a tarefa for visual.
 4. **Processe volume localmente.** Para logs, relatórios Surefire, listas grandes ou medições, use script/pipeline que filtre e resuma; envie ao contexto só o resultado (erros, contagens, primeiras N linhas).
