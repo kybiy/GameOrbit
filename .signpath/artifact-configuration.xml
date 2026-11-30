@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PREPARED, NOT IN USE. Artifact configuration for a future SignPath Foundation project
+  (slug "windows-release"). It only takes effect after the project is approved and this
+  file is uploaded in SignPath; nothing in this repository is signed today.
+
+  The GitHub artifact uploaded by .github/workflows/release.yml is a ZIP (upload-artifact
+  zips by default) containing the installer, the portable ZIP and SHA256SUMS.txt.
+  Only GameOrbit's own executables are signed. The bundled Java runtime (java.exe,
+  javaw.exe, *.dll from OpenJDK) is upstream code and is not signed with the project
+  certificate.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <!-- Per-user installer produced by jpackage -->
+    <pe-file path="GameOrbit-${version}-win-x64.exe" product-name="GameOrbit">
+      <authenticode-sign />
+    </pe-file>
+    <!-- Portable ZIP: sign the launcher only -->
+    <zip-file path="GameOrbit-${version}-portable-win-x64.zip">
+      <pe-file path="GameOrbit/GameOrbit.exe" product-name="GameOrbit">
+        <authenticode-sign />
+      </pe-file>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

@@ -5,9 +5,11 @@
 # GameOrbit
 
 > **Universal Game Library & Playtime Tracker** — *Your entire gaming universe.*  
-> **Status do projeto (Alpha):** `v0.1.0-alpha.3` *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
+> **Status do projeto (Alpha):** `v0.1.0-alpha.4` *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
 
-Biblioteca de jogos para Windows 10 e 11, com interface JavaFX em português e inglês. Trata-se de uma **iniciativa gratuita e de código aberto, desenvolvida por um estudante de Ciência da Computação**, para reunir jogos detectados no computador e cadastros manuais com contagem automática de horas — inclusive quando o jogo é iniciado fora do GameOrbit.
+GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudante de TI.
+
+Biblioteca de jogos para Windows 10 e 11, com interface JavaFX em português e inglês, para reunir jogos detectados no computador e cadastros manuais com contagem automática de horas — inclusive quando o jogo é iniciado fora do GameOrbit.
 
 ## Capturas de tela
 
@@ -36,7 +38,7 @@ Baixe a versão mais recente em **[GitHub Releases](https://github.com/kybiy/Gam
 
 Seus jogos, horas, favoritos, configurações e banco de dados ficam salvos separadamente em `%LOCALAPPDATA%\GameOrbit` e são preservados ao atualizar o aplicativo (com migração automática a partir de `%LOCALAPPDATA%\GameShelf`).
 
-> **Aviso do Windows SmartScreen:** os executáveis desta versão Alpha ainda não possuem assinatura digital (a solicitação de assinatura gratuita pela SignPath Foundation está **pendente de aprovação** — veja [CODE_SIGNING.md](CODE_SIGNING.md)). Ao abrir o instalador ou `GameOrbit.exe` pela primeira vez, o Windows Defender SmartScreen pode exibir um aviso; clique em **Mais informações** e depois em **Executar assim mesmo** se desejar prosseguir. Consulte também a [Política de Privacidade (PRIVACY.md)](PRIVACY.md).
+> **Aviso do Windows SmartScreen:** os executáveis desta versão Alpha **não possuem assinatura digital** (a integração com a SignPath Foundation está preparada, sem aprovação — veja [CODE_SIGNING.md](CODE_SIGNING.md)). Confira o download com o `SHA256SUMS.txt` da release ([procedimento](docs/ANTIVIRUS.md)). Ao abrir o instalador ou `GameOrbit.exe` pela primeira vez, o Windows Defender SmartScreen pode exibir um aviso; clique em **Mais informações** e depois em **Executar assim mesmo** se desejar prosseguir. Consulte também a [Política de Privacidade (PRIVACY.md)](PRIVACY.md).
 
 ## Executar pelo código-fonte
 
@@ -50,7 +52,7 @@ Para gerar e abrir o pacote no mesmo sistema operacional da compilação, execut
 
 ```sh
 mvn clean package
-java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-alpha.3.jar
+java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-alpha.4.jar
 ```
 
 O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é usado nos testes. O Windows mantém os controles nativos de movimentação, redimensionamento e maximização da janela.
@@ -63,8 +65,9 @@ O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é
 - **Adicionar jogo** aceita executáveis e atalhos do Windows. Também é possível soltá-los na biblioteca. As opções adicionais incluem plataforma, pastas, argumentos (um por linha), executável monitorado, arte e horas iniciais. Para atalhos, o Windows aplica os argumentos e o diretório de trabalho definidos no próprio atalho. Escolha o executável do jogo para contabilizar suas sessões.
 - **Capas e banners multifonte**: busca automática em segundo plano usando AppID da Steam, consulta pública à loja da Steam para títulos multiplataforma, catálogo local verificado e reutilização offline em cache. Qualquer jogo aceita arquivos PNG ou JPEG escolhidos pelo usuário. Quando uma imagem está indisponível, a biblioteca usa uma ilustração própria.
 - **Configuração opcional do SteamGridDB**: para buscar capas verticais (`600×900`) e banners alternativos no SteamGridDB, cadastre sua chave pessoal em **Configurações → SteamGridDB**, valide com **Testar conexão** e use **Buscar capas ausentes** ou **Pesquisar no SteamGridDB** no menu do jogo. A chave é opcional, protegida pelo **DPAPI do Windows** para o usuário atual, ocultada na interface e excluída dos backups e diagnósticos.
+- **Inicialização** (em Configurações): **Iniciar com o Windows** grava uma entrada própria em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (sem administrador) com o caminho do `GameOrbit.exe` instalado ou portátil e o argumento `--startup`; **Iniciar minimizado na bandeja** faz a inicialização automática ficar na bandeja, sem splash, com o monitoramento ativo. Ambas vêm desativadas; abrir o app manualmente sempre mostra a janela. A desinstalação remove a entrada apenas se ela for desta instalação.
 - **Configurações** permite escolher idioma (`Sistema`, `Português (Brasil)` e `English (United States)`) sem reiniciar, tema claro/escuro, cor de destaque, dimensões das capas, animações, menu recolhido, busca inicial, comportamento de bandeja, tamanho do cache e canal de atualizações (`Estável` ou `Experimental`). Em janelas estreitas, o menu recolhe automaticamente até que você escolha uma preferência.
-- **Estatísticas** mostra atividade diária e mensal, calendário, ranking e distribuição de horas por plataforma. O detalhe do jogo inclui sessão em andamento, últimos 7 e 30 dias e histórico com horário e duração.
+- **Estatísticas** tem seletor de período (**Hoje**, **Últimos 3, 7 e 14 dias**, **Este mês** e **Todo o período**, o padrão), lembrado entre páginas e reinícios. Os jogos mais jogados aparecem em cards horizontais com imagem, plataforma, tempo no período, total acumulado, última atividade e barra relativa ao mais jogado; métricas, gráficos e horas por plataforma seguem o período. Os valores vêm das sessões registradas (divididas à meia-noite local, períodos simultâneos contados uma vez); horas antigas sem sessões detalhadas aparecem só em "Todo o período". O filtro nunca altera o histórico. O detalhe do jogo inclui sessão em andamento, últimos 7 e 30 dias e histórico com horário e duração.
 - **Verificador de atualizações** consulta o GitHub Releases em segundo plano (sem token, respeitando limites da API) e exibe notas da versão, data, tamanho dos arquivos e botões seguros para download oficial.
 - **Diagnóstico** reúne informações do sistema, inspeção detalhada dos detectores de cada plataforma (incluindo Steam e Epic), monitoramento de processos, integridade não destrutiva do SQLite, consumo de JVM Heap / RAM / CPU, logs filtráveis com rotação e exportação sanitizada em TXT e JSON.
 
@@ -76,34 +79,38 @@ O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é
 | Epic Games | Lê os manifestos locais `.item`, inicia pelo protocolo oficial da Epic no Windows e monitora o processo do jogo. |
 | Riot Games | Lê metadados em `%ProgramData%\Riot Games\Metadata`, `RiotClientInstalls.json` e pastas por unidade para League of Legends, **Teamfight Tactics**, VALORANT, 2XKO (`lion`) e Legends of Runeterra. Inicia pelo `RiotClientServices.exe` e monitora o executável real do jogo. |
 | Loading Bay | Detecta jogos instalados via registro e pastas `Loading Bay Games` (ex.: Marvel Rivals, Once Human, Identity V), inicia pelo protocolo/launcher `LoadingBayLauncher.exe` e monitora o processo do jogo. |
-| Xbox / Microsoft Store | Detecta jogos em `XboxGames` (`MicrosoftGame.Config`), pacotes da Microsoft Store/Xbox App via AUMID (incluindo Minecraft Launcher, Minecraft Java Edition e Minecraft Bedrock Edition) e inicia via `shell:AppsFolder\<AUMID>`. Monitora o processo Java do Minecraft por argumentos (sem contar GameOrbit/NetBeans) e `Minecraft.Windows.exe` no Bedrock. |
+| Xbox / Microsoft Store | Detecta jogos em `XboxGames` (`MicrosoftGame.Config`), pacotes da Microsoft Store/Xbox App via AUMID (incluindo Minecraft Launcher, Minecraft Java Edition e Minecraft Bedrock Edition) e inicia via `shell:AppsFolder\<AUMID>`. O Minecraft Java é reconhecido pela linha de comando do Java em qualquer launcher/loader (oficial, CurseForge, Forge, NeoForge, Fabric, Quilt), também com instalação só do CurseForge; os argumentos sensíveis são descartados na hora ([privacidade](PRIVACY.md)). Bedrock usa `Minecraft.Windows.exe`. |
 | Roblox | Identifica a versão ativa de `RobloxPlayerBeta.exe` em **Jogos locais** e inicia diretamente o aplicativo desktop (`RobloxPlayerBeta.exe --app`), com opção de abrir o site como alternativa se o cliente não existir. As horas só contam durante uma experiência confirmada pelos logs locais do cliente; o menu e a bandeja não contam. |
 | Outras plataformas | Cadastro manual por executável ou atalho, além de pastas adicionais configuráveis em **Configurações**. Plataformas como GOG, Ubisoft Connect, EA App e Battle.net já aparecem no menu da biblioteca e estão previstas para detecção automática futura. |
 
-O monitor verifica os processos aproximadamente a cada dois segundos. Steam e Epic usam a pasta da instalação e exclusões de launchers comuns. Jogos manuais usam o caminho do executável monitorado. Para jogos com launchers intermediários, processos protegidos ou runtimes compartilhados, a identificação depende dos caminhos disponíveis no Windows. Um `javaw.exe` compartilhado pode precisar de uma instalação de runtime exclusiva para identificar o jogo corretamente.
+A matriz completa (implementado × testes automatizados × validação real) está em [docs/SUPPORT_MATRIX.md](docs/SUPPORT_MATRIX.md).
+
+O monitor verifica os processos aproximadamente a cada dois segundos. O executável informado pelo manifesto (Epic, Xbox, Riot, Loading Bay) tem prioridade; a pasta da instalação é usada só como alternativa, sem instaladores, atualizadores, crash handlers, anticheat e ferramentas de mod. A Steam usa a pasta, pois o manifesto não informa o executável. Jogos manuais usam o caminho do executável monitorado. Para jogos com launchers intermediários, processos protegidos ou runtimes compartilhados, a identificação depende dos caminhos disponíveis no Windows. Um `javaw.exe` compartilhado pode precisar de uma instalação de runtime exclusiva para identificar o jogo corretamente.
 
 Múltiplos processos do mesmo jogo contam uma vez. Cada jogo aberto acumula o próprio tempo. Os gráficos de atividade geral unem períodos simultâneos. O total de horas dos jogos inclui horas antigas e iniciais. Os gráficos por data usam somente sessões observadas.
 
-Uma lacuna de monitoramento superior a dez segundos inicia uma nova sessão. As gravações periódicas, a cada cinco segundos, preservam o tempo e a última observação juntos. Após uma interrupção, o intervalo com o aplicativo fechado fica fora da contagem. Fechar a janela pode manter o monitor ativo na bandeja. **Sair do GameOrbit** encerra o processo com segurança.
+Uma lacuna de monitoramento superior a dez segundos inicia uma nova sessão; uma falha momentânea na leitura dos processos não divide a sessão. As gravações periódicas, a cada cinco segundos, preservam o tempo e a última observação juntos. Após uma interrupção, o intervalo com o aplicativo fechado fica fora da contagem. Fechar a janela pode manter o monitor ativo na bandeja. **Sair do GameOrbit** encerra o processo com segurança.
 
 ## Dados e migração
 
 O banco é `%LOCALAPPDATA%\GameOrbit\library.db` e as imagens baixadas ficam na subpasta `cache`. Se `LOCALAPPDATA` estiver ausente, o aplicativo usa `~/.gameorbit`. Dados existentes de versões antigas em `%LOCALAPPDATA%\GameShelf` são migrados automaticamente com backup prévio na primeira abertura do GameOrbit. Uma trava impede duas instâncias de gravarem na mesma biblioteca.
 
-Na primeira abertura a partir de versões legadas, o aplicativo importa o antigo `library.properties` em uma única transação. Preserva IDs, caminhos, favoritos, estado de instalação, executável de monitoramento e segundos acumulados. O arquivo original permanece disponível. Uma falha de migração impede a abertura e permite corrigir o arquivo e tentar novamente. Horas antigas sem horário conhecido permanecem apenas no total.
+Na primeira abertura a partir de versões legadas, o aplicativo importa o antigo `library.properties` em uma única transação. Preserva IDs, caminhos, favoritos, estado de instalação, executável de monitoramento e segundos acumulados. O arquivo original permanece disponível. Uma falha de migração impede a abertura e permite corrigir o arquivo e tentar novamente. O banco usa esquema versionado (`v2`); antes de cada migração é criado um backup automático na pasta de dados, e um banco de versão mais nova é recusado sem alterações. Horas antigas sem horário conhecido permanecem apenas no total.
 
 Em **Configurações → Dados locais**, exporte a biblioteca ou as sessões em CSV, ou salve um backup SQLite. Para restaurar manualmente, encerre o aplicativo pela bandeja, guarde uma cópia do banco atual e coloque o backup no diretório de dados com o nome `library.db`. As imagens escolhidas em arquivos locais devem ser copiadas separadamente.
 
 ## Organização
 
-| Arquivos principais | Responsabilidade |
+| Arquivos principais (pacote `br.com.gameorbit`) | Responsabilidade |
 | --- | --- |
-| `Main`, `GameShelfApp`, `DesktopTray` | Inicialização, instância única e bandeja |
-| `MainWindow`, `LibraryView`, `ActivityView`, `SettingsView`, `GameActions` | Janela, biblioteca virtualizada, detalhes, estatísticas, preferências e diálogos |
-| `ui/Ui`, `ui/Poster`, `ui/Artwork`, `GridDb`, `resources/css/gameshelf.css` | Componentes, ilustrações, imagens, catálogo e tema |
-| `Library`, `GameDatabase`, `Game`, `Session` | Dados da biblioteca, transações, migração e sessões |
-| `Playtime`, `Activity` | Monitoramento e agregação de intervalos |
-| `Detector`, `ManifestParser`, `Launcher` | Descoberta, leitura de manifestos e inicialização |
+| `Main`, `GameOrbitApp`, `InstanceGuard`, `StartupRegistration`, `DataMigration`, `DesktopTray` | Inicialização (inclusive com o Windows), instância única, migração do GameShelf e bandeja |
+| `MainWindow`, `Page`, `LibraryView`, `ActivityView` (+ `ActivityCard`, `ui/ActivityArt`), `SettingsView`, `GameActions` | Janela, navegação, biblioteca virtualizada, estatísticas, preferências e diálogos |
+| `ui/Ui`, `ui/Poster`, `ui/Artwork` (+ `ArtworkHttp`, `ArtworkDiskCache`, `LocalArtworkFinder`), `GridDb`, `resources/css/gameorbit.css` | Componentes, capas (download, cache, arquivos dos launchers), catálogo e tema |
+| `Library`, `GameDatabase`, `Credential`, `Game`, `Session` | Dados da biblioteca, esquema SQLite v2, migrações, backups e chave protegida |
+| `Playtime`, `ProcessMatcher`, `JavaProcessRules`, `WindowsProcessApi`, `RobloxActivity`, `Activity`, `PlayStats`, `StatsPeriod` | Monitoramento, associação de processos, regras por plataforma, agregação de intervalos e estatísticas por período |
+| `Detector`, `PlatformDetector` (`SteamDetector`, `EpicDetector`, `RiotDetector`, `LoadingBayDetector`, `XboxStoreDetector`, `RobloxDetector`), `DetectionRunner`, `WindowsRegistry`, `ManifestParser`, `Launcher` | Descoberta por plataforma, falhas centralizadas, leitura de manifestos e inicialização |
+
+Arquitetura detalhada e diagramas: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Ordem recomendada para estudar o código: [docs/LEARNING_GUIDE.md](docs/LEARNING_GUIDE.md).
 
 ## Validação
 
@@ -112,13 +119,13 @@ mvn clean test
 mvn clean package
 ```
 
-Os testes exercitam os detectores com instalações temporárias, a associação de processos, a persistência, a migração, o backup e o cálculo de períodos simultâneos. Para testar a interface em uma sessão gráfica, execute o comando abaixo. As capturas ficam em `target/ui-test`. Nenhum jogo de exemplo é cadastrado na biblioteca do usuário.
+Atualmente são 162 testes automatizados (JUnit 5); `.\scripts\test.ps1 -Full -Ui` executa a suíte completa com a interface. Os testes exercitam os detectores com instalações temporárias, a associação de processos, a persistência, a migração, o backup e o cálculo de períodos simultâneos. Para testar a interface em uma sessão gráfica, execute o comando abaixo. As capturas ficam em `target/ui-test`. Nenhum jogo de exemplo é cadastrado na biblioteca do usuário.
 
 ```sh
-mvn "-Dgameshelf.uiTest=true" test
+mvn "-Dgameorbit.uiTest=true" test
 ```
 
-Acrescente `"-Dgameshelf.liveArt=true"` para incluir o download real de capas e de um banner da Steam no teste gráfico. A abertura de launchers reais, permissões de processos e a bandeja dependem da instalação local. A integração opcional com SteamGridDB exige uma chave válida.
+Acrescente `"-Dgameorbit.liveArt=true"` para incluir o download real de capas e de um banner da Steam no teste gráfico. A abertura de launchers reais, permissões de processos e a bandeja dependem da instalação local. A integração opcional com SteamGridDB exige uma chave válida.
 
 ## Desenvolver em outro computador
 
@@ -143,8 +150,8 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
 - **Capas de jogos fora da Steam**: alguns títulos podem exigir uma chave pessoal do **SteamGridDB** (opcional) ou seleção manual de imagem local, caso não estejam disponíveis nas fontes públicas.
 - **Plataformas previstas no menu**: algumas lojas exibidas na barra lateral (**GOG**, **Ubisoft Connect**, **EA App** e **Battle.net**) ainda não possuem detecção automática completa e dependem de cadastro manual ou pasta personalizada.
 - **Cliente intermediário da Riot**: o **League of Legends** pode exigir que o usuário clique em **Jogar** dentro do Riot Client após o lançamento pelo GameOrbit; a contagem de horas inicia assim que o processo do jogo entrar em execução.
-- **Estágio Alpha**: o aplicativo ainda se encontra em fase Alpha (`v0.1.0-alpha.3`), sujeito a ajustes visuais, de detecção e de comportamento.
-- **Assinatura digital no Windows**: o instalador e os executáveis ainda não possuem assinatura digital (solicitação à SignPath Foundation pendente de aprovação — consulte [CODE_SIGNING.md](CODE_SIGNING.md)).
+- **Estágio Alpha**: o aplicativo ainda se encontra em fase Alpha (`v0.1.0-alpha.4`), sujeito a ajustes visuais, de detecção e de comportamento.
+- **Assinatura digital no Windows**: o instalador e os executáveis não possuem assinatura digital (integração com a SignPath Foundation preparada, sem aprovação — consulte [CODE_SIGNING.md](CODE_SIGNING.md)). Alertas de antivírus: [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
 - **Runtimes compartilhados e sistema operacional**: jogos em `javaw.exe` sem argumentos diferenciadores podem exigir executável monitorado exclusivo; a detecção automática de lojas e a integração de barra de título visam Windows 10 e 11.
 
 ## Roadmap de desenvolvimento
@@ -157,25 +164,27 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
 
 Para gerar o instalador (`.exe`), a versão portátil (`.zip`) e o arquivo `SHA256SUMS.txt` em `dist/`:
 
-1. Tenha instalados JDK 21+, Apache Maven e [WiX Toolset](https://wixtoolset.org/) (WiX 4 via `dotnet tool install --global wix --version 4.0.5` ou WiX 3.14+).
+1. Tenha instalados JDK 21+, Apache Maven e o [WiX Toolset 3.14](https://wixtoolset.org/) (exigido pelo `jpackage` do JDK 21).
 2. Execute no PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
-Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-alpha.3`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
+Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-alpha.4`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-alpha.3"
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-alpha.4"
 ```
+
+Depois de gerar, confira a integridade com `.\scripts\verify-dist.ps1 -Dist dist -Version <versão>`. As releases oficiais são compiladas pelo workflow `Release build` do GitHub Actions a partir da tag; ele gera instalador, ZIP e `SHA256SUMS.txt` verificados e cria, no máximo, um **rascunho** de release, que só é publicado manualmente pelo mantenedor.
 
 ## Contribuição, privacidade, créditos e segurança
 
 - **Reportar bugs ou enviar feedback**: abra uma issue em [GitHub Issues](https://github.com/kybiy/GameOrbit/issues) usando os modelos disponíveis. Nunca anexe seu `library.db` pessoal, chaves do SteamGridDB ou logs com informações sensíveis.
 - **Contribuir com código**: leia o guia em [CONTRIBUTING.md](CONTRIBUTING.md) para entender o fluxo de branches (`main`, `develop`, `feat/*`, `fix/*`, `refactor/*`, `docs/*`), execução de testes e abertura de Pull Requests.
 - **Privacidade**: consulte [PRIVACY.md](PRIVACY.md) para detalhes sobre armazenamento local, conexões externas e exclusão de dados.
-- **Assinatura de código**: consulte [CODE_SIGNING.md](CODE_SIGNING.md) (solicitação à SignPath Foundation pendente de aprovação).
+- **Assinatura de código**: consulte [CODE_SIGNING.md](CODE_SIGNING.md) (binários ainda não assinados).
 - **Vulnerabilidades**: consulte [SECURITY.md](SECURITY.md).
 - **Créditos e dependências**: construído em **Java 21** com [OpenJFX (JavaFX Controls 21.0.8)](https://openjfx.io/), [xerial/sqlite-jdbc (3.49.1.0)](https://github.com/xerial/sqlite-jdbc), [JNA Platform (5.15.0)](https://github.com/java-native-access/jna) e [JUnit Jupiter (5.11.4)](https://junit.org/junit5/).
 
@@ -187,16 +196,19 @@ Este projeto está licenciado sob a [Licença MIT](LICENSE).
 
 ## 🇺🇸 English Overview
 
-**GameOrbit** *(formerly GameShelf)* is a free, open-source universal game library and playtime tracker for Windows 10 and 11 (x64), built by a Computer Science student using **Java 21**, **JavaFX 21**, and **SQLite**.
+**GameOrbit** *(formerly GameShelf)* is a free, open-source universal game library and playtime tracker for Windows 10 and 11 (x64), built with **Java 21**, **JavaFX 21**, and **SQLite**. GameOrbit is a free and open-source project developed by an IT student.
 
 - **Downloads**: get the Windows installer (`GameOrbit-*-win-x64.exe`), portable ZIP (`GameOrbit-*-portable-win-x64.zip`), and `SHA256SUMS.txt` (with bundled Java runtime) on [GitHub Releases](https://github.com/kybiy/GameOrbit/releases).
 - **Platforms & Artwork**: automatic multi-drive detection for Steam, Epic Games, Riot Games (League of Legends, Teamfight Tactics, VALORANT, 2XKO, Legends of Runeterra), Loading Bay (Marvel Rivals), Xbox / Microsoft Store (including Minecraft Java & Bedrock), Roblox, plus manual apps/shortcuts; multi-source cover lookup with optional DPAPI-protected SteamGridDB v2 integration.
 - **UI & Visual Polish**: animated orbital Splash Screen with 3D depth, theme-integrated Windows 11 DWM title bar, modern JavaFX system tray menu, rounded confirmation dialogs, live `pt-BR`/`en-US` switching, and Light/Dark themes with custom accent color.
-- **Known Limitations**: Alpha software (unsigned binaries while SignPath Foundation approval is pending); League of Legends and Teamfight Tactics share the same game executable; some sidebar stores (GOG, Ubisoft Connect, EA App, Battle.net) do not have full auto-detection yet; Riot Client may require clicking Play; Roblox playtime counts only during experiences confirmed by the local client logs; some non-Steam covers may need manual selection or a personal SteamGridDB key.
+- **Startup & Statistics**: optional "Start with Windows" (per-user Run entry, `--startup`, optional start minimized to the tray, removed on uninstall only when it belongs to that installation) and a Statistics period selector (Today, Last 3/7/14 days, This month, All time) with horizontal recent-activity cards computed from recorded sessions.
+- **Support matrix**: implemented features vs. automated tests vs. real-world validation in [docs/SUPPORT_MATRIX.md](docs/SUPPORT_MATRIX.md). Minecraft Java is recognized from the Java command line with any launcher/loader; sensitive arguments are discarded immediately (see [PRIVACY.md](PRIVACY.md)).
+- **Known Limitations**: Alpha software (binaries are not signed; SignPath Foundation integration is prepared but not approved — see [CODE_SIGNING.md](CODE_SIGNING.md) and [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)); League of Legends and Teamfight Tactics share the same game executable; some sidebar stores (GOG, Ubisoft Connect, EA App, Battle.net) do not have full auto-detection yet; Riot Client may require clicking Play; Roblox playtime counts only during experiences confirmed by the local client logs; some non-Steam covers may need manual selection or a personal SteamGridDB key.
 - **Build & Test**:
   ```sh
-  mvn -B clean test
-  mvn -B clean package
+  mvn -B "-Dgameorbit.uiTest=true" clean verify   # 162 tests
+  .\build-windows.ps1 -ReleaseVersion 0.1.0-alpha.4
+  .\scripts\verify-dist.ps1 -Dist dist -Version 0.1.0-alpha.4
   ```
 - **License & Policies**: [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [CODE_SIGNING.md](CODE_SIGNING.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
 

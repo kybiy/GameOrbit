@@ -1,6 +1,6 @@
 ---
 name: Reportar bug
-about: Relate um erro ou comportamento inesperado no GameShelf
+about: Relate um erro ou comportamento inesperado no GameOrbit
 title: "[Bug] "
 labels: bug
 ---
