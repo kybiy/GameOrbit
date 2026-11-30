@@ -1,0 +1,250 @@
+.root, .dialog-pane {
+    -orbit-bg: #11141c;
+    -orbit-side: #161922;
+    -orbit-panel: #1c202c;
+    -orbit-field: #222735;
+    -orbit-line: #303544;
+    -orbit-ink: #f0f1f7;
+    -orbit-muted: #a6adbf;
+    -orbit-accent: #929cff;
+    -orbit-on-accent: black;
+    -orbit-green: #71d6a6;
+    -orbit-danger: #c9404d;
+    -orbit-danger-hover: #d94e5b;
+    -orbit-danger-soft: rgba(201, 64, 77, 0.16);
+    -orbit-danger-ink: #f38b94;
+    -orbit-warning-soft: rgba(244, 193, 93, 0.16);
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-base: -orbit-panel;
+    -fx-background: -orbit-bg;
+    -fx-control-inner-background: -orbit-panel;
+    -fx-accent: -orbit-accent;
+    -fx-focus-color: -orbit-accent;
+    -fx-faint-focus-color: transparent;
+    -fx-background-color: -orbit-bg;
+    -fx-text-fill: -orbit-ink;
+}
+.root.light, .dialog-pane.light {
+    -orbit-bg: #f2f3f8; -orbit-side: #fafaff; -orbit-panel: #ffffff;
+    -orbit-field: #e7eaf2; -orbit-line: #cdd2df; -orbit-ink: #23263a;
+    -orbit-muted: #586077; -orbit-green: #187752;
+    -orbit-danger: #c9404d; -orbit-danger-hover: #b8323f;
+    -orbit-danger-soft: rgba(201, 64, 77, 0.12); -orbit-danger-ink: #b8303b;
+    -orbit-warning-soft: rgba(148, 98, 0, 0.12);
+}
+.label, .button, .menu-button, .check-box, .combo-box .list-cell, .list-cell { -fx-text-fill: -orbit-ink; }
+.page { -fx-padding: 24 28 20 28; -fx-spacing: 16; -fx-background-color: -orbit-bg; }
+.page-title { -fx-font-size: 31px; -fx-font-weight: bold; }
+.section-title { -fx-font-size: 17px; -fx-font-weight: bold; }
+.game-title, .setting-name { -fx-font-size: 14px; -fx-font-weight: bold; }
+.metric-value { -fx-font-size: 19px; -fx-font-weight: bold; }
+.muted { -fx-text-fill: -orbit-muted; -fx-font-size: 12px; }
+.glyph { -fx-fill: transparent; -fx-stroke: -orbit-muted; -fx-stroke-width: 1.85; }
+.sidebar { -fx-background-color: -orbit-side; -fx-border-color: transparent -orbit-line transparent transparent; -fx-padding: 0 12 8 12; }
+.brand-row { -fx-padding: 20 4 11 4; }
+.brand { -fx-font-size: 22px; -fx-font-weight: bold; }
+.brand-mark { -fx-background-color: -orbit-accent; -fx-background-radius: 9; -fx-min-width: 34; -fx-min-height: 34; }
+.brand-mark .glyph, .primary .glyph { -fx-stroke: #1b1e32; -fx-stroke-width: 2.2; }
+.section-label { -fx-text-fill: -orbit-muted; -fx-font-size: 10px; -fx-font-weight: bold; }
+.button, .menu-button, .combo-box, .text-field, .text-area, .switcher {
+    -fx-background-color: -orbit-field; -fx-background-radius: 7; -fx-border-radius: 7;
+    -fx-border-color: transparent; -fx-padding: 7 11; -fx-cursor: hand;
+}
+.button:focused, .game-tile:focused, .combo-box:focused, .text-field:focused, .check-box:focused .box, .menu-button:focused {
+    -fx-border-color: -orbit-accent; -fx-border-radius: 7;
+}
+.button:hover, .menu-button:hover, .combo-box:hover { -fx-background-color: derive(-orbit-field,12%); }
+.button.primary, .cover-play { -fx-background-color: -orbit-accent; -fx-text-fill: -orbit-on-accent; -fx-font-weight: bold; }
+.button.primary:hover, .button.cover-play:hover { -fx-background-color: derive(-orbit-accent,12%); }
+.cover-play .glyph { -fx-stroke: -orbit-on-accent; }
+.tool { -fx-padding: 6 8; }
+.quiet { -fx-background-color: -orbit-field; }
+.button.nav { -fx-alignment: center-left; -fx-background-color: transparent; -fx-padding: 4 8; -fx-graphic-text-gap: 10; -fx-text-fill: -orbit-muted; }
+.button.nav:hover { -fx-background-color: -orbit-field; -fx-text-fill: -orbit-ink; }
+.button.selected, .button.nav.selected { -fx-background-color: -orbit-accent; -fx-text-fill: -orbit-on-accent; }
+.button.selected .glyph { -fx-stroke: -orbit-on-accent; }
+.side-bottom { -fx-padding: 10 0 0 0; -fx-border-color: -orbit-line transparent transparent transparent; }
+.platform-mark { -fx-background-color: #30394c; -fx-text-fill: #c1cce4; -fx-font-size: 9px; -fx-font-weight: bold; -fx-alignment: center; -fx-min-width: 20; -fx-pref-height: 20; -fx-background-radius: 6; }
+.store-0 { -fx-background-color: #20394b; -fx-text-fill: #9cd7ed; }
+.store-2, .store-7 { -fx-background-color: #482c36; -fx-text-fill: #f0a3ae; }
+.store-3 { -fx-background-color: #1f364d; -fx-text-fill: #8ec5ff; }
+.store-4 { -fx-background-color: #213e34; -fx-text-fill: #94d7aa; }
+.store-5, .store-6 { -fx-background-color: #372d4e; -fx-text-fill: #c8aae5; }
+.store-9 { -fx-background-color: #494031; -fx-text-fill: #f4cf85; }
+.search-box { -fx-background-color: -orbit-field; -fx-background-radius: 8; -fx-padding: 2 10; }
+.search-box .text-field { -fx-background-color: transparent; -fx-padding: 6 2; -fx-border-color: transparent; }
+.text-field, .text-area { -fx-text-fill: -orbit-ink; -fx-prompt-text-fill: -orbit-muted; -fx-cursor: text; }
+.combo-box { -fx-padding: 1 4; }
+.switcher { -fx-padding: 2; }
+.switcher .button { -fx-background-radius: 5; }
+.scroll-pane, .scroll-pane > .viewport, .list-view, .game-list .list-cell { -fx-background-color: transparent; -fx-padding: 0; }
+.scroll-bar { -fx-background-color: transparent; -fx-pref-width: 9; -fx-pref-height: 9; }
+.scroll-bar .thumb { -fx-background-color: -orbit-line; -fx-background-radius: 8; }
+.scroll-bar .increment-button, .scroll-bar .decrement-button { -fx-padding: 0; -fx-background-color: transparent; }
+.game-list .list-cell { -fx-padding: 0; }
+.game-list .scroll-bar:horizontal { -fx-max-height: 0; -fx-opacity: 0; }
+.game-tile { -fx-cursor: hand; -fx-border-color: transparent; -fx-border-radius: 8; }
+.game-row, .panel, .metric, .empty-panel {
+    -fx-background-color: -orbit-panel; -fx-background-radius: 12;
+    -fx-border-color: -orbit-line; -fx-border-radius: 12;
+}
+.game-row { -fx-padding: 6 14 6 7; }
+.game-row:hover { -fx-background-color: -orbit-field; }
+.panel { -fx-padding: 18; }
+.metric { -fx-padding: 12 16; -fx-min-width: 140; }
+.empty-panel { -fx-padding: 24; }
+.cover-heart, .running-badge { -fx-background-radius: 14; -fx-padding: 3 7; -fx-background-color: #222537; -fx-text-fill: #e0d6ff; }
+.running-badge { -fx-background-color: #163a2f; -fx-text-fill: #9ce3bd; -fx-font-size: 11px; }
+.live, .monitor-label { -fx-text-fill: -orbit-green; }
+.accent-text { -fx-text-fill: -orbit-accent; }
+.footer { -fx-background-color: -orbit-side; -fx-border-color: -orbit-line transparent transparent transparent; -fx-padding: 7 18; }
+.monitor-label { -fx-font-size: 11px; }
+.status-msg-box { -fx-min-height: 18; }
+.status-spinner { -fx-progress-color: -orbit-muted; -fx-padding: 0; }
+.status-icon-success .glyph { -fx-stroke: -orbit-green; -fx-stroke-width: 2.2; }
+.status-icon-warning .glyph { -fx-stroke: #f4c15d; -fx-stroke-width: 2.0; }
+.status-icon-error .glyph { -fx-stroke: #ed888f; -fx-stroke-width: 2.0; }
+.root.light .status-icon-success .glyph { -fx-stroke: #187752; }
+.root.light .status-icon-warning .glyph { -fx-stroke: #946200; }
+.root.light .status-icon-error .glyph { -fx-stroke: #b8303b; }
+.bar, .bar-last { -fx-background-color: derive(-orbit-accent,-29%); -fx-background-radius: 5 5 2 2; }
+.bar-last, .calendar-on { -fx-background-color: -orbit-accent; }
+.calendar-off { -fx-background-color: -orbit-field; }
+.calendar-off, .calendar-on { -fx-background-radius: 3; }
+.context-menu, .combo-box-popup .list-view { -fx-background-color: -orbit-panel; -fx-border-color: -orbit-line; -fx-padding: 4; }
+.menu-item:focused, .combo-box-popup .list-cell:hover { -fx-background-color: -orbit-field; }
+.menu-item:focused .label { -fx-text-fill: -orbit-ink; }
+.dialog-pane .header-panel, .dialog-pane .button-bar, .dialog-pane .content, .text-area .content { -fx-background-color: -orbit-panel; }
+.dialog-pane .header-panel .label { -fx-font-weight: bold; -fx-font-size: 18px; }
+.tooltip { -fx-background-color: #282e40; -fx-text-fill: white; -fx-background-radius: 5; }
+.error { -fx-text-fill: #ed888f; }
+.button.nav:armed { -fx-background-color: derive(-orbit-accent,-22%); -fx-text-fill: #10131c; }
+.setting-name { -fx-min-width: 140; }
+.badge-pill { -fx-background-color: -orbit-field; -fx-text-fill: -orbit-ink; -fx-background-radius: 12; -fx-padding: 3 10; -fx-font-size: 11px; -fx-font-weight: bold; }
+.badge-alpha { -fx-background-color: #3f3220; -fx-text-fill: #f5c372; }
+.badge-beta { -fx-background-color: #26364d; -fx-text-fill: #8ec5ff; }
+.badge-stable { -fx-background-color: #163a2f; -fx-text-fill: #9ce3bd; }
+.root.light .badge-alpha, .dialog-pane.light .badge-alpha { -fx-background-color: #f7e6c4; -fx-text-fill: #7d4e00; }
+.root.light .badge-beta, .dialog-pane.light .badge-beta { -fx-background-color: #dce9fa; -fx-text-fill: #164f8c; }
+.root.light .badge-stable, .dialog-pane.light .badge-stable { -fx-background-color: #d6f3e4; -fx-text-fill: #166544; }
+.update-dot { -fx-fill: -orbit-accent; }
+.status-dot { -fx-min-width: 9; -fx-min-height: 9; -fx-max-width: 9; -fx-max-height: 9; -fx-background-radius: 9; }
+.status-green { -fx-background-color: #5cd69a; }
+.status-yellow { -fx-background-color: #f4c15d; }
+.status-red { -fx-background-color: #ed7c84; }
+.status-gray { -fx-background-color: #798196; }
+.status-text-green { -fx-text-fill: #71d6a6; }
+.status-text-yellow { -fx-text-fill: #f4c15d; }
+.status-text-red { -fx-text-fill: #ed888f; }
+.root.light .status-text-green { -fx-text-fill: #187752; }
+.root.light .status-text-yellow { -fx-text-fill: #946200; }
+.root.light .status-text-red { -fx-text-fill: #b8303b; }
+.mono { -fx-font-family: "Consolas", "Courier New", monospace; -fx-font-size: 12px; }
+.log-box { -fx-background-color: -orbit-bg; -fx-border-color: -orbit-line; -fx-border-radius: 8; -fx-background-radius: 8; -fx-padding: 6; }
+.update-hero-icon { -fx-background-color: derive(-orbit-accent,-45%); -fx-background-radius: 12; -fx-min-width: 44; -fx-min-height: 44; -fx-max-width: 44; -fx-max-height: 44; }
+.update-hero-icon .glyph { -fx-stroke: -orbit-accent; -fx-stroke-width: 2.1; }
+.root.light .update-hero-icon, .dialog-pane.light .update-hero-icon { -fx-background-color: derive(-orbit-accent,65%); }
+.root.light .update-hero-icon .glyph, .dialog-pane.light .update-hero-icon .glyph { -fx-stroke: #1b1e32; }
+.subtle-link { -fx-background-color: transparent; -fx-text-fill: -orbit-muted; -fx-underline: true; }
+.subtle-link:hover { -fx-background-color: transparent; -fx-text-fill: -orbit-ink; }
+.main-shell { -fx-border-color: -orbit-line transparent transparent transparent; -fx-border-width: 1 0 0 0; }
+.button.danger { -fx-background-color: -orbit-danger; -fx-text-fill: white; -fx-font-weight: bold; }
+.button.danger:hover { -fx-background-color: -orbit-danger-hover; }
+.button.danger .glyph { -fx-stroke: white; }
+
+.orbit-dialog-wrapper { -fx-background-color: transparent; }
+.orbit-dialog-card {
+    -fx-background-color: -orbit-panel;
+    -fx-background-radius: 16;
+    -fx-border-color: -orbit-line;
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 22;
+}
+.orbit-dialog-title { -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: -orbit-ink; }
+.orbit-dialog-body { -fx-font-size: 13px; -fx-text-fill: -orbit-muted; }
+.orbit-dialog-icon {
+    -fx-background-color: derive(-orbit-accent, -45%);
+    -fx-background-radius: 12;
+    -fx-min-width: 40; -fx-min-height: 40; -fx-max-width: 40; -fx-max-height: 40;
+}
+.orbit-dialog-icon .glyph { -fx-stroke: -orbit-accent; -fx-stroke-width: 2.1; }
+.root.light .orbit-dialog-icon { -fx-background-color: derive(-orbit-accent, 65%); }
+.root.light .orbit-dialog-icon .glyph { -fx-stroke: #1b1e32; }
+.orbit-dialog-icon.danger, .root.light .orbit-dialog-icon.danger { -fx-background-color: -orbit-danger-soft; }
+.orbit-dialog-icon.danger .glyph, .root.light .orbit-dialog-icon.danger .glyph { -fx-stroke: -orbit-danger-ink; }
+.orbit-dialog-icon.warning, .root.light .orbit-dialog-icon.warning { -fx-background-color: -orbit-warning-soft; }
+.orbit-dialog-icon.warning .glyph { -fx-stroke: #f4c15d; }
+.root.light .orbit-dialog-icon.warning .glyph { -fx-stroke: #946200; }
+
+.tray-menu-wrap { -fx-background-color: transparent; }
+.tray-menu {
+    -fx-background-color: -orbit-panel;
+    -fx-background-radius: 12;
+    -fx-border-color: -orbit-line;
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 8;
+    -fx-min-width: 210;
+}
+.tray-menu-header { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -orbit-muted; -fx-padding: 4 10 6 10; }
+.tray-menu-sep { -fx-padding: 2 4; }
+.tray-menu-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-padding: 8 10;
+    -fx-alignment: center-left;
+    -fx-graphic-text-gap: 10;
+    -fx-text-fill: -orbit-ink;
+    -fx-font-size: 13px;
+    -fx-max-width: Infinity;
+    -fx-cursor: hand;
+}
+.tray-menu-item:hover, .tray-menu-item:focused { -fx-background-color: -orbit-field; -fx-border-color: transparent; }
+.tray-menu-item .glyph { -fx-stroke: -orbit-muted; -fx-stroke-width: 1.85; }
+.tray-menu-item:hover .glyph, .tray-menu-item:focused .glyph { -fx-stroke: -orbit-ink; }
+.button.tray-menu-item.danger { -fx-background-color: transparent; -fx-text-fill: -orbit-danger-ink; -fx-font-weight: normal; }
+.button.tray-menu-item.danger .glyph { -fx-stroke: -orbit-danger-ink; }
+.button.tray-menu-item.danger:hover, .button.tray-menu-item.danger:focused { -fx-background-color: -orbit-danger-soft; -fx-text-fill: -orbit-danger-ink; }
+
+/* ---- Accessibility (Alpha 4, stage 5) -------------------------------------------------------
+   Keyboard focus (Tab / Shift+Tab) gets a visible accent glow. :focus-visible is only set for
+   keyboard focus, so mouse use looks exactly as before. No size or layout changes. */
+.button:focus-visible, .toggle-button:focus-visible, .menu-button:focus-visible, .combo-box:focus-visible,
+.text-field:focus-visible, .password-field:focus-visible, .text-area:focus-visible, .hyperlink:focus-visible,
+.game-tile:focus-visible, .list-view:focus-visible, .slider:focus-visible .thumb,
+.check-box:focus-visible .box, .radio-button:focus-visible .radio {
+    -fx-effect: dropshadow(gaussian, -orbit-accent, 8, 0.55, 0, 0);
+}
+.toggle-button:focused, .text-area:focused, .password-field:focused { -fx-border-color: -orbit-accent; }
+/* The accent is a light colour; as text on the light theme it is darkened to keep >= 4.5:1. */
+.root.light .accent-text, .dialog-pane.light .accent-text { -fx-text-fill: derive(-orbit-accent, -50%); }
+.expander:focus-visible { -fx-effect: dropshadow(gaussian, -orbit-accent, 8, 0.55, 0, 0); -fx-background-color: -orbit-field; -fx-background-radius: 7; }
+
+/* ---- Statistics (Alpha 4, stage 6) ----------------------------------------------------------
+   Period selector as segmented buttons and horizontal "recent activity" cards. Same palette,
+   radii and fonts as the rest of the app; both themes come from the -orbit-* variables. */
+.segmented-strip { -fx-background-color: transparent; -fx-padding: 0 0 4 0; }
+.segmented { -fx-background-color: -orbit-field; -fx-background-radius: 9; -fx-padding: 3; -fx-spacing: 2; }
+.toggle-button.segment {
+    -fx-background-color: transparent; -fx-background-radius: 7; -fx-border-color: transparent; -fx-border-radius: 7;
+    -fx-text-fill: -orbit-muted; -fx-padding: 6 13; -fx-cursor: hand;
+}
+.toggle-button.segment:hover { -fx-background-color: derive(-orbit-field, 12%); -fx-text-fill: -orbit-ink; }
+.toggle-button.segment:selected { -fx-background-color: -orbit-accent; -fx-text-fill: -orbit-on-accent; -fx-font-weight: bold; }
+.toggle-button.segment:focused { -fx-border-color: transparent; }
+.root.light .toggle-button.segment:hover { -fx-background-color: derive(-orbit-field, -6%); }
+.activity-card {
+    -fx-background-color: -orbit-panel; -fx-background-radius: 10; -fx-border-color: -orbit-line; -fx-border-radius: 10;
+    -fx-padding: 8 16 8 8; -fx-cursor: hand;
+}
+.activity-card:hover { -fx-background-color: -orbit-field; -fx-border-color: derive(-orbit-accent, -25%); }
+.activity-card:focus-visible { -fx-effect: dropshadow(gaussian, -orbit-accent, 8, 0.55, 0, 0); -fx-border-color: -orbit-accent; }
+.activity-card-time { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -orbit-accent; }
+.root.light .activity-card-time { -fx-text-fill: derive(-orbit-accent, -50%); }
+.activity-share { -fx-pref-height: 6; -fx-max-height: 6; }
+.activity-share > .track { -fx-background-color: -orbit-field; -fx-background-radius: 3; -fx-background-insets: 0; }
+.activity-share > .bar { -fx-background-color: -orbit-accent; -fx-background-radius: 3; -fx-background-insets: 0; -fx-padding: 3; }
+.activity-card:hover .activity-share > .track { -fx-background-color: -orbit-line; }

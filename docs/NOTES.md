@@ -11,7 +11,28 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - 2026-11-29 — CPU do diagnóstico: amostra própria, "Calculando..." na primeira janela; base descartada após pausa >15 s.
 - 2026-11-29 — Versão MSI = MAJOR.MINOR.(PATCH*1000 + estágio): alpha.N→N, beta→200+N, rc→400+N, estável→999 (`build-windows.ps1`).
 - 2026-11-29 — Medição: `docs/performance/measure.ps1` (~19 min) + `summarize.ps1`; resultados em `docs/performance/results-*`.
+- 2026-11-30 — Minecraft Java: argumentos via `NtQueryInformationProcess` (ProcessHandle não os fornece no Windows); identificação por classe de cliente + argumentos de jogo; card único `xbox:minecraft_java` — `docs/ALPHA4_PROGRESS.md`.
+- 2026-11-30 — Esquema SQLite v2 com migrações únicas e transacionais (`GameDatabase.SCHEMA_VERSION`); DPAPI fora da transação; trava de instância antes da migração legada (`InstanceGuard`) — `docs/ALPHA4_PROGRESS.md`.
+- 2026-11-30 — Monitoramento: varredura falha não encerra sessões (`Playtime.ScanStatus`); executável de manifesto > pasta (mais profunda vence); regra única de auxiliares em `ExecutableRules` — `docs/ALPHA4_PROGRESS.md`.
+- 2026-11-30 — Erros antes engolidos no `Detector` → `DetectionIssues` (64 entradas, deduplicado, sanitizado); log uma vez; avisos por plataforma no Diagnóstico. `catch` de outras classes revisados e mantidos (fallback intencional).
+- 2026-11-30 — Atualizador: `per_page=10`, até 3 páginas só sem versão estável; corpo ≤ 2 MB cortado na leitura; timeouts 5/8/15 s.
+- 2026-11-30 — CI/release: ações fixadas por SHA (resolvidos com `git ls-remote`), `windows-2022` por causa do WiX 3; release só cria rascunho manual no ambiente `release`; políticas checadas por `scripts/check-workflows.ps1`, pacotes por `scripts/verify-dist.ps1`.
+- 2026-11-30 — SignPath: etapa preparada e desativada (`vars.SIGNPATH_ENABLED`); sem registro de pedido/aprovação — `CODE_SIGNING.md`.
+- 2026-11-30 — Pacote `br.com.gameorbit`, `GameOrbitApp`, `gameorbit.css` (`-orbit-*`), propriedade `gameorbit.uiTest`. `GameShelf` mantido só em migração de pasta, exclusão de processo legado no Minecraft e URLs de releases antigas.
+- 2026-11-30 — Detecção: `PlatformDetector` por plataforma, `PlatformScan` padronizado, falhas tratadas só em `DetectionRunner`; `Detector` virou fachada + utilidades.
+- 2026-11-30 — Monitor: `ProcessMatcher` (puro), `JavaProcessRules`, `WindowsProcessApi` extraídos. Enumeração com cache ficou em `Playtime` (depende do índice de jogos; separar exigiria interface extra sem ganho real).
+- 2026-11-30 — Capas: `ArtworkHttp`, `ArtworkDiskCache`, `LocalArtworkFinder` extraídos; provedores remotos ficaram no orquestrador `Artwork` (compartilham retentativas, limite de taxa e diagnóstico).
+- 2026-11-30 — Navegação por `Page` (record + enum), nunca por rótulo traduzido. Erros ao usuário via `UserMessageException` (chave i18n) + `LocalizationService.describe`; log em inglês.
+- 2026-11-30 — Acessibilidade: `:focus-visible` (só teclado), `AccessibleRole.BUTTON` em cards e cabeçalhos expansíveis, contraste AA testado no CSS; texto de destaque escurecido no tema claro.
+- 2026-11-30 — Iniciar com o Windows: valor único `GameOrbit` em `HKCU\...\Run` via JNA (`StartupRegistration`), `"<exe>" --startup`; só o app empacotado (`jpackage.app-path`) grava; dev/testes nunca tocam no Registro (Run key atrás de `RunKey`).
+- 2026-11-30 — Desinstalação: jpackage não tem gancho; `scripts/new-installer-resources.ps1` extrai o `main.wxs` do JDK do build e injeta RegistrySearch + `reg.exe delete` condicionado a `REMOVE="ALL"`, sem `UPGRADINGPRODUCTCODE` e valor igual ao desta instalação. Caminho movido/atualizado é corrigido pelo app a cada início (`repair`).
+- 2026-11-30 — `--startup`: sem splash; com "iniciar minimizado" fica só na bandeja (sem bandeja: minimizado na barra de tarefas); segunda instância automática sai sem mostrar a janela da primeira.
+- 2026-11-30 — Estatísticas por período (`StatsPeriod`, `PlayStats`): sessões em memória (já carregadas do SQLite; sem SQL/índice novo), corte no período, união global e por jogo, dias por `LocalDate.atStartOfDay(zona)`. "Todo o período" usa os totais acumulados por jogo e soma as horas sem sessões ao total (sem data).
+- 2026-11-30 — "Tempo jogado" da página = união dos intervalos (simultâneos uma vez) + horas sem data; antes "Horas em jogos" somava os jogos. Métricas fixas Hoje/Semana/Mês saíram (o seletor as substitui).
+- 2026-11-30 — Cards de atividade: imagem `BANNER` existente (Steam oficial → SteamGridDB) → capa vertical inteira sobre fundo esmaecido → placeholder; `Artwork.load(..., onMiss)` informa ausência. Cards e imagens reutilizados entre períodos; página só redesenha se a assinatura visível mudar.
 
 ## Pendências
+- Workflows ainda não executados no GitHub (sintaxe YAML e WiX no runner só confirmados lá).
+- SignPath: confirmar com a SignPath a elegibilidade de projeto com um único mantenedor.
 - Bandeja não devolve heap ao SO (SerialGC); avaliar só se for prioridade.
 - Relatório JSON do diagnóstico exporta CPU em cálculo como -2.

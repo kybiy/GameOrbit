@@ -60,7 +60,7 @@ mvn -B clean verify
 Para validar também a interface em uma sessão gráfica (gera capturas em `target/ui-test` usando um banco temporário com jogos de exemplo):
 
 ```sh
-mvn "-Dgameshelf.uiTest=true" test
+mvn "-Dgameorbit.uiTest=true" test
 ```
 
 Para gerar pacotes locais no Windows (`.zip` portátil ou `.exe` com WiX Toolset 3.11+ / WiX 4+):

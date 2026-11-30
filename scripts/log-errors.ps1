@@ -6,7 +6,7 @@ param([Parameter(Mandatory)][string]$Path, [int]$MaxLines = 60, [int]$Context = 
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $Path)) { throw "Log nao encontrado: $Path" }
 
-$pattern = '\[ERROR\]|FAIL|Exception|Caused by|^\s+at br\.com\.gameshelf|Tests run:.*(Failures: [1-9]|Errors: [1-9])|^Tests run:|BUILD (SUCCESS|FAILURE)|SEVERE|WARN.*gameorbit'
+$pattern = '\[ERROR\]|FAIL|Exception|Caused by|^\s+at br.com.game(orbit|shelf)|Tests run:.*(Failures: [1-9]|Errors: [1-9])|^Tests run:|BUILD (SUCCESS|FAILURE)|SEVERE|WARN.*gameorbit'
 $hits = Select-String -LiteralPath $Path -Pattern $pattern -Context $Context, $Context |
     ForEach-Object { $_.Line.TrimEnd() } |
     Where-Object { $_ -notmatch '^\[ERROR\]\s*$|Re-run Maven|^\[ERROR\] -> \[Help|To see the full stack|For more information about|\[Help 1\]' } |

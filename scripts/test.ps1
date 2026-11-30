@@ -12,13 +12,15 @@ if (-not $mvn -or -not (Test-Path $mvn)) { $mvn = 'C:\Program Files\Apache NetBe
 if (-not (Test-Path $mvn)) { throw "Maven nao encontrado. Defina MAVEN_HOME ou coloque mvn no PATH." }
 
 $logDir = Join-Path $root 'target\logs'
+# -Full runs 'clean verify' (no stale classes from renamed packages); clean deletes target\, so log to %TEMP%.
+if ($Full) { $logDir = Join-Path $env:TEMP 'gameorbit-test-logs' }
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir 'test.log'
 
-$goal = 'test'; if ($Full) { $goal = 'verify' }
+$goal = 'test'; if ($Full) { $goal = 'clean verify' }
 $mvnArgs = @('-B', '-ntp', '-f', "`"$root\pom.xml`"", $goal)
 if ($Test) { $mvnArgs += "-Dtest=$Test"; $mvnArgs += '-Dsurefire.failIfNoSpecifiedTests=false' }
-if ($Ui) { $mvnArgs += '-Dgameshelf.uiTest=true' }
+if ($Ui) { $mvnArgs += '-Dgameorbit.uiTest=true' }
 
 $start = Get-Date
 cmd /c "`"$mvn`" $($mvnArgs -join ' ') > `"$log`" 2>&1"

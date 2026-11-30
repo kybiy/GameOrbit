@@ -5,36 +5,80 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
+
+# Least privilege: CI only reads the repository. No job here needs write access.
+permissions:
+  contents: read
+
+# One run per branch/PR. Superseded PR runs are cancelled; pushes to main/develop always finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    runs-on: windows-latest
+  test-and-package:
+    name: build   # required status check on main (Tests incl. UI and Windows packaging)
+    # windows-2022 ships WiX 3.14, which jpackage 21 needs for the installer.
+    runs-on: windows-2022
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          distribution: 'temurin'
+          persist-credentials: false
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
           java-version: '21'
-          cache: 'maven'
+          cache: maven
 
-      - name: Build and verify with Maven
-        run: mvn -B "-Dgameshelf.uiTest=true" clean verify
+      - name: Unit, integration and UI tests (mvn verify)
+        shell: pwsh
+        run: mvn -B -ntp "-Dgameorbit.uiTest=true" clean verify
 
-      - name: Generate SHA-256 manifest for portable build
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-${{ github.run_id }}
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Ensure WiX 3 is available
         shell: pwsh
         run: |
-          Set-Location target
-          Get-FileHash -Algorithm SHA256 -Path *.jar,lib/*.jar | ForEach-Object {
-            "$($_.Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath((Get-Location).Path,$_.Path))"
-          } | Set-Content SHA256SUMS.txt
+          $candle = Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $candle) {
+            choco install wixtoolset --version=3.14.1 -y --no-progress
+            $candle = Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $candle) { throw "WiX 3 not found" }
+          Write-Host "WiX: $($candle.DirectoryName)"
 
-      - uses: actions/upload-artifact@v4
+      - name: Package (portable ZIP + installer) from the tested build
+        shell: pwsh
+        run: |
+          [xml]$pom = Get-Content pom.xml
+          $version = "$($pom.project.version.Trim())-ci"
+          .\build-windows.ps1 -SkipMavenBuild -OutputDir dist-ci -ReleaseVersion $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\scripts\verify-dist.ps1 -Dist dist-ci -Version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "CI_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Upload CI packages (unsigned, for testing only)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gameorbit-windows
+          name: gameorbit-${{ env.CI_VERSION }}-windows
           path: |
-            target/*.jar
-            target/lib/*.jar
-            target/SHA256SUMS.txt
+            dist-ci/*.zip
+            dist-ci/*.exe
+            dist-ci/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
