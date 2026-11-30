@@ -682,7 +682,7 @@ final class WindowTest {
 
             fx(() -> { window.clock = java.time.Clock.fixed(now.plusDays(40).toInstant(), zone); all.update(); return null; });
             assertTrue(fx(() -> all.visibleCards().isEmpty()));
-            assertNotNull(fx(() -> findLabel(all, window.i18n.t("stats.empty"))), "empty period shows zero and a message");
+            assertNotNull(fx(() -> { shown(window); return findLabel(all, window.i18n.t("stats.empty")); }), "empty period shows zero and a message");
             assertEquals(0, fx(() -> all.stats().total));
             fx(() -> { window.clock = java.time.Clock.fixed(now.toInstant(), zone); segment(window, StatsPeriod.LAST_7_DAYS).fire(); return null; });
 
@@ -694,7 +694,7 @@ final class WindowTest {
             ActivityView english = fx(() -> (ActivityView) window.root.getCenter());
             assertEquals(StatsPeriod.LAST_7_DAYS, english.period());
             assertEquals("Last 7 days", fx(() -> segment(window, StatsPeriod.LAST_7_DAYS).getText()));
-            assertNotNull(fx(() -> findLabel(english, "Time played")));
+            assertNotNull(fx(() -> { shown(window); return findLabel(english, "Time played"); }));
 
             ActivityCard beta = fx(() -> english.visibleCards().iterator().next());
             fx(() -> {
@@ -717,7 +717,7 @@ final class WindowTest {
     }
 
     private static ToggleButton segment(MainWindow window, StatsPeriod period) {
-        return (ToggleButton) window.root.lookupAll(".segment").stream()
+        return (ToggleButton) shown(window).lookupAll(".segment").stream()
                 .filter(n -> n.getUserData() == period).findFirst().orElseThrow();
     }
 
