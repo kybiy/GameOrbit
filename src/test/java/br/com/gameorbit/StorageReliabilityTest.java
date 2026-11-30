@@ -332,7 +332,14 @@ final class StorageReliabilityTest {
             holder.destroyForcibly();
             holder.waitFor(10, TimeUnit.SECONDS);
         }
-        try (InstanceGuard guard = InstanceGuard.acquireAndMigrate(legacyDir, orbit)) {
+        // Windows releases the lock of a killed process shortly after it exits; retry for up to 5 s.
+        InstanceGuard acquired = null;
+        for (int i = 0; i < 50 && acquired == null; i++) {
+            Files.deleteIfExists(orbit.resolve(InstanceGuard.SHOW_REQUEST));
+            acquired = InstanceGuard.acquireAndMigrate(legacyDir, orbit);
+            if (acquired == null) Thread.sleep(100);
+        }
+        try (InstanceGuard guard = acquired) {
             assertNotNull(guard);
             assertEquals(321, new Library(orbit.resolve("library.properties")).get("steam:7").seconds());
             assertNull(InstanceGuard.tryAcquire(orbit), "Lock held while running");

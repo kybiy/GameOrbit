@@ -185,7 +185,11 @@ final class MinecraftJavaTest {
                     "No arguments, tokens or paths retained after identification");
             child.destroy();
             assertTrue(child.waitFor(10, TimeUnit.SECONDS));
-            tracker.poll();
+            // Windows may list the exited process for a moment on slow machines: allow a few monitor cycles.
+            for (int i = 0; i < 20 && tracker.sessions().containsKey("xbox:minecraft_java"); i++) {
+                tracker.poll();
+                if (tracker.sessions().containsKey("xbox:minecraft_java")) Thread.sleep(250);
+            }
             assertFalse(tracker.sessions().containsKey("xbox:minecraft_java"), "Session closes with the game");
         } finally {
             child.destroyForcibly();
