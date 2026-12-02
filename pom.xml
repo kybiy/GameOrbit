@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>br.com.gameorbit</groupId><artifactId>gameorbit</artifactId><version>0.1.0-alpha.4</version>
+  <groupId>br.com.gameorbit</groupId><artifactId>gameorbit</artifactId><version>0.1.0-alpha.5</version>
   <name>GameOrbit</name>
   <description>Universal Game Library &amp; Playtime Tracker</description>
   <properties>
@@ -23,6 +23,13 @@
       </execution></executions>
     </plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.4</version></plugin>
+    <!-- Coverage: agent on every test run; HTML/XML/CSV report in target/site/jacoco on "verify" (scripts/coverage.ps1 summarizes it). -->
+    <plugin><groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId><version>0.8.16</version>
+      <executions>
+        <execution><id>coverage-agent</id><goals><goal>prepare-agent</goal></goals></execution>
+        <execution><id>coverage-report</id><phase>verify</phase><goals><goal>report</goal></goals></execution>
+      </executions>
+    </plugin>
     <plugin><groupId>org.codehaus.mojo</groupId><artifactId>exec-maven-plugin</artifactId><version>3.5.0</version><configuration><mainClass>br.com.gameorbit.Main</mainClass></configuration></plugin>
   </plugins></build>
 </project>

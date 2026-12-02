@@ -8,7 +8,9 @@
     (*.db, *.log, .env*, credentials*, secrets.*, *.pem, *.key, *.p12, *.jks).
   - As opções de JVM de baixo consumo (-Xms16m, -XX:+UseSerialGC) continuam no GameOrbit.cfg.
   - O instalador (a menos que -PortableOnly) é um executável PE.
-  - Informa o estado da assinatura Authenticode só como informação; nunca a declara.
+  - Assinatura Authenticode: sem -RequireSignature, só informa o estado (nunca a declara); com
+    -RequireSignature (release.yml com SignPath ativa), falha se o instalador, o GameOrbit.exe do
+    ZIP ou o do app-image não tiverem assinatura válida.
 
 .EXAMPLE
   .\scripts\verify-dist.ps1 -Dist dist-alpha4-test-stage4 -Version 0.1.0-alpha.4-test -PortableOnly
@@ -16,7 +18,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Dist,
     [Parameter(Mandatory = $true)][string]$Version,
-    [switch]$PortableOnly
+    [switch]$PortableOnly,
+    [switch]$RequireSignature
 )
 
 $ErrorActionPreference = "Stop"
@@ -95,17 +98,36 @@ if (-not $PortableOnly) {
     }
 }
 
-# 4. Assinatura (informativo: o projeto ainda não assina os binários)
+# 4. Assinatura: informativa, ou obrigatória com -RequireSignature
+$signed = @{}
 $appExe = Join-Path $root "app-image\GameOrbit\GameOrbit.exe"
-foreach ($f in @($appExe, (Join-Path $root $exeName))) {
-    if (Test-Path $f) {
-        try {
-            $sig = Get-AuthenticodeSignature $f
-            Write-Host ("  INFO assinatura de {0}: {1}" -f (Split-Path $f -Leaf), $sig.Status)
-        } catch {
-            Write-Host ("  INFO assinatura de {0}: não verificável neste sistema" -f (Split-Path $f -Leaf))
+$zipExe = $null
+if ($RequireSignature -and (Test-Path $zipPath)) {
+    # GameOrbit.exe dentro do ZIP portátil: extraído para uma pasta temporária só para checar.
+    $zipExe = Join-Path ([IO.Path]::GetTempPath()) ("gameorbit-verify-" + [guid]::NewGuid().ToString('N') + ".exe")
+    $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        $entry = $zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -eq "GameOrbit/GameOrbit.exe" } | Select-Object -First 1
+        if ($entry) { [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $zipExe) } else { $zipExe = $null }
+    } finally { $zip.Dispose() }
+}
+$targets = [ordered]@{ "app-image GameOrbit.exe" = $appExe; "ZIP GameOrbit.exe" = $zipExe }
+if (-not $PortableOnly) { $targets[$exeName] = Join-Path $root $exeName }
+try {
+    foreach ($label in $targets.Keys) {
+        $f = $targets[$label]
+        $status = if ($f -and (Test-Path $f)) {
+            try { (Get-AuthenticodeSignature $f).Status.ToString() } catch { "não verificável neste sistema" }
+        } else { $null }
+        if ($RequireSignature) {
+            if ($label -eq "app-image GameOrbit.exe" -and -not $status) { continue }   # app-image is optional
+            Check ($status -eq 'Valid') "assinatura Authenticode válida: $label ($status)"
+        } elseif ($status) {
+            Write-Host "  INFO assinatura de ${label}: $status"
         }
     }
+} finally {
+    if ($zipExe -and (Test-Path $zipExe)) { Remove-Item $zipExe -Force }
 }
 
 if ($failures.Count) {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PREPARED, NOT IN USE. SignPath artifact configuration "windows-launcher" (step 1 of 2 in
+  .github/workflows/release.yml). Takes effect only after SignPath Foundation approves the project
+  and this file is uploaded in SignPath. Nothing in this repository is signed today.
+
+  The GitHub artifact is a ZIP (upload-artifact) containing only the app-image launcher
+  GameOrbit.exe. The workflow then rebuilds the portable ZIP and the installer from the app-image
+  with this signed launcher. The bundled Java runtime (java.exe, javaw.exe, *.dll from OpenJDK) is
+  upstream code and is not signed with the project certificate.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="GameOrbit.exe" product-name="GameOrbit">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

@@ -40,6 +40,16 @@ foreach ($file in Get-ChildItem $Dir -Filter *.yml) {
     if ($unexpected) { Bad "contents: write em: $($unexpected -join ', ')" } else { Good "escrita só no job de rascunho ($(if ($writeJobs) { 'draft-release' } else { 'nenhum' }))" }
     if ($writeJobs -contains 'draft-release' -and $text -notmatch '(?m)^\s+environment:\s*release\s*$') { Bad "draft-release sem environment protegido" }
 
+    # id-token/attestations: write only in the attest job (provenance), never at the top level
+    $job = ""; $oidcJobs = @()
+    foreach ($l in $lines) {
+        if ($l -match '^  ([A-Za-z0-9_-]+):\s*$') { $job = $Matches[1] }
+        if ($l -match '^\s+(id-token|attestations):\s*write') { $oidcJobs += "$job/$($Matches[1])" }
+    }
+    $badOidc = $oidcJobs | Where-Object { $_ -notlike 'attest/*' }
+    if ($badOidc) { Bad "id-token/attestations: write fora do job attest: $($badOidc -join ', ')" } else { Good "id-token/attestations só no job attest ($(if ($oidcJobs) { $oidcJobs -join ', ' } else { 'nenhum' }))" }
+    if ($text -match 'SIGNPATH_ENABLED' -and $text -notmatch 'verify-dist\.ps1[^\r\n]*-RequireSignature') { Bad "assinatura SignPath sem verify-dist -RequireSignature" }
+
     foreach ($m in [regex]::Matches($text, '(?m)^\s*(?:-\s*)?uses:\s*([^\s#]+)(\s*#\s*\S+)?')) {
         $ref = $m.Groups[1].Value
         if ($ref -match '^\./') { continue }

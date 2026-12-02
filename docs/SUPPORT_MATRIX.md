@@ -1,7 +1,7 @@
 # Matriz de suporte / Support matrix — GameOrbit
 
-> Base: branch `feat/alpha4-reliability`, versão `0.1.0-alpha.4`, 2026-11-30.
-> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/ALPHA4_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
+> Base: versão `0.1.0-alpha.5` (branch `feat/alpha5-reliability`), 2026-12-02. Linhas da Alpha 5 marcadas com "(Alpha 5)".
+> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
 > *Real validation lists only what the maintainer recorded in those files. "Not recorded" means no real-world test was documented, not that the feature fails.*
 
 ## Português (Brasil)
@@ -39,6 +39,10 @@
 | Parsers JSON/VDF robustos (ETAPA 5) | `ParserFuzzTest` | — (automatizado) |
 | Iniciar com o Windows / minimizado na bandeja (ETAPA 6) | `StartupRegistrationTest`, `WindowTest` | Sim — ETAPA 6 (ativar, entrada única, início minimizado na bandeja). Desinstalação real **não** testada; Remoção na desinstalação só verificada no instalador gerado (tabelas do MSI), sem desinstalação real. |
 | Estatísticas por período e cards de atividade (ETAPA 6) | `PlayStatsTest`, `WindowTest` | Sim — ETAPA 6 (seis períodos e cards). |
+| Retenção de backups e restauração validada (Alpha 5) | `BackupsTest`, `RestoreValidationTest`, `StorageReliabilityTest` | **Não** — só testes automatizados (bancos temporários). |
+| Empacotamento seguro: recusa apagar pasta em uso; portátil gerado em pasta temporária e conferido arquivo por arquivo (Alpha 5) | `scripts/dist-guard.ps1`, `scripts/build-portable-staged.ps1`, `scripts/verify-dist.ps1` | Sim — 2026-12-02 (pacote de teste com instância aberta: nada apagado; reconstrução conferida). |
+| Atestação de proveniência dos artefatos da release (Alpha 5) | `scripts/check-workflows.ps1` | Conferida na publicação da release (ver notas da Alpha 5). |
+| Inicialização direta do Minecraft Java (experimental, desativada por padrão; Alpha 5) | `DirectLaunchTest`, `WindowTest` | Sim — 2026-12-02: ponta a ponta no launcher real (Jogar +10,7 s, jogo confirmado +13,7 s) e validação manual do mantenedor com o portátil. Launcher em inglês não confirmado. |
 | Assinatura digital | — | **Binários não assinados.** |
 
 ## English (United States)
@@ -76,4 +80,8 @@
 | Robust JSON/VDF parsers (Stage 5) | `ParserFuzzTest` | — (automated) |
 | Start with Windows / start minimized to the tray (Stage 6) | `StartupRegistrationTest`, `WindowTest` | Yes — Stage 6 (enable, single entry, minimized start). Real uninstall **not** tested; Uninstall removal only checked in the generated installer (MSI tables), not by a real uninstall. |
 | Statistics by period and activity cards (Stage 6) | `PlayStatsTest`, `WindowTest` | Yes — Stage 6 (six periods and cards). |
+| Backup retention and validated restore (Alpha 5) | `BackupsTest`, `RestoreValidationTest`, `StorageReliabilityTest` | **No** — automated tests only (temporary databases). |
+| Safe packaging: refuses to delete a folder in use; portable built in a temporary folder and checked file by file (Alpha 5) | `scripts/dist-guard.ps1`, `scripts/build-portable-staged.ps1`, `scripts/verify-dist.ps1` | Yes — 2026-12-02 (test package with a running instance: nothing deleted; rebuild verified). |
+| Build provenance attestation of release artifacts (Alpha 5) | `scripts/check-workflows.ps1` | Checked when the release is published (see Alpha 5 notes). |
+| Minecraft Java direct launch (experimental, off by default; Alpha 5) | `DirectLaunchTest`, `WindowTest` | Yes — 2026-12-02: end to end on the real launcher (Play +10.7 s, game confirmed +13.7 s) and the maintainer's manual validation with the portable build. English launcher not confirmed. |
 | Code signing | — | **Binaries are not signed.** |

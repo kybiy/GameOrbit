@@ -539,11 +539,12 @@ public final class Playtime {
      * same id when their game exists in the backup, and resume on the next poll.
      */
     java.nio.file.Path restore(java.nio.file.Path source) throws java.io.IOException {
+        java.nio.file.Path path;
         restoring = true;
         try {
             List<Session> active;
             synchronized (this) { active = List.copyOf(observed.values()); } // waits for an in-flight poll
-            var path = library.restore(source, active);
+            path = library.restore(source, active);
             synchronized (this) {
                 indexedVersion = -1;
                 processCache.clear();
@@ -552,10 +553,13 @@ public final class Playtime {
                 lastInspections = List.of();
                 runtimeConflicts = List.of();
             }
-            return path;
         } finally {
             restoring = false;
         }
+        // Retention only after the restore finished (and only if it succeeded): keeps the newest
+        // automatic copies, including the one just made. A failure here never fails the restore.
+        try { library.pruneBackups(); } catch (java.io.IOException kept) { /* shown in Settings */ }
+        return path;
     }
 
 

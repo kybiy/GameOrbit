@@ -1,12 +1,21 @@
 name: Release build
 
 # Builds the exact code of a version tag, runs every test, packages the Windows x64 installer and
-# the portable ZIP, writes SHA256SUMS.txt and verifies it. Nothing is published automatically:
-#  - a tag push only produces workflow artifacts;
+# the portable ZIP, writes SHA256SUMS.txt, verifies it and attests the provenance of the final
+# files. Nothing is published automatically:
+#  - a tag push only produces workflow artifacts and their provenance attestations;
 #  - a DRAFT release is created only when the maintainer runs this workflow manually with
 #    create_draft=true, and that job runs in the protected "release" environment
 #    (configure required reviewers in Settings > Environments > release).
 # Publishing the draft stays a manual action of the maintainer on GitHub.
+#
+# Code signing (SignPath Foundation) is prepared and OFF until the project is approved; it runs only
+# when the repository variable SIGNPATH_ENABLED is 'true' (see CODE_SIGNING.md). When it is on:
+#   1. GameOrbit.exe of the app-image is signed;
+#   2. the portable ZIP and the installer are rebuilt from that signed app-image;
+#   3. the installer is signed;
+#   4. SHA256SUMS.txt is regenerated and every signature is required to be valid.
+# Any failure stops the run: no final artifact, no attestation, no draft.
 
 on:
   push:
@@ -14,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to build (e.g. v0.1.0-alpha.4)'
+        description: 'Existing tag to build (e.g. v0.1.0-alpha.5)'
         required: true
         type: string
       create_draft:
@@ -34,12 +43,15 @@ jobs:
   build:
     name: Build, test and package ${{ inputs.tag || github.ref_name }}
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
+      signed: ${{ steps.final.outputs.signed }}
+    env:
+      SIGNING: ${{ vars.SIGNPATH_ENABLED == 'true' }}
     steps:
       - name: Checkout tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,43 +117,134 @@ jobs:
           .\scripts\verify-dist.ps1 -Dist dist-release -Version "${{ steps.version.outputs.version }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Upload unsigned release files
-        id: upload-unsigned
+      # ---- SignPath Foundation (prepared, OFF until approved; see CODE_SIGNING.md) ----------------
+      # Needs: secret SIGNPATH_API_TOKEN; variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
+      # SIGNPATH_ENABLED=true; artifact configurations "windows-launcher" and "windows-installer"
+      # (.signpath/*.xml) and signing policy "release-signing" with manual approval in SignPath.
+      - name: Upload unsigned launcher for signing
+        id: upload-launcher
+        if: ${{ env.SIGNING == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gameorbit-${{ steps.version.outputs.version }}-windows-unsigned
-          path: |
-            dist-release/*.exe
-            dist-release/*.zip
-            dist-release/SHA256SUMS.txt
+          name: signing-launcher-${{ steps.version.outputs.version }}
+          path: dist-release/app-image/GameOrbit/GameOrbit.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
-      # ---- SignPath Foundation (prepared, disabled) -------------------------------------------
-      # Enable only after the project is approved by SignPath Foundation and the maintainer has
-      # configured: secret SIGNPATH_API_TOKEN, variables SIGNPATH_ORGANIZATION_ID and
-      # SIGNPATH_PROJECT_SLUG, and set variable SIGNPATH_ENABLED=true. See CODE_SIGNING.md and
-      # .signpath/artifact-configuration.xml. Each signing request still needs manual approval
-      # in SignPath. Signed files would then replace the unsigned ones and SHA256SUMS must be
-      # regenerated and re-verified before any draft is created.
-      - name: Submit signing request to SignPath (disabled until approved)
-        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+      - name: Sign launcher (SignPath, manual approval)
+        if: ${{ env.SIGNING == 'true' }}
         uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
           signing-policy-slug: release-signing
-          artifact-configuration-slug: windows-release
-          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          artifact-configuration-slug: windows-launcher
+          github-artifact-id: ${{ steps.upload-launcher.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed/launcher
+
+      - name: Rebuild portable ZIP and installer from the signed launcher
+        if: ${{ env.SIGNING == 'true' }}
+        shell: pwsh
+        run: |
+          $signed = "dist-signed\launcher\GameOrbit.exe"
+          if (-not (Test-Path $signed)) { throw "Signed GameOrbit.exe missing from the SignPath output" }
+          $sig = Get-AuthenticodeSignature $signed
+          if ($sig.Status -ne 'Valid') { throw "Signed GameOrbit.exe has status $($sig.Status)" }
+          Copy-Item $signed dist-release\app-image\GameOrbit\GameOrbit.exe -Force
+          .\build-windows.ps1 -FromAppImage dist-release\app-image\GameOrbit -OutputDir dist-final -ReleaseVersion "${{ steps.version.outputs.version }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload unsigned installer for signing
+        id: upload-installer
+        if: ${{ env.SIGNING == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signing-installer-${{ steps.version.outputs.version }}
+          path: dist-final/GameOrbit-${{ steps.version.outputs.version }}-win-x64.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Sign installer (SignPath, manual approval)
+        if: ${{ env.SIGNING == 'true' }}
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: windows-installer
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
           parameters: |
             version: "${{ steps.version.outputs.version }}"
           wait-for-completion: true
-          output-artifact-directory: dist-signed
+          output-artifact-directory: dist-signed/installer
+
+      - name: Use signed installer, regenerate SHA256SUMS and require valid signatures
+        if: ${{ env.SIGNING == 'true' }}
+        shell: pwsh
+        run: |
+          $name = "GameOrbit-${{ steps.version.outputs.version }}-win-x64.exe"
+          $signed = Join-Path dist-signed\installer $name
+          if (-not (Test-Path $signed)) { throw "Signed installer missing from the SignPath output" }
+          Copy-Item $signed (Join-Path dist-final $name) -Force
+          .\scripts\write-checksums.ps1 -Dist dist-final
+          .\scripts\verify-dist.ps1 -Dist dist-final -Version "${{ steps.version.outputs.version }}" -RequireSignature
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Select final files
+        id: final
+        shell: pwsh
+        run: |
+          if ($env:SIGNING -eq 'true') {
+            if (-not (Test-Path dist-final\SHA256SUMS.txt)) { throw "Signing is enabled but the signed files are missing" }
+            $dir = "dist-final"; $signedFlag = "true"
+          } else {
+            $dir = "dist-release"; $signedFlag = "false"
+          }
+          New-Item -ItemType Directory -Force release-files | Out-Null
+          Copy-Item "$dir\*.exe", "$dir\*.zip", "$dir\SHA256SUMS.txt" release-files\
+          "signed=$signedFlag" >> $env:GITHUB_OUTPUT
+
+      - name: Upload release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gameorbit-${{ steps.version.outputs.version }}-windows
+          path: release-files/
+          if-no-files-found: error
+          retention-days: 30
+
+  attest:
+    name: Attest build provenance
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write       # OIDC token for the Sigstore signing certificate
+      attestations: write   # stores the attestation in this repository
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gameorbit-${{ needs.build.outputs.version }}-windows
+          path: files
+
+      - name: Re-check SHA256SUMS after transfer
+        working-directory: files
+        run: sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Attest installer and portable ZIP
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            files/*.exe
+            files/*.zip
 
   draft-release:
     name: Create DRAFT release (manual, approval required)
-    needs: build
+    needs: [ build, attest ]
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.create_draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -149,10 +252,19 @@ jobs:
     permissions:
       contents: write   # the only job with write access: it creates a draft, never publishes
     steps:
+      - name: Refuse unsigned files when signing is required
+        env:
+          SIGNING: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+          SIGNED: ${{ needs.build.outputs.signed }}
+        run: |
+          if [ "$SIGNING" = "true" ] && [ "$SIGNED" != "true" ]; then
+            echo "::error::SIGNPATH_ENABLED is true but the build did not produce signed files"; exit 1
+          fi
+
       - name: Download verified files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: gameorbit-${{ needs.build.outputs.version }}-windows-unsigned
+          name: gameorbit-${{ needs.build.outputs.version }}-windows
           path: files
 
       - name: Re-check SHA256SUMS after transfer
@@ -163,11 +275,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.build.outputs.tag }}
+          SIGNED: ${{ needs.build.outputs.signed }}
         run: |
+          if [ "$SIGNED" = "true" ]; then state="Signed build (SignPath)"; else state="Unsigned build"; fi
           gh release create "$TAG" files/* \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --draft \
             --prerelease \
             --title "GameOrbit $TAG" \
-            --notes "Draft generated by the release workflow. Unsigned build. Review the files and release notes before publishing manually."
+            --notes "Draft generated by the release workflow. $state, with build provenance attestations (gh attestation verify <file> -R $GITHUB_REPOSITORY). Review the files and release notes before publishing manually."

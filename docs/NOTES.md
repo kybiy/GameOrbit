@@ -6,14 +6,14 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - 2026-11-29 — Regras de contexto/tokens em `AGENTS.md` (importado por `CLAUDE.md`) — fonte única para Claude Code e outros agentes.
 - 2026-11-29 — `.ignore` exclui gerados/binários das buscas; versionamento continua só no `.gitignore`.
 - 2026-11-29 — Testes via `scripts/test.ps1` (log completo em `target/logs`, só falhas no contexto).
-- 2026-11-29 — JVM fica em `-Xms16m -XX:+UseSerialGC`; o A/B com Xmx/HeapFreeRatio/StringDedup piorou o repouso — `docs/OPTIMIZATION_PROGRESS.md`.
-- 2026-11-29 — Roblox só conta com experiência confirmada no log local (`RobloxActivity`); sem log não conta — `docs/OPTIMIZATION_PROGRESS.md`.
+- 2026-11-29 — JVM fica em `-Xms16m -XX:+UseSerialGC`; o A/B com Xmx/HeapFreeRatio/StringDedup piorou o repouso — `docs/dev/OPTIMIZATION_PROGRESS.md`.
+- 2026-11-29 — Roblox só conta com experiência confirmada no log local (`RobloxActivity`); sem log não conta — `docs/dev/OPTIMIZATION_PROGRESS.md`.
 - 2026-11-29 — CPU do diagnóstico: amostra própria, "Calculando..." na primeira janela; base descartada após pausa >15 s.
 - 2026-11-29 — Versão MSI = MAJOR.MINOR.(PATCH*1000 + estágio): alpha.N→N, beta→200+N, rc→400+N, estável→999 (`build-windows.ps1`).
 - 2026-11-29 — Medição: `docs/performance/measure.ps1` (~19 min) + `summarize.ps1`; resultados em `docs/performance/results-*`.
-- 2026-11-30 — Minecraft Java: argumentos via `NtQueryInformationProcess` (ProcessHandle não os fornece no Windows); identificação por classe de cliente + argumentos de jogo; card único `xbox:minecraft_java` — `docs/ALPHA4_PROGRESS.md`.
-- 2026-11-30 — Esquema SQLite v2 com migrações únicas e transacionais (`GameDatabase.SCHEMA_VERSION`); DPAPI fora da transação; trava de instância antes da migração legada (`InstanceGuard`) — `docs/ALPHA4_PROGRESS.md`.
-- 2026-11-30 — Monitoramento: varredura falha não encerra sessões (`Playtime.ScanStatus`); executável de manifesto > pasta (mais profunda vence); regra única de auxiliares em `ExecutableRules` — `docs/ALPHA4_PROGRESS.md`.
+- 2026-11-30 — Minecraft Java: argumentos via `NtQueryInformationProcess` (ProcessHandle não os fornece no Windows); identificação por classe de cliente + argumentos de jogo; card único `xbox:minecraft_java` — `docs/dev/ALPHA4_PROGRESS.md`.
+- 2026-11-30 — Esquema SQLite v2 com migrações únicas e transacionais (`GameDatabase.SCHEMA_VERSION`); DPAPI fora da transação; trava de instância antes da migração legada (`InstanceGuard`) — `docs/dev/ALPHA4_PROGRESS.md`.
+- 2026-11-30 — Monitoramento: varredura falha não encerra sessões (`Playtime.ScanStatus`); executável de manifesto > pasta (mais profunda vence); regra única de auxiliares em `ExecutableRules` — `docs/dev/ALPHA4_PROGRESS.md`.
 - 2026-11-30 — Erros antes engolidos no `Detector` → `DetectionIssues` (64 entradas, deduplicado, sanitizado); log uma vez; avisos por plataforma no Diagnóstico. `catch` de outras classes revisados e mantidos (fallback intencional).
 - 2026-11-30 — Atualizador: `per_page=10`, até 3 páginas só sem versão estável; corpo ≤ 2 MB cortado na leitura; timeouts 5/8/15 s.
 - 2026-11-30 — CI/release: ações fixadas por SHA (resolvidos com `git ls-remote`), `windows-2022` por causa do WiX 3; release só cria rascunho manual no ambiente `release`; políticas checadas por `scripts/check-workflows.ps1`, pacotes por `scripts/verify-dist.ps1`.
@@ -30,9 +30,20 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - 2026-11-30 — Estatísticas por período (`StatsPeriod`, `PlayStats`): sessões em memória (já carregadas do SQLite; sem SQL/índice novo), corte no período, união global e por jogo, dias por `LocalDate.atStartOfDay(zona)`. "Todo o período" usa os totais acumulados por jogo e soma as horas sem sessões ao total (sem data).
 - 2026-11-30 — "Tempo jogado" da página = união dos intervalos (simultâneos uma vez) + horas sem data; antes "Horas em jogos" somava os jogos. Métricas fixas Hoje/Semana/Mês saíram (o seletor as substitui).
 - 2026-11-30 — Cards de atividade: imagem `BANNER` existente (Steam oficial → SteamGridDB) → capa vertical inteira sobre fundo esmaecido → placeholder; `Artwork.load(..., onMiss)` informa ausência. Cards e imagens reutilizados entre períodos; página só redesenha se a assinatura visível mudar.
+- 2026-12-02 — `StartupApproved\Run`: só os formatos observados no Windows 11 (`02`+zeros ligado, `03`+FILETIME desligado, ausente = ligado); outros = "não reconhecido". `repair` nunca religa; só o usuário religa pelo app — `docs/dev/ALPHA5_PROGRESS.md`.
+- 2026-12-02 — Downgrade bloqueado via `overrides.wxi` (`<?undef JpAllowDowngrades?>`), só vale para instaladores a partir da Alpha 5. Erro de inicialização abre a caixa fora do ciclo da animação (`failStartup`); Alpha 3/4 ficavam sem janela.
+- 2026-12-02 — Release: SignPath em duas etapas (launcher → reconstrói ZIP/instalador → instalador), `SHA256SUMS` regenerado e `verify-dist -RequireSignature`; atestação de proveniência (`actions/attest`) em job próprio — `CODE_SIGNING.md`.
+- 2026-12-02 — Backups: só `before-restore-<uuid>.db` com marca `application_id` (ou tabelas do GameOrbit, cópias antigas) são removíveis; mantém 5; migração, recuperação, manuais e desconhecidos nunca — `docs/dev/ALPHA5_PROGRESS.md`.
+- 2026-12-02 — Minecraft: exclusões só por classe principal, nome do `-jar` e argumentos de servidor (tokens), nunca por pastas.
+
+- 2026-12-02 — Inicialização direta (experimental, opt-in, só Minecraft Java): MSAA (`accDoDefaultAction`), não UIA — o CEF do launcher não expõe InvokePattern. Exige `force-renderer-accessibility` em `additionalCEFOptions` (o argumento de linha de comando é ignorado). Um único acionamento; sucesso só quando o monitor vê o jogo. Riot e Loading Bay sem automação. O launcher regrava as opções ao fechar: desligar com ele aberto deixa a remoção pendente (`directLaunch.minecraft.cleanup`). Detalhes: `docs/DIRECT_LAUNCH.md`.
+- 2026-12-02 — Inicialização direta: o "Carregando" do launcher é uma alert MSAA passiva (BUSY); só diálogo/alert com controles interrompe, o resto espera. Validado de ponta a ponta no launcher real (Play +10,7 s, jogo confirmado +13,7 s) e manualmente pelo mantenedor com o portátil de teste.
+- 2026-12-02 — Pacotes: `build-windows.ps1` falha antes de apagar o destino se algum processo roda dele ou algum arquivo está bloqueado (`scripts/dist-guard.ps1`). `scripts/build-portable-staged.ps1` gera em `<destino>.staging-*`, confere verify-dist + SHA256SUMS + cada arquivo do app-image idêntico no ZIP + runtime/DLLs/cfg/jars, e só então troca.
+- 2026-12-02 — `MinecraftJavaTest` (processo real): o stub roda com classpath próprio na pasta temporária e as asserções de sessão usam o PID do próprio teste (independe de um Minecraft real aberto).
 
 ## Pendências
 - Workflows ainda não executados no GitHub (sintaxe YAML e WiX no runner só confirmados lá).
 - SignPath: confirmar com a SignPath a elegibilidade de projeto com um único mantenedor.
 - Bandeja não devolve heap ao SO (SerialGC); avaliar só se for prioridade.
 - Relatório JSON do diagnóstico exporta CPU em cálculo como -2.
+- Inicialização direta: confirmar nomes em inglês ("PLAY") num launcher em inglês.

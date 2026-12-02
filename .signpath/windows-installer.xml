@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PREPARED, NOT IN USE. SignPath artifact configuration "windows-installer" (step 2 of 2 in
+  .github/workflows/release.yml). Takes effect only after SignPath Foundation approves the project
+  and this file is uploaded in SignPath. Nothing in this repository is signed today.
+
+  The GitHub artifact is a ZIP (upload-artifact) containing only the per-user installer built by
+  jpackage from the app-image whose GameOrbit.exe was signed in step 1.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="GameOrbit-${version}-win-x64.exe" product-name="GameOrbit">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

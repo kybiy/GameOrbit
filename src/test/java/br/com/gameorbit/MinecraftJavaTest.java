@@ -14,6 +14,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -93,6 +94,42 @@ final class MinecraftJavaTest {
         assertEquals("", JavaProcessRules.javaEvidence(""), "Unreadable stays retryable");
     }
 
+    /** Folder names never exclude a client: only the main class, the -jar name and server arguments do. */
+    static final List<String> CLIENTS_IN_MISLEADING_FOLDERS = List.of(
+            cmd("C:/Users/U/.jdks/jetbrains/intellij-jbr-21/bin/javaw.exe", "net.minecraft.client.main.Main", "1.21.4",
+                    "D:/Projetos/NetBeansProjects/mods/.minecraft"),
+            cmd(CF_JAVA, "cpw.mods.bootstraplauncher.BootstrapLauncher", "forge-47.4.10", "E:/Downloads/installer.jar/Instances/Pack")
+                    + " --launchTarget forgeclient",
+            "\"C:/Program Files/Apache NetBeans/jdk/bin/javaw.exe\" -Xmx4G -cp \"C:/IntelliJ/eclipse/plugins/libs.jar\" "
+                    + "net.fabricmc.loader.impl.launch.knot.KnotClient" + GAME_ARGS.formatted("fabric-loader-0.19.3-1.21.11", "D:/gameorbit-tests/nogui-pack"),
+            cmd(STORE_JAVA, "org.example.Wrapper", "1.21.4", "C:/Users/U/AppData/Roaming/.minecraft")
+                    + " --mainClass=net.minecraft.client.main.Main");
+
+    static final List<String> SERVERS_AND_TOOLS_BY_MEANING = List.of(
+            "\"C:/Java/bin/java.exe\" -Xmx4G -jar minecraft_server.1.12.2.jar --version 1.12.2 --gameDir D:/srv --assetsDir x",
+            "\"C:/Java/bin/java.exe\" -cp x.jar org.example.Wrapper net.minecraft.server.Main --version 1 --gameDir . --assetsDir a",
+            "\"C:/Java/bin/java.exe\" -cp x.jar net.minecraft.client.main.Main --version 1 --gameDir . --assetsDir a NOGUI",
+            "\"C:/Java/bin/java.exe\" -jar neoforge-21.1.77-installer.jar --version 1 --gameDir . --assetsDir a");
+
+    @Test void foldersNamedLikeToolsDoNotHideClientsButSemanticsStillExclude() {
+        Game java = new Game("xbox:minecraft_java", "Minecraft: Java Edition", "Xbox", "C:/Users/U/AppData/Roaming/.minecraft", "", "", true, "", 0, false);
+        for (String c : CLIENTS_IN_MISLEADING_FOLDERS) {
+            assertTrue(JavaProcessRules.isMinecraftJavaCommandLine(c), c);
+            String evidence = JavaProcessRules.javaEvidence(c);
+            assertTrue(evidence.startsWith(JavaProcessRules.MINECRAFT_EVIDENCE) && !evidence.contains("token") && !evidence.contains("/"), evidence);
+            assertTrue(ProcessMatcher.matches(java, "C:/Java/bin/javaw.exe", evidence));
+        }
+        assertEquals("Fabric", JavaProcessRules.minecraftLoader(CLIENTS_IN_MISLEADING_FOLDERS.get(2)));
+        for (String c : SERVERS_AND_TOOLS_BY_MEANING) {
+            assertFalse(JavaProcessRules.isMinecraftJavaCommandLine(c), c);
+            assertEquals(JavaProcessRules.OTHER_JAVA_EVIDENCE, JavaProcessRules.javaEvidence(c));
+        }
+        var parsed = JavaProcessRules.parse("\"C:/J/bin/javaw.exe\" -Xmx2G -cp \"a b/c.jar\" --add-opens java.base/x=ALL-UNNAMED @args.txt net.minecraft.client.main.Main --version 1");
+        assertEquals("net.minecraft.client.main.main", parsed.main());
+        assertFalse(parsed.jar());
+        assertEquals("minecraft_server.jar", JavaProcessRules.parse("java -jar \"D:/a b/minecraft_server.jar\" nogui").main());
+    }
+
     @Test void launchersAloneDoNotCountAndTwoInstancesShareOneSession() throws Exception {
         Library lib = new Library(dir.resolve("library.properties"));
         Game java = new Game("xbox:minecraft_java", "Minecraft: Java Edition", "Xbox", "C:/Users/U/AppData/Roaming/.minecraft", "", "", true, "", 3600, true);
@@ -164,7 +201,18 @@ final class MinecraftJavaTest {
         Library lib = new Library(dir.resolve("library.properties"));
         lib.add(new Game("xbox:minecraft_java", "Minecraft: Java Edition", "Xbox", dir.toString(), "", "", true, "", 0, false));
         String javaw = Path.of(System.getProperty("java.home"), "bin", "javaw.exe").toString();
-        Process child = new ProcessBuilder(javaw, "-cp", System.getProperty("java.class.path"), "net.minecraft.client.main.Main",
+        // The stub runs from its own classpath, so the checkout folder name (e.g. "GameOrbit-...") never
+        // reaches the child's command line; only the launcher-style arguments below identify it.
+        Path stubClasses = dir.resolve("stub-classes");
+        Path stub = Files.createDirectories(stubClasses.resolve("net/minecraft/client/main")).resolve("Main.class");
+        try (var in = net.minecraft.client.main.Main.class.getResourceAsStream("Main.class")) {
+            Files.copy(java.util.Objects.requireNonNull(in, "stub class"), stub);
+        }
+        // A real Minecraft may already be open on this machine: only the test's own PID decides the result.
+        Playtime before = new Playtime(lib);
+        before.poll();
+        Set<Long> foreign = Set.copyOf(before.matchedPids().getOrDefault("xbox:minecraft_java", List.of()));
+        Process child = new ProcessBuilder(javaw, "-cp", stubClasses.toString(), "net.minecraft.client.main.Main",
                 "--username", "Player", "--version", "1.21.11", "--gameDir", dir.resolve("Instances/Pack").toString(),
                 "--assetsDir", dir.resolve("assets").toString(), "--accessToken", "test-secret-token").start();
         try {
@@ -176,23 +224,40 @@ final class MinecraftJavaTest {
                 seen = tracker.matchedPids().getOrDefault("xbox:minecraft_java", List.of()).contains(child.pid());
                 if (!seen) Thread.sleep(150);
             }
-            assertTrue(seen, "Child client matched through the optimized Toolhelp32 enumeration");
+            assertTrue(seen, () -> "Child client matched through the optimized Toolhelp32 enumeration: "
+                    + tracker.lastInspections().stream().filter(i -> i.pid() == child.pid()).toList());
             assertTrue(tracker.sessions().containsKey("xbox:minecraft_java"), "Playing indicator/session active");
             assertTrue(tracker.lastInspections().stream().noneMatch(i -> i.toString().contains("test-secret-token")));
             var cached = tracker.cachedCommandLines();
             assertTrue(cached.contains(JavaProcessRules.MINECRAFT_EVIDENCE + "Vanilla"), "Cache keeps only game + loader evidence: " + cached);
             assertTrue(cached.stream().noneMatch(c -> c.contains("--") || c.contains("token") || c.contains(":\\")),
                     "No arguments, tokens or paths retained after identification");
+            assertFalse(foreign.contains(child.pid()));
             child.destroy();
             assertTrue(child.waitFor(10, TimeUnit.SECONDS));
             // Windows may list the exited process for a moment on slow machines: allow a few monitor cycles.
-            for (int i = 0; i < 20 && tracker.sessions().containsKey("xbox:minecraft_java"); i++) {
+            for (int i = 0; i < 20 && ownPidListed(tracker, child.pid()); i++) {
                 tracker.poll();
-                if (tracker.sessions().containsKey("xbox:minecraft_java")) Thread.sleep(250);
+                if (ownPidListed(tracker, child.pid())) Thread.sleep(250);
             }
-            assertFalse(tracker.sessions().containsKey("xbox:minecraft_java"), "Session closes with the game");
+            assertFalse(ownPidListed(tracker, child.pid()), "The test's own client is no longer matched after it exits");
+            if (foreign.isEmpty()) {
+                for (int i = 0; i < 20 && tracker.sessions().containsKey("xbox:minecraft_java"); i++) {
+                    tracker.poll();
+                    if (tracker.sessions().containsKey("xbox:minecraft_java")) Thread.sleep(250);
+                }
+                assertFalse(tracker.sessions().containsKey("xbox:minecraft_java"), "Session closes with the game");
+            } else {
+                // A real client the test did not start is still open: the session follows it, not the stub.
+                assertEquals(!tracker.matchedPids().getOrDefault("xbox:minecraft_java", List.of()).isEmpty(),
+                        tracker.sessions().containsKey("xbox:minecraft_java"), "Session follows the remaining client");
+            }
         } finally {
             child.destroyForcibly();
         }
+    }
+
+    private static boolean ownPidListed(Playtime tracker, long pid) {
+        return tracker.matchedPids().getOrDefault("xbox:minecraft_java", List.of()).contains(pid);
     }
 }

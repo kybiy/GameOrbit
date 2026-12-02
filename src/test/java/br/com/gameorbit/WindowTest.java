@@ -738,6 +738,40 @@ final class WindowTest {
     }
 
     @Test
+    void backupSettingsShowCountsAndOfferCleanupOnlyWhenThereIsSomethingToRemove() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"), new StorageReliabilityTest.FakeCodec());
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.save();
+        for (int i = 0; i < 7; i++) {
+            Path copy = dir.resolve("before-restore-" + java.util.UUID.randomUUID() + ".db");
+            try (var c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + copy); var sql = c.createStatement()) {
+                sql.execute("CREATE TABLE game(id TEXT)"); sql.execute("CREATE TABLE session(id TEXT)");
+                sql.execute("CREATE TABLE setting(name TEXT)"); sql.execute("PRAGMA application_id=" + Backups.ROUTINE_MARK);
+            }
+        }
+        Files.writeString(dir.resolve("gameorbit-backup.db"), "manual copy, never removed");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { window.stage.show(); window.navigate(Page.SETTINGS); return null; });
+            Button clean = null;
+            for (int i = 0; i < 100 && (clean == null || clean.isDisable()); i++) {
+                Thread.sleep(50);
+                clean = fx(() -> (Button) shown(window, "#backups-clean"));
+            }
+            assertNotNull(clean);
+            assertFalse(clean.isDisable(), "7 automatic copies: 2 can be removed");
+            String routine = fx(() -> ((Label) shown(window, "#backups-routine")).getText());
+            assertTrue(routine.startsWith("Backups automáticos: 7 ("), routine);
+            String kept = fx(() -> ((Label) shown(window, "#backups-kept")).getText());
+            assertTrue(kept.contains(": 0 backup(s)") && kept.contains(" e 1 outro(s)"), kept);
+            // The cleanup itself (after the confirmation dialog) is covered by BackupsTest.
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
+    @Test
     void startupSettingsReflectTheRegistryAndPreferences() throws Exception {
         Library lib = new Library(dir.resolve("library.properties"));
         lib.settingValue("language", LanguagePreference.PT_BR.code());
@@ -771,6 +805,18 @@ final class WindowTest {
                 assertTrue(((CheckBox) shown(window, "#startup-with-windows")).isSelected(), "reads the real state when opened");
                 assertTrue(((CheckBox) shown(window, "#startup-minimized")).isSelected());
 
+                var approved = new StartupRegistrationTest.FakeApprovalKey();
+                approved.values.put("GameOrbit", StartupRegistrationTest.WINDOWS_DISABLED.clone());
+                window.startup = new StartupRegistration(key, approved, exe);
+                window.navigate(Page.SETTINGS);
+                CheckBox offInWindows = (CheckBox) shown(window, "#startup-with-windows");
+                assertFalse(offInWindows.isSelected(), "turned off in Task Manager shows as off");
+                assertNotNull(findLabel(shown(window), window.i18n.t("settings.startup.disabledByWindows")));
+                offInWindows.fire();
+                assertArrayEquals(StartupRegistration.APPROVED_ENABLED, approved.values.get("GameOrbit"), "turning it on again in GameOrbit");
+                assertTrue(offInWindows.isSelected());
+                window.startup = new StartupRegistration(key, exe);
+
                 key.fail = true;
                 window.navigate(Page.SETTINGS);
                 CheckBox failing = (CheckBox) shown(window, "#startup-with-windows");
@@ -784,6 +830,55 @@ final class WindowTest {
                 window.navigate(Page.SETTINGS);
                 assertTrue(((CheckBox) shown(window, "#startup-with-windows")).isDisable(), "development run");
                 assertNotNull(findLabel(shown(window), window.i18n.t("settings.startup.unsupported")));
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void directLaunchSettingIsOffByDefaultAndUndoesOnlyItsOption() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        Path launcherDir = Files.createDirectories(dir.resolve("minecraft-launcher"));
+        Path settingsFile = launcherDir.resolve("launcher_settings.json");
+        Files.writeString(settingsFile, "{\"additionalCEFOptions\": [\"disable-gpu\", \"force-renderer-accessibility\"]}");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> {
+                window.stage.show();
+                // Never the real %APPDATA% file in tests.
+                window.minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(settingsFile, launcherDir.resolve("backup.json"));
+                window.navigate(Page.SETTINGS);
+                CheckBox minecraft = (CheckBox) shown(window, "#direct-launch-minecraft");
+                assertFalse(minecraft.isSelected(), "off by default");
+                assertFalse(minecraft.isDisable());
+                assertFalse(window.flag(MainWindow.DIRECT_LAUNCH_MINECRAFT, false));
+
+                lib.settingValue(MainWindow.DIRECT_LAUNCH_MINECRAFT, "true");
+                window.navigate(Page.SETTINGS);
+                minecraft = (CheckBox) shown(window, "#direct-launch-minecraft");
+                assertTrue(minecraft.isSelected());
+                minecraft.fire(); // turning off asks nothing and removes only GameOrbit's option
+                assertEquals("false", lib.setting(MainWindow.DIRECT_LAUNCH_MINECRAFT, ""));
+                assertEquals("{\"additionalCEFOptions\": [\"disable-gpu\"]}", Files.readString(settingsFile));
+
+                // The launcher wrote the option back when it closed: removed again once it is no longer running.
+                if (!MainWindow.minecraftLauncherRunning()) {
+                    Files.writeString(settingsFile, "{\"additionalCEFOptions\": [\"disable-gpu\", \"force-renderer-accessibility\"]}");
+                    lib.settingValue(MainWindow.DIRECT_LAUNCH_CLEANUP, "true");
+                    window.navigate(Page.SETTINGS);
+                    assertEquals("false", lib.setting(MainWindow.DIRECT_LAUNCH_CLEANUP, ""));
+                    assertEquals("{\"additionalCEFOptions\": [\"disable-gpu\"]}", Files.readString(settingsFile));
+                }
+
+                window.minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(launcherDir.resolve("missing.json"), null);
+                window.navigate(Page.SETTINGS);
+                assertTrue(((CheckBox) shown(window, "#direct-launch-minecraft")).isDisable());
+                assertNotNull(findLabel(shown(window), window.i18n.t("settings.directLaunch.unavailable")));
                 return null;
             });
         } finally {

@@ -24,7 +24,7 @@ Requirements are checked against https://signpath.org/terms (read 2026-11-30).
 | Privacy policy for any data sent to systems the user did not choose; option to disable | Met: [PRIVACY.md](PRIVACY.md). Only update checks and artwork lookups contact the network; offline mode and the update toggle disable them. |
 | No system changes without warning; uninstaller | Met: per-user install, uninstaller registered in Windows. |
 | Team roles (Authors, Reviewers, Approvers) and MFA for everyone | Prepared (section 3). MFA must be confirmed by the maintainer on GitHub and SignPath. **Open point:** single-maintainer project; SignPath's terms describe a team. Confirm with SignPath before applying. |
-| Metadata set and enforced (product name = project name, same version in every file) | Prepared: product name `GameOrbit`, version passed as a parameter (`.signpath/artifact-configuration.xml`). The jpackage launcher's version resource uses the numeric MSI version (e.g. `0.1.4`). Confirm this is acceptable during onboarding. |
+| Metadata set and enforced (product name = project name, same version in every file) | Prepared: product name `GameOrbit`, version passed as a parameter (`.signpath/windows-installer.xml`). The jpackage launcher's version resource uses the numeric MSI version (e.g. `0.1.4`). Confirm this is acceptable during onboarding. |
 | Builds on GitHub-hosted runners, origin verified | Prepared: `.github/workflows/release.yml` builds the tag on `windows-2022` (GitHub-hosted) and uploads the unsigned files with `actions/upload-artifact` before the signing request. |
 | Only the team's own code is signed | Prepared: only `GameOrbit.exe` and the installer are listed; OpenJDK binaries (`java.exe`, `javaw.exe`, DLLs) are not signed with the project certificate. |
 
@@ -42,16 +42,35 @@ Only after approval **and** an actually signed release, the home page and releas
 This text must not be published before releases are really signed.
 
 ### 5. What is prepared and what still depends on the maintainer
-Prepared in the repository (inactive):
-- `release.yml`: step `Submit signing request to SignPath`, pinned to `signpath/github-action-submit-signing-request` v3.2, runs only if repository variable `SIGNPATH_ENABLED` is `true`.
-- `.signpath/artifact-configuration.xml`: signs the installer and `GameOrbit/GameOrbit.exe` inside the portable ZIP.
+Prepared in the repository (inactive; runs only if repository variable `SIGNPATH_ENABLED` is `true`):
+- `release.yml`, two signing requests (`signpath/github-action-submit-signing-request` v3.2, pinned by SHA), each with manual approval in SignPath:
+  1. `GameOrbit.exe` of the app-image (`.signpath/windows-launcher.xml`). The portable ZIP and the installer are then **rebuilt from that app-image** (`build-windows.ps1 -FromAppImage`), so both ship the signed launcher.
+  2. The installer (`.signpath/windows-installer.xml`).
+  3. `SHA256SUMS.txt` is regenerated (`scripts/write-checksums.ps1`) and `scripts/verify-dist.ps1 -RequireSignature` requires a valid Authenticode signature on the installer and on the launcher inside the ZIP.
+- Any failure (request denied, timeout, invalid signature, missing file) fails the build job: no final artifact, no attestation, no draft. The draft job also refuses to run if signing is enabled but the build reports unsigned files.
+- With `SIGNPATH_ENABLED` unset, releases work as before (unsigned, verified, attested).
 
 Depends on the maintainer / SignPath (not done, no credentials invented):
 1. Apply at https://signpath.org/apply (or confirm the status of an earlier application) and receive approval.
-2. In SignPath: organization, project, trusted build system "GitHub.com", artifact configuration `windows-release` (upload the XML), signing policy `release-signing` with manual approval.
+2. In SignPath: organization, project, trusted build system "GitHub.com", artifact configurations `windows-launcher` and `windows-installer` (upload the XMLs), signing policy `release-signing` with manual approval.
 3. In GitHub: secret `SIGNPATH_API_TOKEN`; variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_ENABLED=true`; environment `release` with required reviewers.
-4. Extend the workflow to replace the unsigned files with the signed output, regenerate and re-verify `SHA256SUMS.txt` (`scripts/verify-dist.ps1`), and only then create the draft release.
-5. Add the attribution (section 4) and a "Code signing policy" link on the home and download pages.
+4. Add the attribution (section 4) and a "Code signing policy" link on the home and download pages.
+
+### 6. Build provenance (GitHub artifact attestations)
+From Alpha 5 on, the release workflow attests the provenance of the final installer and portable ZIP with `actions/attest` (job `attest`: `id-token: write` and `attestations: write` only there; it does not run project code). Verify a downloaded file with the GitHub CLI:
+
+```
+gh attestation verify GameOrbit-<version>-win-x64.exe -R kybiy/GameOrbit
+```
+
+| | Authenticode signature (SignPath) | Provenance attestation (GitHub) |
+|---|---|---|
+| Proves | The publisher's certificate signed this binary | This exact file (SHA-256) was built by `release.yml` in `kybiy/GameOrbit`, from a given commit/tag |
+| Checked by | Windows itself (SmartScreen, file properties, UAC) | Anyone, with `gh attestation verify` (not by Windows) |
+| SmartScreen warning | Reduced over time | No effect |
+| State | Prepared, off until approval | Active for releases built from Alpha 5 on |
+
+An attestation is not a code signature and does not make Windows trust the file; it tells you where and how the file was built. Releases up to `v0.1.0-alpha.4` have no attestation.
 
 ---
 
@@ -91,11 +110,32 @@ Somente após a aprovação **e** uma release realmente assinada, a página inic
 > Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
 
 ### 5. O que está preparado e o que depende do mantenedor
-Preparado (inativo): etapa `Submit signing request to SignPath` em `release.yml` (fixada na v3.2, só roda com a variável `SIGNPATH_ENABLED=true`) e `.signpath/artifact-configuration.xml`.
+Preparado (inativo; só roda com a variável `SIGNPATH_ENABLED=true`):
+- `release.yml`, dois pedidos de assinatura (`signpath/github-action-submit-signing-request` v3.2, fixada por SHA), cada um com aprovação manual no SignPath:
+  1. `GameOrbit.exe` do app-image (`.signpath/windows-launcher.xml`). O ZIP portátil e o instalador são então **reconstruídos a partir desse app-image** (`build-windows.ps1 -FromAppImage`) e ambos levam o launcher assinado.
+  2. O instalador (`.signpath/windows-installer.xml`).
+  3. O `SHA256SUMS.txt` é regenerado (`scripts/write-checksums.ps1`) e `scripts/verify-dist.ps1 -RequireSignature` exige assinatura Authenticode válida no instalador e no launcher dentro do ZIP.
+- Qualquer falha (pedido negado, tempo esgotado, assinatura inválida, arquivo ausente) derruba o job de build: sem artefato final, sem atestação, sem rascunho. O job de rascunho também se recusa a rodar se a assinatura estiver ativa e o build informar arquivos sem assinatura.
+- Sem `SIGNPATH_ENABLED`, as releases funcionam como antes (sem assinatura, verificadas e atestadas).
 
 Depende do mantenedor / SignPath (nada foi feito nem inventado):
 1. Solicitar em https://signpath.org/apply (ou confirmar a situação de um pedido anterior) e obter aprovação.
-2. No SignPath: organização, projeto, sistema de build confiável "GitHub.com", configuração de artefato `windows-release` (enviar o XML), política `release-signing` com aprovação manual.
+2. No SignPath: organização, projeto, sistema de build confiável "GitHub.com", configurações de artefato `windows-launcher` e `windows-installer` (enviar os XMLs), política `release-signing` com aprovação manual.
 3. No GitHub: segredo `SIGNPATH_API_TOKEN`; variáveis `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_ENABLED=true`; ambiente `release` com revisores obrigatórios.
-4. Completar o workflow para substituir os arquivos pelos assinados, regenerar e verificar o `SHA256SUMS.txt` e só então criar o rascunho da release.
-5. Adicionar a atribuição (seção 4) e o link "Code signing policy" nas páginas inicial e de download.
+4. Adicionar a atribuição (seção 4) e o link "Code signing policy" nas páginas inicial e de download.
+
+### 6. Proveniência do build (atestações do GitHub)
+A partir da Alpha 5, o workflow de release atesta a proveniência do instalador e do ZIP portátil finais com `actions/attest` (job `attest`: `id-token: write` e `attestations: write` só nele; não executa código do projeto). Para verificar um arquivo baixado, com o GitHub CLI:
+
+```
+gh attestation verify GameOrbit-<versão>-win-x64.exe -R kybiy/GameOrbit
+```
+
+| | Assinatura Authenticode (SignPath) | Atestação de proveniência (GitHub) |
+|---|---|---|
+| Comprova | O certificado do publicador assinou este binário | Este arquivo exato (SHA-256) foi gerado pelo `release.yml` em `kybiy/GameOrbit`, a partir de um commit/tag |
+| Quem verifica | O próprio Windows (SmartScreen, propriedades do arquivo, UAC) | Qualquer pessoa, com `gh attestation verify` (o Windows não verifica) |
+| Aviso do SmartScreen | Diminui com o tempo | Nenhum efeito |
+| Situação | Preparada, desligada até a aprovação | Ativa para releases geradas a partir da Alpha 5 |
+
+A atestação não é assinatura de código e não faz o Windows confiar no arquivo; ela informa onde e como o arquivo foi gerado. Releases até a `v0.1.0-alpha.4` não têm atestação.
