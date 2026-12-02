@@ -93,6 +93,42 @@ final class MinecraftJavaTest {
         assertEquals("", JavaProcessRules.javaEvidence(""), "Unreadable stays retryable");
     }
 
+    /** Folder names never exclude a client: only the main class, the -jar name and server arguments do. */
+    static final List<String> CLIENTS_IN_MISLEADING_FOLDERS = List.of(
+            cmd("C:/Users/U/.jdks/jetbrains/intellij-jbr-21/bin/javaw.exe", "net.minecraft.client.main.Main", "1.21.4",
+                    "D:/Projetos/NetBeansProjects/mods/.minecraft"),
+            cmd(CF_JAVA, "cpw.mods.bootstraplauncher.BootstrapLauncher", "forge-47.4.10", "E:/Downloads/installer.jar/Instances/Pack")
+                    + " --launchTarget forgeclient",
+            "\"C:/Program Files/Apache NetBeans/jdk/bin/javaw.exe\" -Xmx4G -cp \"C:/IntelliJ/eclipse/plugins/libs.jar\" "
+                    + "net.fabricmc.loader.impl.launch.knot.KnotClient" + GAME_ARGS.formatted("fabric-loader-0.19.3-1.21.11", "D:/gameorbit-tests/nogui-pack"),
+            cmd(STORE_JAVA, "org.example.Wrapper", "1.21.4", "C:/Users/U/AppData/Roaming/.minecraft")
+                    + " --mainClass=net.minecraft.client.main.Main");
+
+    static final List<String> SERVERS_AND_TOOLS_BY_MEANING = List.of(
+            "\"C:/Java/bin/java.exe\" -Xmx4G -jar minecraft_server.1.12.2.jar --version 1.12.2 --gameDir D:/srv --assetsDir x",
+            "\"C:/Java/bin/java.exe\" -cp x.jar org.example.Wrapper net.minecraft.server.Main --version 1 --gameDir . --assetsDir a",
+            "\"C:/Java/bin/java.exe\" -cp x.jar net.minecraft.client.main.Main --version 1 --gameDir . --assetsDir a NOGUI",
+            "\"C:/Java/bin/java.exe\" -jar neoforge-21.1.77-installer.jar --version 1 --gameDir . --assetsDir a");
+
+    @Test void foldersNamedLikeToolsDoNotHideClientsButSemanticsStillExclude() {
+        Game java = new Game("xbox:minecraft_java", "Minecraft: Java Edition", "Xbox", "C:/Users/U/AppData/Roaming/.minecraft", "", "", true, "", 0, false);
+        for (String c : CLIENTS_IN_MISLEADING_FOLDERS) {
+            assertTrue(JavaProcessRules.isMinecraftJavaCommandLine(c), c);
+            String evidence = JavaProcessRules.javaEvidence(c);
+            assertTrue(evidence.startsWith(JavaProcessRules.MINECRAFT_EVIDENCE) && !evidence.contains("token") && !evidence.contains("/"), evidence);
+            assertTrue(ProcessMatcher.matches(java, "C:/Java/bin/javaw.exe", evidence));
+        }
+        assertEquals("Fabric", JavaProcessRules.minecraftLoader(CLIENTS_IN_MISLEADING_FOLDERS.get(2)));
+        for (String c : SERVERS_AND_TOOLS_BY_MEANING) {
+            assertFalse(JavaProcessRules.isMinecraftJavaCommandLine(c), c);
+            assertEquals(JavaProcessRules.OTHER_JAVA_EVIDENCE, JavaProcessRules.javaEvidence(c));
+        }
+        var parsed = JavaProcessRules.parse("\"C:/J/bin/javaw.exe\" -Xmx2G -cp \"a b/c.jar\" --add-opens java.base/x=ALL-UNNAMED @args.txt net.minecraft.client.main.Main --version 1");
+        assertEquals("net.minecraft.client.main.main", parsed.main());
+        assertFalse(parsed.jar());
+        assertEquals("minecraft_server.jar", JavaProcessRules.parse("java -jar \"D:/a b/minecraft_server.jar\" nogui").main());
+    }
+
     @Test void launchersAloneDoNotCountAndTwoInstancesShareOneSession() throws Exception {
         Library lib = new Library(dir.resolve("library.properties"));
         Game java = new Game("xbox:minecraft_java", "Minecraft: Java Edition", "Xbox", "C:/Users/U/AppData/Roaming/.minecraft", "", "", true, "", 3600, true);

@@ -216,7 +216,7 @@ public final class Library {
         synchronized(database){
             save();
             Path safety=database.file.resolveSibling("before-restore-"+UUID.randomUUID()+".db");
-            database.restore(source,safety);
+            database.restore(source,safety,Backups.ROUTINE_MARK);
             Map<String,Game> nextGames=new LinkedHashMap<>();
             Map<String,Session> nextSessions=new LinkedHashMap<>();
             Map<String,String> nextSettings=new HashMap<>();
@@ -224,7 +224,7 @@ public final class Library {
                 database.load(nextGames,nextSessions,nextSettings,database.file.resolveSibling("library.properties"));
             } catch(IOException failed) {
                 // The restored file could not be read back: put the pre-restore copy back.
-                try { database.restore(safety,database.file.resolveSibling("failed-restore-"+UUID.randomUUID()+".db")); }
+                try { database.restore(safety,database.file.resolveSibling("failed-restore-"+UUID.randomUUID()+".db"),Backups.RECOVERY_MARK); }
                 catch(IOException rollback) { failed.addSuppressed(rollback); }
                 throw failed;
             }
@@ -247,6 +247,18 @@ public final class Library {
             updateCredentialStatus();
             return safety;
         }
+    }
+    /**
+     * Backups next to the database ({@link Backups}). Listing and cleanup take the database monitor,
+     * which {@link #restore} holds from start to end and migrations run before this object exists,
+     * so a cleanup never overlaps a restore or a migration.
+     */
+    Backups.Summary backups() throws IOException {
+        synchronized(database) { return Backups.scan(database.file, Backups.KEEP_ROUTINE); }
+    }
+    /** Removes the automatic pre-restore copies beyond the {@value Backups#KEEP_ROUTINE} most recent. */
+    Backups.Cleanup pruneBackups() throws IOException {
+        synchronized(database) { return Backups.prune(Backups.scan(database.file, Backups.KEEP_ROUTINE)); }
     }
     public void backup(Path destination) throws IOException {
         synchronized(database) {copyBackup(destination);}

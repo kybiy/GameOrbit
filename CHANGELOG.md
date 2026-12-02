@@ -17,7 +17,7 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 - **Acessibilidade**: foco de teclado visível, cards e diagnóstico operáveis por teclado e com nomes para leitores de tela, contraste AA no tema claro.
 - **Inicialização com o Windows** (opcional, desativada por padrão): entrada própria em `HKCU\...\Run` com `--startup`, opção de iniciar minimizado na bandeja sem splash, correção automática de caminhos após mudança de pasta, remoção na desinstalação apenas da entrada desta instalação.
 - **Estatísticas por período**: Hoje, Últimos 3/7/14 dias, Este mês e Todo o período (padrão), lembrado entre páginas e reinícios; cálculo pelas sessões registradas (corte no início do período, divisão à meia-noite local, horário de verão, simultâneos contados uma vez); horas antigas sem sessões só no histórico completo; cards horizontais com imagem, tempo no período, total, última atividade e barra relativa.
-- **Validação**: 162 testes automatizados (incluindo fuzzing dos parsers JSON/VDF); validações manuais registradas em `docs/ALPHA4_PROGRESS.md`.
+- **Validação**: 162 testes automatizados (incluindo fuzzing dos parsers JSON/VDF); validações manuais registradas em `docs/dev/ALPHA4_PROGRESS.md`.
 
 ### English (United States)
 - **Minecraft Java**: counted with any launcher and loader through the Java command line, reduced to evidence; sensitive arguments discarded. Single card also with CurseForge only.
@@ -32,7 +32,7 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 - **Accessibility**: visible keyboard focus, keyboard-operable and screen-reader-named cards and diagnostics, AA contrast on the light theme.
 - **Start with Windows** (optional, off by default): own `HKCU\...\Run` entry with `--startup`, optional start minimized to the tray without the splash, automatic path repair after the app moves, removal on uninstall only of that installation's entry.
 - **Statistics by period**: Today, Last 3/7/14 days, This month and All time (default), remembered across pages and restarts; computed from recorded sessions (clipped to the period, split at local midnight, DST-aware, simultaneous intervals counted once); undated legacy hours only in the full history; horizontal cards with image, time in period, total, last activity and relative bar.
-- **Validation**: 162 automated tests (including JSON/VDF parser fuzzing); manual validations recorded in `docs/ALPHA4_PROGRESS.md`.
+- **Validation**: 162 automated tests (including JSON/VDF parser fuzzing); manual validations recorded in `docs/dev/ALPHA4_PROGRESS.md`.
 
 ---
 ## [0.1.0-alpha.3] — 2026-11-29

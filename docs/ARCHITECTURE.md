@@ -176,6 +176,7 @@ flowchart LR
 - Tabelas `game`, `session`, `setting`. Esquema versionado por `PRAGMA user_version`.
 - `GameDatabase.load()` aplica migrações pendentes em transação, cada uma precedida de backup (`library-before-schema-vN-...db`). Banco de versão mais nova é recusado sem alteração (`UnsupportedSchemaException`).
 - Backups do usuário usam `VACUUM INTO` em conexão separada e excluem a credencial. A restauração valida integridade, tabelas e referências antes de trocar o estado em memória atomicamente.
+- Retenção (`Backups`): mantém as 5 cópias automáticas `before-restore-<uuid>.db` mais recentes, identificadas por nome **e** pela marca no `application_id` do cabeçalho SQLite; backups de migração/recuperação, manuais e arquivos desconhecidos nunca são removidos. Limpeza só após uma restauração concluída ou pela seção Backups das Configurações, com confirmação.
 - Erros mostrados ao usuário são `UserMessageException` com chave de tradução; o log recebe o texto técnico em inglês.
 
 ## 8. Java e JavaFX

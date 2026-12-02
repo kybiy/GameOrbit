@@ -35,9 +35,45 @@ final class StartupRegistration {
         void delete(String name) throws IOException;
     }
 
+    /**
+     * Windows' own on/off switch for Run entries (Task Manager → Startup apps, Settings → Apps → Startup):
+     * {@code HKCU\...\Explorer\StartupApproved\Run}, a REG_BINARY value with the same name as the Run
+     * value. Turning an app off there keeps the Run value and only changes this one.
+     * Format observed on Windows 11 (2026-12-02, 11 real entries): 12 bytes; {@code 02 00 00 00} + 8 zero
+     * bytes = enabled; {@code 03 00 00 00} + FILETIME of when it was turned off = disabled. No value =
+     * enabled (the state of a Run entry Windows has never toggled). Any other leading byte is reported
+     * as unrecognized; no parity rule is assumed.
+     */
+    interface ApprovalKey {
+        /** The binary data, or {@code null} when the value does not exist. */
+        byte[] read(String name) throws IOException;
+        void write(String name, byte[] data) throws IOException;
+        void delete(String name) throws IOException;
+    }
+
+    static final String APPROVED_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+    /** What Windows writes when an entry is turned on in Task Manager: 02 followed by 11 zero bytes. */
+    static final byte[] APPROVED_ENABLED = {2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+    enum Approval { NONE, ENABLED, DISABLED, UNKNOWN }
+
+    static Approval approvalOf(byte[] data) {
+        if (data == null) return Approval.NONE;
+        if (data.length == 0) return Approval.UNKNOWN;
+        return switch (data[0]) {
+            case 2 -> Approval.ENABLED;
+            case 3 -> Approval.DISABLED;
+            default -> Approval.UNKNOWN;
+        };
+    }
+
     enum State {
         /** Registered for this executable. */
         ENABLED,
+        /** Registered for this executable but turned off in Task Manager / Windows Settings. */
+        DISABLED_BY_WINDOWS,
+        /** Registered for this executable; Windows' switch holds a value in an unrecognized format. */
+        ENABLED_UNVERIFIED,
         /** No GameOrbit value. */
         DISABLED,
         /** Registered for another copy that still exists (another installation or portable folder). */
@@ -54,16 +90,27 @@ final class StartupRegistration {
     enum Repair { NONE, REWRITTEN }
 
     private final RunKey key;
+    private final ApprovalKey approval;
     private final Path executable;
 
+    /** Without Windows' switch (it reads as "never toggled"); used by tests that only exercise the Run value. */
     StartupRegistration(RunKey key, Path executable) {
+        this(key, new ApprovalKey() {
+            @Override public byte[] read(String name) { return null; }
+            @Override public void write(String name, byte[] data) {}
+            @Override public void delete(String name) {}
+        }, executable);
+    }
+
+    StartupRegistration(RunKey key, ApprovalKey approval, Path executable) {
         this.key = key;
+        this.approval = approval;
         this.executable = executable == null ? null : executable.toAbsolutePath().normalize();
     }
 
     static StartupRegistration forCurrentProcess() {
-        return new StartupRegistration(new WindowsRunKey(RUN_KEY), packagedExecutable(System.getProperty("jpackage.app-path"))
-                .orElse(null));
+        return new StartupRegistration(new WindowsRunKey(RUN_KEY), new WindowsApprovalKey(APPROVED_KEY),
+                packagedExecutable(System.getProperty("jpackage.app-path")).orElse(null));
     }
 
     /** The jpackage launcher path when it is a real {@code .exe} (installed or portable), else empty. */
@@ -125,8 +172,22 @@ final class StartupRegistration {
         }
         if (value == null) return State.DISABLED;
         Optional<Path> target = executableOf(value);
-        if (target.isPresent() && samePath(target.get(), executable)) return State.ENABLED;
+        if (target.isPresent() && samePath(target.get(), executable)) {
+            try {
+                return switch (approvalOf(approval.read(VALUE_NAME))) {
+                    case NONE, ENABLED -> State.ENABLED;
+                    case DISABLED -> State.DISABLED_BY_WINDOWS;
+                    case UNKNOWN -> State.ENABLED_UNVERIFIED;
+                };
+            } catch (IOException e) {
+                return State.ERROR;
+            }
+        }
         return target.isPresent() && Files.isRegularFile(target.get()) ? State.OTHER_COPY : State.STALE;
+    }
+
+    private boolean ownsEntry(State s) {
+        return s == State.ENABLED || s == State.DISABLED_BY_WINDOWS || s == State.ENABLED_UNVERIFIED;
     }
 
     /** Path registered by another copy, for the Settings note. */
@@ -138,16 +199,28 @@ final class StartupRegistration {
         }
     }
 
+    /**
+     * The user turned the option on in GameOrbit: writes the Run value and, when Windows' switch is
+     * off (or unrecognized), turns it back on exactly as Task Manager does. Only the GameOrbit value is touched.
+     */
     void enable() throws IOException {
         if (!supported()) throw new IOException("Not running from the packaged GameOrbit executable");
         key.write(VALUE_NAME, command(executable));
+        Approval current = approvalOf(approval.read(VALUE_NAME));
+        if (current == Approval.DISABLED || current == Approval.UNKNOWN) approval.write(VALUE_NAME, APPROVED_ENABLED.clone());
     }
 
-    /** Removes the value only when it belongs to this copy or points to a missing executable. */
+    /**
+     * Removes the Run value (and Windows' switch for it) only when it belongs to this copy or points
+     * to a missing executable. Another existing copy keeps both.
+     */
     void disable() throws IOException {
         State s = state();
         if (s == State.ERROR) throw new IOException("Cannot read the Windows startup entry");
-        if (s == State.ENABLED || s == State.STALE) key.delete(VALUE_NAME);
+        if (ownsEntry(s) || s == State.STALE) {
+            key.delete(VALUE_NAME);
+            approval.delete(VALUE_NAME);
+        }
     }
 
     /**
@@ -155,7 +228,8 @@ final class StartupRegistration {
      * installed elsewhere, or a copy was deleted) is redirected to this copy, since the user asked
      * GameOrbit to start with Windows. A value of another copy that still exists is left alone.
      * Also refreshes a value of this copy written in another format. A development run (Maven, IDE,
-     * tests) never touches the Registry.
+     * tests) never touches the Registry. Windows' on/off switch is never touched here, so an entry the
+     * user turned off in Task Manager stays off.
      */
     Repair repair() throws IOException {
         if (!supported()) return Repair.NONE;
@@ -217,6 +291,49 @@ final class StartupRegistration {
                 if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, path))
                     Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, path);
                 Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, path, name, data);
+            } catch (Win32Exception | UnsatisfiedLinkError | NoClassDefFoundError e) {
+                throw new IOException("Registry write failed: " + e.getMessage(), e);
+            }
+        }
+
+        @Override
+        public void delete(String name) throws IOException {
+            try {
+                if (Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, path)
+                        && Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, path, name))
+                    Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, path, name);
+            } catch (Win32Exception | UnsatisfiedLinkError | NoClassDefFoundError e) {
+                throw new IOException("Registry delete failed: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    /** HKCU StartupApproved\Run through JNA; only the GameOrbit value is ever read, written or removed. */
+    static final class WindowsApprovalKey implements ApprovalKey {
+        private final String path;
+
+        WindowsApprovalKey(String path) {
+            this.path = path;
+        }
+
+        @Override
+        public byte[] read(String name) throws IOException {
+            try {
+                if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, path)
+                        || !Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, path, name)) return null;
+                Object value = Advapi32Util.registryGetValue(WinReg.HKEY_CURRENT_USER, path, name);
+                return value instanceof byte[] bytes ? bytes : new byte[0];
+            } catch (Win32Exception | UnsatisfiedLinkError | NoClassDefFoundError e) {
+                throw new IOException("Registry read failed: " + e.getMessage(), e);
+            }
+        }
+
+        @Override
+        public void write(String name, byte[] data) throws IOException {
+            try {
+                if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, path))
+                    Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, path);
+                Advapi32Util.registrySetBinaryValue(WinReg.HKEY_CURRENT_USER, path, name, data);
             } catch (Win32Exception | UnsatisfiedLinkError | NoClassDefFoundError e) {
                 throw new IOException("Registry write failed: " + e.getMessage(), e);
             }

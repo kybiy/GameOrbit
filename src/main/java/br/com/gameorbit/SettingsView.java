@@ -291,8 +291,61 @@ final class SettingsView {
                 connStatus
         );
 
-        page.getChildren().addAll(look, startupPanel(app), library, updates, catalog, data, button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
+        page.getChildren().addAll(look, startupPanel(app), library, updates, catalog, data, backupsPanel(app), button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
         return scroll(page);
+    }
+
+    /**
+     * Automatic backups next to the database ({@link Backups}): counts, space and a confirmed
+     * cleanup that only removes pre-restore copies beyond the most recent ones.
+     */
+    static VBox backupsPanel(MainWindow app) {
+        VBox box = panel(app.i18n.t("settings.backups"));
+        box.setId("backups-panel");
+        Label policy = label(app.i18n.t("settings.backups.policy", Backups.KEEP_ROUTINE), "muted");
+        policy.setWrapText(true);
+        Label routine = label(app.i18n.t("settings.backups.loading"), "");
+        routine.setId("backups-routine");
+        routine.setWrapText(true);
+        Label kept = label("", "muted");
+        kept.setId("backups-kept");
+        kept.setWrapText(true);
+        var last = new java.util.concurrent.atomic.AtomicReference<Backups.Summary>();
+        Button clean = button(app.i18n.t("settings.backups.clean"), null, "quiet", () -> {});
+        clean.setId("backups-clean");
+        clean.setDisable(true);
+        Runnable refresh = () -> app.work(() -> {
+            Backups.Summary s = app.library.backups();
+            javafx.application.Platform.runLater(() -> {
+                last.set(s);
+                routine.setText(app.i18n.t("settings.backups.routine", s.count(Backups.Kind.ROUTINE),
+                        app.i18n.formatBytes(s.bytes(Backups.Kind.ROUTINE))));
+                int critical = s.count(Backups.Kind.MIGRATION) + s.count(Backups.Kind.RECOVERY);
+                long criticalBytes = s.bytes(Backups.Kind.MIGRATION) + s.bytes(Backups.Kind.RECOVERY);
+                kept.setText(app.i18n.t("settings.backups.kept", critical, app.i18n.formatBytes(criticalBytes),
+                        s.count(Backups.Kind.OTHER), app.i18n.formatBytes(s.bytes(Backups.Kind.OTHER))));
+                clean.setDisable(s.removable().isEmpty());
+            });
+        });
+        clean.setOnAction(e -> {
+            Backups.Summary s = last.get();
+            if (s == null || s.removable().isEmpty()) return;
+            if (!app.actions.confirm(br.com.gameorbit.ui.GameOrbitDialog.Kind.WARNING, "warning",
+                    app.i18n.t("settings.backups.clean"),
+                    app.i18n.t("settings.backups.cleanConfirm", s.removable().size(), app.i18n.formatBytes(s.removableBytes()), Backups.KEEP_ROUTINE),
+                    app.i18n.t("settings.backups.cleanAction"), false)) return;
+            clean.setDisable(true);
+            app.work(() -> {
+                Backups.Cleanup r = app.library.pruneBackups();
+                javafx.application.Platform.runLater(() -> app.message(r.failed() == 0
+                        ? app.i18n.t("settings.backups.cleaned", r.removed(), app.i18n.formatBytes(r.bytes()))
+                        : app.i18n.t("settings.backups.cleanedPartial", r.removed(), r.failed())));
+                refresh.run();
+            });
+        });
+        refresh.run();
+        box.getChildren().addAll(policy, routine, kept, clean);
+        return box;
     }
 
     private static void export(MainWindow app, String type) {
@@ -409,10 +462,13 @@ final class SettingsView {
         note.managedProperty().bind(note.visibleProperty());
         Runnable refresh = () -> {
             StartupRegistration.State state = registration.state();
-            withWindows.setSelected(state == StartupRegistration.State.ENABLED);
+            // Checked only when Windows will really start GameOrbit (an entry turned off in Task Manager shows unchecked).
+            withWindows.setSelected(state == StartupRegistration.State.ENABLED || state == StartupRegistration.State.ENABLED_UNVERIFIED);
             withWindows.setDisable(state == StartupRegistration.State.UNSUPPORTED);
             String text = switch (state) {
                 case UNSUPPORTED -> app.i18n.t("settings.startup.unsupported");
+                case DISABLED_BY_WINDOWS -> app.i18n.t("settings.startup.disabledByWindows");
+                case ENABLED_UNVERIFIED -> app.i18n.t("settings.startup.approvalUnknown");
                 case OTHER_COPY -> app.i18n.t("settings.startup.otherCopy",
                         registration.registeredExecutable().map(Path::toString).orElse("—"));
                 case STALE -> app.i18n.t("settings.startup.stale");

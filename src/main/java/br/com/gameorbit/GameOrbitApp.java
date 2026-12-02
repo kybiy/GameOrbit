@@ -110,9 +110,7 @@ public final class GameOrbitApp extends Application {
         }
         startupFinished = true;
         if (startupError != null) {
-            if (splash != null) splash.closeImmediately();
-            showStartupErrorDialog(startupError);
-            Platform.exit();
+            failStartup(splash, startupError);
             return;
         }
 
@@ -139,10 +137,25 @@ public final class GameOrbitApp extends Application {
             });
             hold.play();
         } catch (Exception e) {
-            if (splash != null) splash.closeImmediately();
-            showStartupErrorDialog(startupI18n.t("startup.openError", startupI18n.describe(e)));
-            Platform.exit();
+            failStartup(splash, startupI18n.t("startup.openError", startupI18n.describe(e)));
         }
+    }
+
+    /**
+     * Shows the startup error and exits. This can be reached from the splash animation's finish
+     * handler, where a modal dialog is not allowed (showAndWait throws during animation/layout and
+     * the app would stay alive without any window, holding the instance lock), so the dialog is
+     * opened on a later turn of the FX event loop.
+     */
+    private void failStartup(SplashScreen splash, String message) {
+        if (splash != null) splash.closeImmediately();
+        Platform.runLater(() -> {
+            try {
+                showStartupErrorDialog(message);
+            } finally {
+                Platform.exit();
+            }
+        });
     }
 
     private static void progress(SplashScreen splash, double value) {

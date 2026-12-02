@@ -33,7 +33,7 @@ secrets.*
 settings-local.*
 *.local.properties
 
-# Resultados brutos de medi??o e configura??o local de agentes
+# Resultados brutos de medição e configuração local de agentes
 docs/performance/results-*/
 docs/performance/baseline-*/
 .claude/

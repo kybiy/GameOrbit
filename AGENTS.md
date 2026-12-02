@@ -14,6 +14,7 @@ Regras para qualquer agente de código neste repositório. Curto de propósito: 
 | Objetivo | Comando |
 |---|---|
 | Testes (saída filtrada) | `.\scripts\test.ps1` · um teste: `-Test LibraryTest` · com UI: `-Ui` · verify completo: `-Full` |
+| Cobertura (JaCoCo, após `-Full`) | `.\scripts\coverage.ps1` (relatório em `target\site\jacoco\index.html`) |
 | Erros de um log | `.\scripts\log-errors.ps1 <arquivo>` |
 | Executar o app | `mvn javafx:run` |
 | Pacote Windows | `.\build-windows.ps1` |

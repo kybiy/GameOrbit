@@ -2,7 +2,10 @@
     [string]$ReleaseVersion = "",
     [switch]$PortableOnly,
     [string]$OutputDir = "",
-    [switch]$SkipMavenBuild
+    [switch]$SkipMavenBuild,
+    # Repackages an existing app-image (e.g. after its GameOrbit.exe was signed): portable ZIP,
+    # installer and SHA256SUMS only, no Maven, jlink or new app-image. Used by release.yml.
+    [string]$FromAppImage = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,10 +70,19 @@ if ($JavaVersionLine -match '"(\d+)') {
 }
 Write-Host "JDK ativo         : $JavaVersionLine"
 
+if ($FromAppImage) {
+    $FromAppImage = (Resolve-Path $FromAppImage -ErrorAction SilentlyContinue).Path
+    if (-not $FromAppImage -or -not (Test-Path (Join-Path $FromAppImage "GameOrbit.exe"))) {
+        Fail "-FromAppImage deve apontar para a pasta GameOrbit de um app-image (com GameOrbit.exe)."
+    }
+}
+
 # 3. Verify Maven
 $MvnCmd = $null
 $MvnInPath = Get-Command mvn -ErrorAction SilentlyContinue
-if ($MvnInPath) {
+if ($FromAppImage) {
+    $MvnCmd = "(não usado: -FromAppImage)"
+} elseif ($MvnInPath) {
     $MvnCmd = $MvnInPath.Source
 } elseif (Test-Path "C:\Program Files\Apache NetBeans\java\maven\bin\mvn.cmd") {
     $MvnCmd = "C:\Program Files\Apache NetBeans\java\maven\bin\mvn.cmd"
@@ -111,7 +123,9 @@ if (-not (Test-Path $IconPath)) {
 }
 
 # 6. Run tests and Maven package (-SkipMavenBuild reuses target/ from a verify that just ran)
-if ($SkipMavenBuild) {
+if ($FromAppImage) {
+    Write-Host "`n[1/5] Reempacotando o app-image existente: $FromAppImage" -ForegroundColor Yellow
+} elseif ($SkipMavenBuild) {
     Write-Host "`n[1/5] Reutilizando artefatos existentes em target/ (-SkipMavenBuild)..." -ForegroundColor Yellow
 } else {
     Write-Host "`n[1/5] Executando testes e compilando com Maven..." -ForegroundColor Yellow
@@ -121,28 +135,30 @@ if ($SkipMavenBuild) {
     }
 }
 
-$MainJar = Join-Path $RepoRoot "target\gameorbit-$PomVersion.jar"
-$LibDir = Join-Path $RepoRoot "target\lib"
-if (-not (Test-Path $MainJar) -or -not (Test-Path $LibDir)) {
-    Fail "Artefatos esperados não encontrados em target/ após mvn clean package."
-}
+if (-not $FromAppImage) {
+    $MainJar = Join-Path $RepoRoot "target\gameorbit-$PomVersion.jar"
+    $LibDir = Join-Path $RepoRoot "target\lib"
+    if (-not (Test-Path $MainJar) -or -not (Test-Path $LibDir)) {
+        Fail "Artefatos esperados não encontrados em target/ após mvn clean package."
+    }
 
-# 7. Prepare clean jpackage input directory (JAR + runtime libs only)
-$InputDir = Join-Path $RepoRoot "target\jpackage-input"
-$InputLibDir = Join-Path $InputDir "lib"
-if (Test-Path $InputDir) { Remove-Item $InputDir -Recurse -Force }
-New-Item -ItemType Directory -Path $InputLibDir -Force | Out-Null
-Copy-Item $MainJar -Destination $InputDir
-Copy-Item (Join-Path $LibDir "*.jar") -Destination $InputLibDir
+    # 7. Prepare clean jpackage input directory (JAR + runtime libs only)
+    $InputDir = Join-Path $RepoRoot "target\jpackage-input"
+    $InputLibDir = Join-Path $InputDir "lib"
+    if (Test-Path $InputDir) { Remove-Item $InputDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $InputLibDir -Force | Out-Null
+    Copy-Item $MainJar -Destination $InputDir
+    Copy-Item (Join-Path $LibDir "*.jar") -Destination $InputLibDir
 
-# 8. Build minimal Java runtime via jlink
-$RuntimeDir = Join-Path $RepoRoot "target\runtime"
-if (Test-Path $RuntimeDir) { Remove-Item $RuntimeDir -Recurse -Force }
-Write-Host "`n[2/5] Gerando runtime Java otimizado via jlink..." -ForegroundColor Yellow
-$Modules = "java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.ec,jdk.management,jdk.unsupported"
-& jlink --add-modules $Modules --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output $RuntimeDir
-if ($LASTEXITCODE -ne 0) {
-    Fail "Falha ao executar jlink (código $LASTEXITCODE)."
+    # 8. Build minimal Java runtime via jlink
+    $RuntimeDir = Join-Path $RepoRoot "target\runtime"
+    if (Test-Path $RuntimeDir) { Remove-Item $RuntimeDir -Recurse -Force }
+    Write-Host "`n[2/5] Gerando runtime Java otimizado via jlink..." -ForegroundColor Yellow
+    $Modules = "java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.ec,jdk.management,jdk.unsupported"
+    & jlink --add-modules $Modules --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output $RuntimeDir
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Falha ao executar jlink (código $LASTEXITCODE)."
+    }
 }
 
 # 9. Prepare dist directory
@@ -158,23 +174,28 @@ if (Test-Path $DistDir) { Remove-Item $DistDir -Recurse -Force }
 New-Item -ItemType Directory -Path $AppImageDest -Force | Out-Null
 
 # 10. Generate app-image (portable base, no console window)
-Write-Host "`n[3/5] Gerando app-image portátil via jpackage..." -ForegroundColor Yellow
-& jpackage `
-    --type app-image `
-    --name "GameOrbit" `
-    --app-version $NumericVersion `
-    --vendor "kybiy" `
-    --description "Universal Game Library & Playtime Tracker" `
-    --icon $IconPath `
-    --input $InputDir `
-    --main-jar "gameorbit-$PomVersion.jar" `
-    --main-class "br.com.gameorbit.Main" `
-    --java-options "-Xms16m" `
-    --java-options "-XX:+UseSerialGC" `
-    --runtime-image $RuntimeDir `
-    --dest $AppImageDest
-if ($LASTEXITCODE -ne 0) {
-    Fail "Falha ao gerar app-image com jpackage (código $LASTEXITCODE)."
+if ($FromAppImage) {
+    Write-Host "`n[3/5] Copiando o app-image existente (sem jlink nem novo app-image)..." -ForegroundColor Yellow
+    Copy-Item $FromAppImage -Destination (Join-Path $AppImageDest "GameOrbit") -Recurse
+} else {
+    Write-Host "`n[3/5] Gerando app-image portátil via jpackage..." -ForegroundColor Yellow
+    & jpackage `
+        --type app-image `
+        --name "GameOrbit" `
+        --app-version $NumericVersion `
+        --vendor "kybiy" `
+        --description "Universal Game Library & Playtime Tracker" `
+        --icon $IconPath `
+        --input $InputDir `
+        --main-jar "gameorbit-$PomVersion.jar" `
+        --main-class "br.com.gameorbit.Main" `
+        --java-options "-Xms16m" `
+        --java-options "-XX:+UseSerialGC" `
+        --runtime-image $RuntimeDir `
+        --dest $AppImageDest
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Falha ao gerar app-image com jpackage (código $LASTEXITCODE)."
+    }
 }
 
 $BuiltAppImage = Join-Path $AppImageDest "GameOrbit"
@@ -234,14 +255,10 @@ if (-not $PortableOnly) {
     Write-Host "`n[5/5] Modo -PortableOnly ativo: instalador .exe ignorado." -ForegroundColor Yellow
 }
 
-# 13. Generate SHA256SUMS.txt
+# 13. Generate SHA256SUMS.txt (the release workflow reruns the same script after signing)
+& (Join-Path $RepoRoot "scripts\write-checksums.ps1") -Dist $DistDir
+if (-not $?) { Fail "Falha ao gerar SHA256SUMS.txt." }
 $SumsPath = Join-Path $DistDir "SHA256SUMS.txt"
-$HashLines = foreach ($file in $Artifacts) {
-    $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $(Split-Path $file -Leaf)"
-}
-$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllLines($SumsPath, $HashLines, $Utf8NoBom)
 
 Write-Host "`n=== Distribuição gerada com sucesso ===" -ForegroundColor Green
 Get-ChildItem @($Artifacts + @($SumsPath, $ExePath)) | ForEach-Object {

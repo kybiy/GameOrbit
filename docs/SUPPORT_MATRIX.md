@@ -1,7 +1,7 @@
 # Matriz de suporte / Support matrix — GameOrbit
 
 > Base: branch `feat/alpha4-reliability`, versão `0.1.0-alpha.4`, 2026-11-30.
-> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/ALPHA4_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
+> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
 > *Real validation lists only what the maintainer recorded in those files. "Not recorded" means no real-world test was documented, not that the feature fails.*
 
 ## Português (Brasil)

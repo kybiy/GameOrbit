@@ -48,20 +48,24 @@ final class GameDatabase {
         config.enforceForeignKeys(true);config.setBusyTimeout(5000);
         return config.createConnection("jdbc:sqlite:" + file.toAbsolutePath());
     }
-    void export(Path destination)throws IOException {
+    void export(Path destination)throws IOException { export(destination,0); }
+    /** Sanitized full copy; a non-zero {@code mark} goes into its SQLite header (see {@link Backups}). */
+    void export(Path destination,int mark)throws IOException {
         try(Connection source=connect();var vacuum=source.prepareStatement("VACUUM INTO ?")){
             vacuum.setString(1,destination.toString());vacuum.execute();
             try(Connection copy=DriverManager.getConnection("jdbc:sqlite:"+destination);var sql=copy.createStatement()){
                 sql.execute("PRAGMA secure_delete=ON");
                 sql.executeUpdate("DELETE FROM setting WHERE name='gridDbKey'");
                 sql.execute("VACUUM");
+                if(mark!=0)Backups.mark(copy,mark);
                 try(var result=sql.executeQuery("PRAGMA integrity_check")){
                     if(!result.next()||!"ok".equals(result.getString(1)))throw new UserMessageException("error.backup.invalid", "Invalid backup");
                 }
             }
         }catch(SQLException e){throw new UserMessageException("error.backup.failed", "Backup failed", e);}
     }
-    void restore(Path source,Path safety)throws IOException{
+    void restore(Path source,Path safety)throws IOException{ restore(source,safety,0); }
+    void restore(Path source,Path safety,int safetyMark)throws IOException{
         if(!Files.isRegularFile(source)||Files.isSameFile(file,source))throw new UserMessageException("error.backup.invalid", "Invalid backup source");
         try(Connection c=connect();var sql=c.createStatement();var attach=c.prepareStatement("ATTACH DATABASE ? AS incoming")){
             sql.execute("PRAGMA trusted_schema=OFF");
@@ -74,7 +78,7 @@ final class GameDatabase {
             try(var r=sql.executeQuery("SELECT count(*) FROM pragma_table_list WHERE schema='incoming' AND type='table' AND name IN ('game','session','setting')")){
                 if(!r.next()||r.getInt(1)!=3)throw new UserMessageException("error.backup.invalid", "Missing GameOrbit tables");
             }
-            export(safety);
+            export(safety,safetyMark);
             sql.executeUpdate("DELETE FROM session");sql.executeUpdate("DELETE FROM game");
             sql.executeUpdate("DELETE FROM setting WHERE name<>'gridDbKey'");
             sql.executeUpdate("INSERT INTO game SELECT id,name,platform,folder,exe,uri,installed,monitor,seconds,favorite FROM incoming.game");
