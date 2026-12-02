@@ -50,6 +50,7 @@ flowchart LR
 | `br.com.gameorbit.service.diagnostics` | Logger sanitizado, relatório de diagnóstico, inspeção por plataforma e de processos. |
 | `br.com.gameorbit.service.i18n` | `LocalizationService` (ResourceBundles, formatação regional, tradução de erros). |
 | `br.com.gameorbit.service.update` | Verificador de atualizações, versões e canais. |
+| `br.com.gameorbit.directlaunch` | Inicialização direta experimental (desligada por padrão): `DirectLaunchService` (uma tentativa por vez, timeout, cancelamento, confirmação pelo monitor), `LauncherAutomation` (decisão sobre uma árvore de acessibilidade), `MinecraftLauncherAutomation`, ponte `AccessibilityBridge`/`WindowsMsaa` e `MinecraftLauncherSettings`. Ver `docs/DIRECT_LAUNCH.md`. |
 | `src/main/resources` | `css/gameorbit.css` (temas), `i18n/messages*.properties` (textos), `catalog/` (catálogo de capas verificado). |
 
 O pacote raiz é plano de propósito: as classes do núcleo colaboram muito entre si e usam visibilidade de pacote para não expor detalhes. As subpastas `service` e `ui` só contêm código sem dependência das telas principais.
@@ -206,6 +207,7 @@ flowchart LR
 | Chave do SteamGridDB | `Credential` | DPAPI (`Crypt32Util`) |
 | Barra de título escura | `WindowsCaption` | DWM |
 | Abrir jogos por protocolo | `Launcher` | `ShellExecuteW` |
+| Botão Jogar do Minecraft Launcher (experimental, opt-in) | `directlaunch.WindowsMsaa` | `oleacc.AccessibleObjectFromWindow` + `IAccessible.accDoDefaultAction` (MSAA público) |
 
 Nenhuma chamada lê memória de outros processos, injeta código ou interfere em anti-cheat.
 

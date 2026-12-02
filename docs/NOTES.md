@@ -36,8 +36,14 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - 2026-12-02 — Backups: só `before-restore-<uuid>.db` com marca `application_id` (ou tabelas do GameOrbit, cópias antigas) são removíveis; mantém 5; migração, recuperação, manuais e desconhecidos nunca — `docs/dev/ALPHA5_PROGRESS.md`.
 - 2026-12-02 — Minecraft: exclusões só por classe principal, nome do `-jar` e argumentos de servidor (tokens), nunca por pastas.
 
+- 2026-12-02 — Inicialização direta (experimental, opt-in, só Minecraft Java): MSAA (`accDoDefaultAction`), não UIA — o CEF do launcher não expõe InvokePattern. Exige `force-renderer-accessibility` em `additionalCEFOptions` (o argumento de linha de comando é ignorado). Um único acionamento; sucesso só quando o monitor vê o jogo. Riot e Loading Bay sem automação. O launcher regrava as opções ao fechar: desligar com ele aberto deixa a remoção pendente (`directLaunch.minecraft.cleanup`). Detalhes: `docs/DIRECT_LAUNCH.md`.
+- 2026-12-02 — Inicialização direta: o "Carregando" do launcher é uma alert MSAA passiva (BUSY); só diálogo/alert com controles interrompe, o resto espera. Validado de ponta a ponta no launcher real (Play +10,7 s, jogo confirmado +13,7 s) e manualmente pelo mantenedor com o portátil de teste.
+- 2026-12-02 — Pacotes: `build-windows.ps1` falha antes de apagar o destino se algum processo roda dele ou algum arquivo está bloqueado (`scripts/dist-guard.ps1`). `scripts/build-portable-staged.ps1` gera em `<destino>.staging-*`, confere verify-dist + SHA256SUMS + cada arquivo do app-image idêntico no ZIP + runtime/DLLs/cfg/jars, e só então troca.
+- 2026-12-02 — `MinecraftJavaTest` (processo real): o stub roda com classpath próprio na pasta temporária e as asserções de sessão usam o PID do próprio teste (independe de um Minecraft real aberto).
+
 ## Pendências
 - Workflows ainda não executados no GitHub (sintaxe YAML e WiX no runner só confirmados lá).
 - SignPath: confirmar com a SignPath a elegibilidade de projeto com um único mantenedor.
 - Bandeja não devolve heap ao SO (SerialGC); avaliar só se for prioridade.
 - Relatório JSON do diagnóstico exporta CPU em cálculo como -2.
+- Inicialização direta: confirmar nomes em inglês ("PLAY") num launcher em inglês.

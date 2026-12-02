@@ -291,7 +291,7 @@ final class SettingsView {
                 connStatus
         );
 
-        page.getChildren().addAll(look, startupPanel(app), library, updates, catalog, data, backupsPanel(app), button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
+        page.getChildren().addAll(look, startupPanel(app), library, directLaunchPanel(app), updates, catalog, data, backupsPanel(app), button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
         return scroll(page);
     }
 
@@ -501,6 +501,54 @@ final class SettingsView {
                 line(app.i18n.t("settings.startup.minimized"), minimized),
                 hint
         );
+        return box;
+    }
+
+    /**
+     * "Direct game launch" (experimental, off by default): Minecraft only. Turning it on adds one CEF
+     * option to the official launcher's settings (kept backed up) and asks before doing it; turning
+     * it off removes only that option. No option exists for other launchers.
+     */
+    static VBox directLaunchPanel(MainWindow app) {
+        VBox box = panel(app.i18n.t("settings.directLaunch"));
+        box.setId("direct-launch-panel");
+        app.finishDirectLaunchCleanup();
+        var settings = app.minecraftLauncherSettings;
+        CheckBox minecraft = new CheckBox();
+        minecraft.setId("direct-launch-minecraft");
+        boolean supported = com.sun.jna.Platform.isWindows() && settings != null && settings.available();
+        minecraft.setSelected(supported && app.flag(MainWindow.DIRECT_LAUNCH_MINECRAFT, false));
+        minecraft.setDisable(!supported && !minecraft.isSelected());
+        Label note = label(app.i18n.t("settings.directLaunch.unavailable"), "muted");
+        note.setWrapText(true);
+        note.managedProperty().bind(note.visibleProperty());
+        note.setVisible(!supported);
+        minecraft.setOnAction(e -> {
+            boolean wanted = minecraft.isSelected();
+            if (wanted && !app.actions.confirm(br.com.gameorbit.ui.GameOrbitDialog.Kind.WARNING, "warning",
+                    app.i18n.t("settings.directLaunch.minecraft"), app.i18n.t("settings.directLaunch.confirm"),
+                    app.i18n.t("settings.directLaunch.confirmAction"), false)) {
+                minecraft.setSelected(false);
+                return;
+            }
+            try {
+                if (wanted) settings.enable(); else settings.disable();
+                app.prefer(MainWindow.DIRECT_LAUNCH_MINECRAFT, String.valueOf(wanted));
+                // An open launcher writes its in-memory options back when it closes: finish the removal later.
+                boolean launcherOpen = !wanted && MainWindow.minecraftLauncherRunning();
+                app.prefer(MainWindow.DIRECT_LAUNCH_CLEANUP, String.valueOf(launcherOpen));
+                app.logger.info("DirectLaunch", "Minecraft direct launch " + (wanted ? "enabled" : "disabled"));
+                if (wanted) app.message(app.i18n.t("settings.directLaunch.reopen"));
+                else if (launcherOpen) app.message(app.i18n.t("settings.directLaunch.closeLauncher"));
+            } catch (IOException | RuntimeException ex) {
+                app.logger.warn("DirectLaunch", "Launcher settings not changed: " + ex.getClass().getSimpleName());
+                minecraft.setSelected(!wanted);
+                app.message(app.i18n.t("settings.directLaunch.writeError"));
+            }
+        });
+        Label hint = label(app.i18n.t("settings.directLaunch.minecraftHint"), "muted");
+        hint.setWrapText(true);
+        box.getChildren().addAll(line(app.i18n.t("settings.directLaunch.minecraft"), minecraft), hint, note);
         return box;
     }
 

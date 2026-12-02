@@ -80,18 +80,27 @@ public final class MainWindow {
     StartupRegistration startup = StartupRegistration.forCurrentProcess();
     /** Clock of the Statistics page (local time zone); replaceable in tests. */
     java.time.Clock clock = java.time.Clock.systemDefaultZone();
+    /** Experimental direct launch (setting "directLaunch.minecraft", off by default); replaceable in tests. */
+    br.com.gameorbit.directlaunch.DirectLaunchService directLaunch;
+    /** The official Minecraft Launcher's settings file; replaceable so tests never touch the real one. */
+    br.com.gameorbit.directlaunch.MinecraftLauncherSettings minecraftLauncherSettings;
     MainWindow(Stage stage, Library library, Path data) {
         showRequest=data.resolve("show-window.request");
+        Path launcherSettings = br.com.gameorbit.directlaunch.MinecraftLauncherSettings.defaultFile();
+        minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(launcherSettings,
+                data.resolve("backups").resolve("minecraft-launcher_settings.original.json"));
         this.stage = stage;
         this.library = library;
         this.i18n = new LocalizationService(LanguagePreference.fromCode(library.setting("language", "system")));
         this.tracker = new Playtime(library);
+        this.directLaunch = new br.com.gameorbit.directlaunch.DirectLaunchService(() -> tracker.sessions().keySet());
         NetworkPolicy.offline(Boolean.parseBoolean(library.setting("offline","false")));
         this.art = new Artwork(data);
         this.art.limit(Integer.parseInt(library.setting("cacheMb", "256")));
         this.art.setGridDbKeySupplier(() -> library.setting("gridDbKey", ""));
         this.art.setSteamRootsSupplier(() -> SteamDetector.steamRoots(customSearchDirs()));
         this.logger = new AppLogger(data);
+        directLaunch.log(step -> logger.info("DirectLaunch", step));
         this.logger.info("App", "GameOrbit initialized (v" + AppVersion.CURRENT + ")");
         this.diagnosticsService = new DiagnosticsService(library, tracker, art, logger, PLATFORMS);
         this.diagnosticsService.setCustomSearchDirs(this::customSearchDirs);
@@ -236,6 +245,38 @@ public final class MainWindow {
 
     boolean flag(String key, boolean fallback) {
         return Boolean.parseBoolean(library.setting(key, Boolean.toString(fallback)));
+    }
+
+    static final String DIRECT_LAUNCH_MINECRAFT = "directLaunch.minecraft";
+    /** Set when the option was turned off while the launcher was open (it rewrites its settings on exit). */
+    static final String DIRECT_LAUNCH_CLEANUP = "directLaunch.minecraft.cleanup";
+
+    /** The official Minecraft Launcher process (not the game, which is javaw.exe). */
+    static boolean minecraftLauncherRunning() {
+        return com.sun.jna.Platform.isWindows() && WindowsProcessApi.snapshotWindowsProcessNames().values().stream()
+                .anyMatch(n -> n.equalsIgnoreCase("Minecraft.exe"));
+    }
+
+    /**
+     * Finishes turning direct launch off: removes GameOrbit's launcher option again if the launcher
+     * wrote it back when it closed. Only while the option is off and the launcher is not running.
+     */
+    void finishDirectLaunchCleanup() {
+        if (!flag(DIRECT_LAUNCH_CLEANUP, false) || flag(DIRECT_LAUNCH_MINECRAFT, false) || minecraftLauncherSettings == null) return;
+        if (minecraftLauncherRunning()) return;
+        try {
+            minecraftLauncherSettings.disable();
+            prefer(DIRECT_LAUNCH_CLEANUP, "false");
+            logger.info("DirectLaunch", "Launcher option removed after the launcher closed");
+        } catch (java.io.IOException e) {
+            logger.warn("DirectLaunch", "Launcher option not removed: " + e.getClass().getSimpleName());
+        }
+    }
+
+    /** The direct-launch integration for this game, only when the user turned it on (Windows only). */
+    Optional<br.com.gameorbit.directlaunch.LauncherAutomation> directLaunchFor(Game g) {
+        if (g == null || !com.sun.jna.Platform.isWindows() || !flag(DIRECT_LAUNCH_MINECRAFT, false)) return Optional.empty();
+        return directLaunch.automationFor(g.id());
     }
 
     void prefer(String key, String value) {
