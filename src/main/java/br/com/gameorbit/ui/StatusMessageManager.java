@@ -116,6 +116,8 @@ public final class StatusMessageManager {
     private final StackPane iconHolder;
     private final Label label;
     private final Tooltip tooltip;
+    private final javafx.scene.control.Hyperlink action;
+    private Runnable actionHandler;
 
     private final Map<String, PendingLaunch> pendingLaunches = new LinkedHashMap<>();
     private String latestPendingGameId;
@@ -171,7 +173,13 @@ public final class StatusMessageManager {
             this.label.setTooltip(this.tooltip);
             HBox.setHgrow(this.label, Priority.ALWAYS);
 
-            this.container = new HBox(7, this.spinner, this.iconHolder, this.label);
+            this.action = new javafx.scene.control.Hyperlink();
+            this.action.setId("status-action");
+            this.action.setVisible(false);
+            this.action.setManaged(false);
+            this.action.setOnAction(e -> { Runnable r = actionHandler; hideAction(); if (r != null) r.run(); });
+
+            this.container = new HBox(7, this.spinner, this.iconHolder, this.label, this.action);
             this.container.getStyleClass().add("status-msg-box");
             this.container.setAlignment(Pos.CENTER_LEFT);
             this.container.setMaxWidth(Double.MAX_VALUE);
@@ -181,6 +189,7 @@ public final class StatusMessageManager {
             this.iconHolder = null;
             this.label = null;
             this.tooltip = null;
+            this.action = null;
             this.container = null;
         }
     }
@@ -221,10 +230,48 @@ public final class StatusMessageManager {
         show(Type.ERROR, textSupplier, errorHold);
     }
 
+    /** Loading message with one action link (e.g. "Cancel"); any later message removes the link. */
+    public void showLoading(Supplier<String> textSupplier, String actionLabel, Runnable onAction) {
+        show(Type.LOADING, textSupplier, null);
+        if (disposed) return;
+        actionHandler = onAction;
+        if (action != null) {
+            action.setText(actionLabel);
+            action.setVisible(true);
+            action.setManaged(true);
+        }
+    }
+
+    /** Direct launch: success comes only from the game itself (the launcher window is not "opened"). */
+    public void beginDirectLaunch(Game game, Supplier<String> textSupplier, String actionLabel, Runnable onAction) {
+        if (disposed || game == null) return;
+        PendingLaunch prior = pendingLaunches.remove(game.id());
+        if (prior != null && prior.timeoutHandle != null) prior.timeoutHandle.cancel();
+        pendingLaunches.put(game.id(), new PendingLaunch(game.id(), game.name(), ""));
+        latestPendingGameId = game.id();
+        showLoading(textSupplier, actionLabel, onAction);
+    }
+
+    /** Ends a pending launch without a message of its own (the caller shows the outcome). */
+    public boolean endLaunch(String gameId) {
+        PendingLaunch removed = pendingLaunches.remove(gameId);
+        if (removed != null && removed.timeoutHandle != null) removed.timeoutHandle.cancel();
+        return removed != null;
+    }
+
+    private void hideAction() {
+        actionHandler = null;
+        if (action != null) {
+            action.setVisible(false);
+            action.setManaged(false);
+        }
+    }
+
     public void show(Type type, Supplier<String> textSupplier, Duration holdDuration) {
         if (disposed) return;
         long mySeq = ++sequence;
         cancelActiveTimers();
+        hideAction();
 
         this.currentType = type == null ? Type.INFO : type;
         this.currentTextSupplier = textSupplier;
@@ -378,6 +425,7 @@ public final class StatusMessageManager {
 
     private void resetToNeutral() {
         activeHoldTimer = null;
+        hideAction();
         currentType = Type.INFO;
         currentTextSupplier = null;
         lastRenderedText = "";

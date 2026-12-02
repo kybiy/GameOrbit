@@ -793,6 +793,55 @@ final class WindowTest {
 
     @Test
     @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void directLaunchSettingIsOffByDefaultAndUndoesOnlyItsOption() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        Path launcherDir = Files.createDirectories(dir.resolve("minecraft-launcher"));
+        Path settingsFile = launcherDir.resolve("launcher_settings.json");
+        Files.writeString(settingsFile, "{\"additionalCEFOptions\": [\"disable-gpu\", \"force-renderer-accessibility\"]}");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> {
+                window.stage.show();
+                // Never the real %APPDATA% file in tests.
+                window.minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(settingsFile, launcherDir.resolve("backup.json"));
+                window.navigate(Page.SETTINGS);
+                CheckBox minecraft = (CheckBox) shown(window, "#direct-launch-minecraft");
+                assertFalse(minecraft.isSelected(), "off by default");
+                assertFalse(minecraft.isDisable());
+                assertFalse(window.flag(MainWindow.DIRECT_LAUNCH_MINECRAFT, false));
+
+                lib.settingValue(MainWindow.DIRECT_LAUNCH_MINECRAFT, "true");
+                window.navigate(Page.SETTINGS);
+                minecraft = (CheckBox) shown(window, "#direct-launch-minecraft");
+                assertTrue(minecraft.isSelected());
+                minecraft.fire(); // turning off asks nothing and removes only GameOrbit's option
+                assertEquals("false", lib.setting(MainWindow.DIRECT_LAUNCH_MINECRAFT, ""));
+                assertEquals("{\"additionalCEFOptions\": [\"disable-gpu\"]}", Files.readString(settingsFile));
+
+                // The launcher wrote the option back when it closed: removed again once it is no longer running.
+                if (!MainWindow.minecraftLauncherRunning()) {
+                    Files.writeString(settingsFile, "{\"additionalCEFOptions\": [\"disable-gpu\", \"force-renderer-accessibility\"]}");
+                    lib.settingValue(MainWindow.DIRECT_LAUNCH_CLEANUP, "true");
+                    window.navigate(Page.SETTINGS);
+                    assertEquals("false", lib.setting(MainWindow.DIRECT_LAUNCH_CLEANUP, ""));
+                    assertEquals("{\"additionalCEFOptions\": [\"disable-gpu\"]}", Files.readString(settingsFile));
+                }
+
+                window.minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(launcherDir.resolve("missing.json"), null);
+                window.navigate(Page.SETTINGS);
+                assertTrue(((CheckBox) shown(window, "#direct-launch-minecraft")).isDisable());
+                assertNotNull(findLabel(shown(window), window.i18n.t("settings.directLaunch.unavailable")));
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
     void startMinimizedStaysInTheTrayAndOpensOnRequest() throws Exception {
         Library lib = new Library(dir.resolve("library.properties"));
         lib.settingValue("update.auto", "false");

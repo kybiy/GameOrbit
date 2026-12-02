@@ -154,7 +154,12 @@ $DistDir = if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     Join-Path $RepoRoot $OutputDir
 }
 $AppImageDest = Join-Path $DistDir "app-image"
-if (Test-Path $DistDir) { Remove-Item $DistDir -Recurse -Force }
+if (Test-Path $DistDir) {
+    # Never delete a folder that is in use (running package, locked file): fail before touching anything.
+    . (Join-Path $RepoRoot "scripts\dist-guard.ps1")
+    try { Assert-FolderFree $DistDir } catch { Fail $_.Exception.Message }
+    Remove-Item $DistDir -Recurse -Force
+}
 New-Item -ItemType Directory -Path $AppImageDest -Force | Out-Null
 
 # 10. Generate app-image (portable base, no console window)
