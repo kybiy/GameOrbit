@@ -44,6 +44,132 @@ final class StartupRegistrationTest {
         }
     }
 
+    /** In-memory StartupApproved\Run key, with entries of other programs. */
+    static final class FakeApprovalKey implements StartupRegistration.ApprovalKey {
+        final Map<String, byte[]> values = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        boolean fail;
+
+        @Override public byte[] read(String name) throws IOException {
+            if (fail) throw new IOException("Access is denied");
+            return values.get(name);
+        }
+
+        @Override public void write(String name, byte[] data) throws IOException {
+            if (fail) throw new IOException("Access is denied");
+            values.put(name, data);
+        }
+
+        @Override public void delete(String name) throws IOException {
+            if (fail) throw new IOException("Access is denied");
+            values.remove(name);
+        }
+    }
+
+    /** Bytes read from a real Windows 11 StartupApproved\Run key (2026-12-02). */
+    static final byte[] WINDOWS_ENABLED = {2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    static final byte[] WINDOWS_DISABLED = {3, 0, 0, 0, (byte) 0x63, (byte) 0x93, (byte) 0x80, (byte) 0x86, (byte) 0xD3, 0x41, (byte) 0xDD, 1};
+
+    @Test
+    void windowsStartupSwitchFormatObservedOnWindows11() {
+        assertEquals(StartupRegistration.Approval.NONE, StartupRegistration.approvalOf(null), "never toggled = enabled");
+        assertEquals(StartupRegistration.Approval.ENABLED, StartupRegistration.approvalOf(WINDOWS_ENABLED));
+        assertEquals(StartupRegistration.Approval.DISABLED, StartupRegistration.approvalOf(WINDOWS_DISABLED));
+        assertEquals(StartupRegistration.Approval.UNKNOWN, StartupRegistration.approvalOf(new byte[0]));
+        assertEquals(StartupRegistration.Approval.UNKNOWN, StartupRegistration.approvalOf(new byte[]{6, 0, 0, 0}),
+                "formats not observed are not guessed");
+        assertEquals(StartupRegistration.Approval.UNKNOWN, StartupRegistration.approvalOf(new byte[]{7, 0, 0, 0}));
+        assertArrayEquals(WINDOWS_ENABLED, StartupRegistration.APPROVED_ENABLED);
+    }
+
+    @Test
+    void entryTurnedOffInWindowsIsReportedAndNeverReEnabledSilently() throws Exception {
+        FakeRunKey run = new FakeRunKey();
+        FakeApprovalKey approved = new FakeApprovalKey();
+        approved.values.put("Steam", WINDOWS_DISABLED.clone());
+        Path exe = exe("GameOrbit");
+        var startup = new StartupRegistration(run, approved, exe);
+        startup.enable();
+        assertEquals(StartupRegistration.State.ENABLED, startup.state());
+        assertNull(approved.values.get("GameOrbit"), "enabling a never-toggled entry writes no switch value");
+
+        approved.values.put("GameOrbit", WINDOWS_DISABLED.clone()); // user turns it off in Task Manager
+        assertEquals(StartupRegistration.State.DISABLED_BY_WINDOWS, startup.state());
+        assertEquals(StartupRegistration.Repair.NONE, startup.repair());
+        assertArrayEquals(WINDOWS_DISABLED, approved.values.get("GameOrbit"), "startup repair keeps Windows' choice");
+        Files.delete(exe);
+        Path moved = exe("Moved");
+        var after = new StartupRegistration(run, approved, moved);
+        assertEquals(StartupRegistration.Repair.REWRITTEN, after.repair(), "path repaired after moving");
+        assertArrayEquals(WINDOWS_DISABLED, approved.values.get("GameOrbit"), "...and still off");
+        assertEquals(StartupRegistration.State.DISABLED_BY_WINDOWS, after.state());
+
+        after.enable(); // the user turns it on again in GameOrbit
+        assertEquals(StartupRegistration.State.ENABLED, after.state());
+        assertArrayEquals(StartupRegistration.APPROVED_ENABLED, approved.values.get("GameOrbit"));
+        assertArrayEquals(WINDOWS_DISABLED, approved.values.get("Steam"), "other programs untouched");
+        assertEquals(1, run.values.size());
+
+        after.disable();
+        assertNull(run.values.get("GameOrbit"));
+        assertNull(approved.values.get("GameOrbit"), "our switch value is removed with the entry");
+        assertNotNull(approved.values.get("Steam"));
+    }
+
+    @Test
+    void unrecognizedOrUnreadableWindowsSwitch() throws Exception {
+        FakeRunKey run = new FakeRunKey();
+        FakeApprovalKey approved = new FakeApprovalKey();
+        var startup = new StartupRegistration(run, approved, exe("GameOrbit"));
+        startup.enable();
+        approved.values.put("GameOrbit", new byte[]{9, 9});
+        assertEquals(StartupRegistration.State.ENABLED_UNVERIFIED, startup.state());
+        startup.enable();
+        assertEquals(StartupRegistration.State.ENABLED, startup.state(), "turning on in GameOrbit writes the known enabled format");
+        approved.fail = true;
+        assertEquals(StartupRegistration.State.ERROR, startup.state());
+        assertThrows(IOException.class, startup::enable);
+    }
+
+    @Test
+    void anotherCopyKeepsItsWindowsSwitch() throws Exception {
+        FakeRunKey run = new FakeRunKey();
+        FakeApprovalKey approved = new FakeApprovalKey();
+        var installed = new StartupRegistration(run, approved, exe("Installed"));
+        var portable = new StartupRegistration(run, approved, exe("Portable"));
+        installed.enable();
+        approved.values.put("GameOrbit", WINDOWS_DISABLED.clone());
+        assertEquals(StartupRegistration.State.OTHER_COPY, portable.state());
+        portable.disable();
+        assertNotNull(run.values.get("GameOrbit"));
+        assertArrayEquals(WINDOWS_DISABLED, approved.values.get("GameOrbit"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void windowsSwitchAccessWorksOnATemporaryKey() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        String runPath = "Software\\GameOrbitTest-" + suffix + "\\Run";
+        String approvedPath = "Software\\GameOrbitTest-" + suffix + "\\StartupApproved\\Run";
+        try {
+            var approved = new StartupRegistration.WindowsApprovalKey(approvedPath);
+            var startup = new StartupRegistration(new StartupRegistration.WindowsRunKey(runPath), approved, exe("Temp Key"));
+            startup.enable();
+            approved.write("GameOrbit", WINDOWS_DISABLED.clone());
+            assertArrayEquals(WINDOWS_DISABLED, approved.read("GameOrbit"));
+            assertEquals(StartupRegistration.State.DISABLED_BY_WINDOWS, startup.state());
+            startup.enable();
+            assertArrayEquals(StartupRegistration.APPROVED_ENABLED, approved.read("GameOrbit"));
+            startup.disable();
+            assertNull(approved.read("GameOrbit"));
+        } finally {
+            Advapi32Util.registryDeleteKey(WinReg.HKEY_CURRENT_USER, "Software\\GameOrbitTest-" + suffix + "\\StartupApproved\\Run");
+            Advapi32Util.registryDeleteKey(WinReg.HKEY_CURRENT_USER, "Software\\GameOrbitTest-" + suffix + "\\StartupApproved");
+            Advapi32Util.registryDeleteKey(WinReg.HKEY_CURRENT_USER, "Software\\GameOrbitTest-" + suffix + "\\Run");
+            Advapi32Util.registryDeleteKey(WinReg.HKEY_CURRENT_USER, "Software\\GameOrbitTest-" + suffix);
+        }
+        assertFalse(Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, "Software\\GameOrbitTest-" + suffix));
+    }
+
     private Path exe(String folder) throws IOException {
         Path p = dir.resolve(folder).resolve("GameOrbit.exe");
         Files.createDirectories(p.getParent());

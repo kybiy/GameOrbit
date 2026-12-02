@@ -291,8 +291,61 @@ final class SettingsView {
                 connStatus
         );
 
-        page.getChildren().addAll(look, startupPanel(app), library, updates, catalog, data, button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
+        page.getChildren().addAll(look, startupPanel(app), library, directLaunchPanel(app), updates, catalog, data, backupsPanel(app), button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
         return scroll(page);
+    }
+
+    /**
+     * Automatic backups next to the database ({@link Backups}): counts, space and a confirmed
+     * cleanup that only removes pre-restore copies beyond the most recent ones.
+     */
+    static VBox backupsPanel(MainWindow app) {
+        VBox box = panel(app.i18n.t("settings.backups"));
+        box.setId("backups-panel");
+        Label policy = label(app.i18n.t("settings.backups.policy", Backups.KEEP_ROUTINE), "muted");
+        policy.setWrapText(true);
+        Label routine = label(app.i18n.t("settings.backups.loading"), "");
+        routine.setId("backups-routine");
+        routine.setWrapText(true);
+        Label kept = label("", "muted");
+        kept.setId("backups-kept");
+        kept.setWrapText(true);
+        var last = new java.util.concurrent.atomic.AtomicReference<Backups.Summary>();
+        Button clean = button(app.i18n.t("settings.backups.clean"), null, "quiet", () -> {});
+        clean.setId("backups-clean");
+        clean.setDisable(true);
+        Runnable refresh = () -> app.work(() -> {
+            Backups.Summary s = app.library.backups();
+            javafx.application.Platform.runLater(() -> {
+                last.set(s);
+                routine.setText(app.i18n.t("settings.backups.routine", s.count(Backups.Kind.ROUTINE),
+                        app.i18n.formatBytes(s.bytes(Backups.Kind.ROUTINE))));
+                int critical = s.count(Backups.Kind.MIGRATION) + s.count(Backups.Kind.RECOVERY);
+                long criticalBytes = s.bytes(Backups.Kind.MIGRATION) + s.bytes(Backups.Kind.RECOVERY);
+                kept.setText(app.i18n.t("settings.backups.kept", critical, app.i18n.formatBytes(criticalBytes),
+                        s.count(Backups.Kind.OTHER), app.i18n.formatBytes(s.bytes(Backups.Kind.OTHER))));
+                clean.setDisable(s.removable().isEmpty());
+            });
+        });
+        clean.setOnAction(e -> {
+            Backups.Summary s = last.get();
+            if (s == null || s.removable().isEmpty()) return;
+            if (!app.actions.confirm(br.com.gameorbit.ui.GameOrbitDialog.Kind.WARNING, "warning",
+                    app.i18n.t("settings.backups.clean"),
+                    app.i18n.t("settings.backups.cleanConfirm", s.removable().size(), app.i18n.formatBytes(s.removableBytes()), Backups.KEEP_ROUTINE),
+                    app.i18n.t("settings.backups.cleanAction"), false)) return;
+            clean.setDisable(true);
+            app.work(() -> {
+                Backups.Cleanup r = app.library.pruneBackups();
+                javafx.application.Platform.runLater(() -> app.message(r.failed() == 0
+                        ? app.i18n.t("settings.backups.cleaned", r.removed(), app.i18n.formatBytes(r.bytes()))
+                        : app.i18n.t("settings.backups.cleanedPartial", r.removed(), r.failed())));
+                refresh.run();
+            });
+        });
+        refresh.run();
+        box.getChildren().addAll(policy, routine, kept, clean);
+        return box;
     }
 
     private static void export(MainWindow app, String type) {
@@ -409,10 +462,13 @@ final class SettingsView {
         note.managedProperty().bind(note.visibleProperty());
         Runnable refresh = () -> {
             StartupRegistration.State state = registration.state();
-            withWindows.setSelected(state == StartupRegistration.State.ENABLED);
+            // Checked only when Windows will really start GameOrbit (an entry turned off in Task Manager shows unchecked).
+            withWindows.setSelected(state == StartupRegistration.State.ENABLED || state == StartupRegistration.State.ENABLED_UNVERIFIED);
             withWindows.setDisable(state == StartupRegistration.State.UNSUPPORTED);
             String text = switch (state) {
                 case UNSUPPORTED -> app.i18n.t("settings.startup.unsupported");
+                case DISABLED_BY_WINDOWS -> app.i18n.t("settings.startup.disabledByWindows");
+                case ENABLED_UNVERIFIED -> app.i18n.t("settings.startup.approvalUnknown");
                 case OTHER_COPY -> app.i18n.t("settings.startup.otherCopy",
                         registration.registeredExecutable().map(Path::toString).orElse("—"));
                 case STALE -> app.i18n.t("settings.startup.stale");
@@ -445,6 +501,54 @@ final class SettingsView {
                 line(app.i18n.t("settings.startup.minimized"), minimized),
                 hint
         );
+        return box;
+    }
+
+    /**
+     * "Direct game launch" (experimental, off by default): Minecraft only. Turning it on adds one CEF
+     * option to the official launcher's settings (kept backed up) and asks before doing it; turning
+     * it off removes only that option. No option exists for other launchers.
+     */
+    static VBox directLaunchPanel(MainWindow app) {
+        VBox box = panel(app.i18n.t("settings.directLaunch"));
+        box.setId("direct-launch-panel");
+        app.finishDirectLaunchCleanup();
+        var settings = app.minecraftLauncherSettings;
+        CheckBox minecraft = new CheckBox();
+        minecraft.setId("direct-launch-minecraft");
+        boolean supported = com.sun.jna.Platform.isWindows() && settings != null && settings.available();
+        minecraft.setSelected(supported && app.flag(MainWindow.DIRECT_LAUNCH_MINECRAFT, false));
+        minecraft.setDisable(!supported && !minecraft.isSelected());
+        Label note = label(app.i18n.t("settings.directLaunch.unavailable"), "muted");
+        note.setWrapText(true);
+        note.managedProperty().bind(note.visibleProperty());
+        note.setVisible(!supported);
+        minecraft.setOnAction(e -> {
+            boolean wanted = minecraft.isSelected();
+            if (wanted && !app.actions.confirm(br.com.gameorbit.ui.GameOrbitDialog.Kind.WARNING, "warning",
+                    app.i18n.t("settings.directLaunch.minecraft"), app.i18n.t("settings.directLaunch.confirm"),
+                    app.i18n.t("settings.directLaunch.confirmAction"), false)) {
+                minecraft.setSelected(false);
+                return;
+            }
+            try {
+                if (wanted) settings.enable(); else settings.disable();
+                app.prefer(MainWindow.DIRECT_LAUNCH_MINECRAFT, String.valueOf(wanted));
+                // An open launcher writes its in-memory options back when it closes: finish the removal later.
+                boolean launcherOpen = !wanted && MainWindow.minecraftLauncherRunning();
+                app.prefer(MainWindow.DIRECT_LAUNCH_CLEANUP, String.valueOf(launcherOpen));
+                app.logger.info("DirectLaunch", "Minecraft direct launch " + (wanted ? "enabled" : "disabled"));
+                if (wanted) app.message(app.i18n.t("settings.directLaunch.reopen"));
+                else if (launcherOpen) app.message(app.i18n.t("settings.directLaunch.closeLauncher"));
+            } catch (IOException | RuntimeException ex) {
+                app.logger.warn("DirectLaunch", "Launcher settings not changed: " + ex.getClass().getSimpleName());
+                minecraft.setSelected(!wanted);
+                app.message(app.i18n.t("settings.directLaunch.writeError"));
+            }
+        });
+        Label hint = label(app.i18n.t("settings.directLaunch.minecraftHint"), "muted");
+        hint.setWrapText(true);
+        box.getChildren().addAll(line(app.i18n.t("settings.directLaunch.minecraft"), minecraft), hint, note);
         return box;
     }
 

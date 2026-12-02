@@ -39,6 +39,15 @@ jobs:
         shell: pwsh
         run: mvn -B -ntp "-Dgameorbit.uiTest=true" clean verify
 
+      - name: Upload coverage report (JaCoCo)
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.run_id }}
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -117,12 +117,23 @@ final class GameActions {
         }
         String args = app.library.setting("args." + g.id(), "");
         String workDir = app.library.setting("work." + g.id(), "");
+        var direct = app.directLaunchFor(g);
+        if (direct.isPresent()) {
+            launchDirect(g, direct.get(), args, workDir);
+            return;
+        }
+        if (g.id().equals(br.com.gameorbit.directlaunch.MinecraftLauncherAutomation.GAME_ID)) app.finishDirectLaunchCleanup();
         javafx.application.Platform.runLater(() -> app.statusManager.beginLaunch(g));
-        app.work(() -> {
+        app.work(() -> open(g, args, workDir));
+    }
+
+    /** Opens the launcher/game the usual way; on failure shows the error and returns false. */
+    private boolean open(Game g, String args, String workDir) {
             try {
                 Launcher.LaunchAttempt attempt = Launcher.open(g, args, workDir, app.i18n);
                 app.diagnosticsService.recordLaunch(attempt);
                 app.logger.info("Launcher", "Launch requested: " + g.id() + " (" + attempt.method() + ")");
+                return true;
             } catch (Exception ex) {
                 Launcher.LaunchAttempt failed = ex instanceof Launcher.LaunchException le
                         ? le.attempt()
@@ -155,6 +166,75 @@ final class GameActions {
                         message(GameOrbitDialog.Kind.DANGER, app.i18n.t("launcher.err.dialogTitle", g.name()), errorText);
                     }
                 });
+                return false;
+            }
+    }
+
+    /**
+     * Experimental direct launch: opens the launcher as usual, then presses its Play button once
+     * through accessibility (DirectLaunchService). Success is shown only when the monitor sees the
+     * game; anything else leaves the launcher open for a manual click.
+     */
+    private void launchDirect(Game g, br.com.gameorbit.directlaunch.LauncherAutomation automation, String args, String workDir) {
+        var service = app.directLaunch;
+        if (service.running(g.id())) {
+            javafx.application.Platform.runLater(() -> app.statusManager.showTemporaryInfo(() -> app.i18n.t("directLaunch.alreadyRunning", g.name())));
+            return;
+        }
+        if (service.busy()) {
+            javafx.application.Platform.runLater(() -> app.statusManager.showTemporaryInfo(() -> app.i18n.t("directLaunch.busy")));
+            return;
+        }
+        var attempt = new java.util.concurrent.atomic.AtomicReference<br.com.gameorbit.directlaunch.DirectLaunchService.Attempt>();
+        var cancelledEarly = new java.util.concurrent.atomic.AtomicBoolean();
+        javafx.application.Platform.runLater(() -> app.statusManager.beginDirectLaunch(g,
+                () -> app.i18n.t("directLaunch.status.searching", g.name()), app.i18n.t("common.cancel"), () -> {
+                    var a = attempt.get();
+                    if (a != null) a.cancel(); else cancelledEarly.set(true);
+                }));
+        app.work(() -> {
+            try {
+                // The user's opt-in: put the launcher option back if the launcher rewrote its settings without it.
+                if (!app.minecraftLauncherSettings.enabled()) app.minecraftLauncherSettings.enable();
+            } catch (java.io.IOException e) {
+                app.logger.warn("DirectLaunch", "Launcher settings not updated: " + e.getClass().getSimpleName());
+            }
+            if (!open(g, args, workDir)) return;
+            if (cancelledEarly.get()) {
+                directFinished(g, new br.com.gameorbit.directlaunch.DirectLaunchService.DirectLaunchResult(
+                        br.com.gameorbit.directlaunch.DirectLaunchService.Outcome.CANCELLED, "cancelled"));
+                return;
+            }
+            attempt.set(service.start(automation, new br.com.gameorbit.directlaunch.DirectLaunchService.Listener() {
+                @Override public void pressed() {
+                    javafx.application.Platform.runLater(() -> app.statusManager.showLoading(
+                            () -> app.i18n.t("directLaunch.status.pressed", g.name()), app.i18n.t("common.cancel"),
+                            () -> { var a = attempt.get(); if (a != null) a.cancel(); }));
+                }
+                @Override public void finished(br.com.gameorbit.directlaunch.DirectLaunchService.DirectLaunchResult result) {
+                    directFinished(g, result);
+                }
+            }));
+            if (attempt.get() != null && cancelledEarly.get()) attempt.get().cancel();
+        });
+    }
+
+    private void directFinished(Game g, br.com.gameorbit.directlaunch.DirectLaunchService.DirectLaunchResult result) {
+        app.logger.info("DirectLaunch", g.id() + ": " + result.outcome() + " (" + result.reason() + ")");
+        javafx.application.Platform.runLater(() -> {
+            boolean pending = app.statusManager.endLaunch(g.id());
+            switch (result.outcome()) {
+                case STARTED -> { if (pending) app.statusManager.showSuccess(() -> app.i18n.t("launcher.status.opened", g.name())); }
+                case CANCELLED -> app.statusManager.showTemporaryInfo(() -> app.i18n.t("directLaunch.cancelled"));
+                case ALREADY_RUNNING -> app.statusManager.showTemporaryInfo(() -> app.i18n.t("directLaunch.alreadyRunning", g.name()));
+                case BUSY -> app.statusManager.showTemporaryInfo(() -> app.i18n.t("directLaunch.busy"));
+                case MANUAL -> {
+                    String reason = result.reason();
+                    String key = reason.equals("not_confirmed") ? "directLaunch.notConfirmed"
+                            : reason.equals("timeout_no_content") || reason.equals("accessibility_error") ? "directLaunch.manualReopen"
+                            : "directLaunch.manual";
+                    app.statusManager.showWarning(() -> app.i18n.t(key, g.name()));
+                }
             }
         });
     }

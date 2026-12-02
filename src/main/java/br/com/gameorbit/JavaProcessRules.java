@@ -48,15 +48,82 @@ final class JavaProcessRules {
             "net.fabricmc.loader.launch.knot.knotclient",
             "org.quiltmc.loader.impl.launch.knot.knotclient");
 
-    /** Java processes that mention Minecraft but are not the game client. */
+    /**
+     * Java processes that mention Minecraft but are not the game client. Matched only against what
+     * is semantically meaningful, never against folder names: the main class (or a class name passed
+     * as an argument, as wrappers do), the jar given to {@code -jar}, and server-only arguments.
+     * A client whose install, Java runtime or instance folder contains "netbeans", "intellij",
+     * "installer.jar" or "gameorbit-" is still a client.
+     */
     static final List<String> MINECRAFT_NON_CLIENT = List.of(
-            "br.com.gameorbit", "br.com.gameshelf", "gameshelf-", "gameorbit-", "gameorbit.exe",
-            "netbeans", "com.intellij", "jetbrains", "intellij", "org.eclipse.", "eclipse/plugins",
-            "net.minecraft.server.main", "net.minecraft.bundler.main", "knotserver", "nogui",
-            "--launchtarget forgeserver", "--launchtarget fmlserver", "--launchtarget neoforgeserver",
-            "--launchtarget forge_server", "--launchtarget neoforge_server", "fabric-server-launch",
-            "net.fabricmc.installer", "net.minecraftforge.installer", "net.neoforged.installer",
-            "installer.jar", "org.quiltmc.installer");
+            // main-class prefixes: GameOrbit itself, IDEs, dedicated servers, installers
+            "br.com.gameorbit.", "br.com.gameshelf.", "org.netbeans.", "com.intellij.", "org.jetbrains.", "org.eclipse.",
+            "net.minecraft.server.main", "net.minecraft.bundler.main",
+            "net.fabricmc.loader.impl.launch.knot.knotserver", "net.fabricmc.loader.launch.knot.knotserver",
+            "org.quiltmc.loader.impl.launch.knot.knotserver",
+            "net.fabricmc.installer.", "net.minecraftforge.installer.", "net.neoforged.installer.", "org.quiltmc.installer.");
+
+    /** Jar names given to {@code -jar} that are never the client (file name only, not the folder). */
+    private static final java.util.regex.Pattern NON_CLIENT_JAR = java.util.regex.Pattern.compile(
+            "(?:.*[-_.])?installer(?:[-_.].*)?\\.jar|fabric-server-launch\\.jar|(?:minecraft_)?server(?:[-_.].*)?\\.jar"
+                    + "|(?:gameorbit|gameshelf)-.*\\.jar");
+
+    /** {@code --launchTarget} values of Forge/NeoForge dedicated servers. */
+    private static final Set<String> SERVER_LAUNCH_TARGETS = Set.of(
+            "forgeserver", "fmlserver", "neoforgeserver", "forge_server", "neoforge_server", "forgeserveruserdev");
+
+    /** JVM options whose value is the next token (so that value is never taken as the main class). */
+    private static final Set<String> OPTIONS_WITH_VALUE = Set.of(
+            "-cp", "-classpath", "--class-path", "-p", "--module-path", "--upgrade-module-path", "--add-modules",
+            "--add-opens", "--add-exports", "--add-reads", "--patch-module", "--limit-modules", "--enable-native-access");
+
+    /** Main class (or {@code -jar} file name) and every token, lower case, quotes removed. */
+    record JavaCommand(String main, boolean jar, List<String> tokens) {}
+
+    /**
+     * Splits a Windows command line into tokens (double quotes group, as CreateProcess does) and
+     * finds the main class after the JVM options. Used inside {@link #javaEvidence} only; the
+     * tokens are not kept.
+     */
+    static JavaCommand parse(String commandLine) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean quoted = false, any = false;
+        for (char c : commandLine.replace('\\', '/').toLowerCase(Locale.ROOT).toCharArray()) {
+            if (c == '"') { quoted = !quoted; any = true; }
+            else if (Character.isWhitespace(c) && !quoted) {
+                if (any) tokens.add(current.toString());
+                current.setLength(0);
+                any = false;
+            } else { current.append(c); any = true; }
+        }
+        if (any) tokens.add(current.toString());
+        int i = 0;
+        if (!tokens.isEmpty() && tokens.get(0).matches("(?:.*/)?javaw?(?:\\.exe)?")) i = 1; // the executable
+        while (i < tokens.size()) {
+            String t = tokens.get(i);
+            if (t.equals("-jar") && i + 1 < tokens.size()) return new JavaCommand(leaf(tokens.get(i + 1)), true, tokens);
+            if ((t.equals("-m") || t.equals("--module")) && i + 1 < tokens.size()) return new JavaCommand(moduleMain(tokens.get(i + 1)), false, tokens);
+            if (t.startsWith("--module=")) return new JavaCommand(moduleMain(t.substring(9)), false, tokens);
+            if (OPTIONS_WITH_VALUE.contains(t)) { i += 2; continue; }
+            if (t.startsWith("-") || t.startsWith("@")) { i++; continue; } // -D, -X, -XX:, -javaagent:, @argfiles
+            return new JavaCommand(t, false, tokens);
+        }
+        return new JavaCommand("", false, tokens);
+    }
+
+    private static String leaf(String path) { return path.substring(path.lastIndexOf('/') + 1); }
+    private static String moduleMain(String module) { return module.substring(module.indexOf('/') + 1); }
+
+    /** A bare class name token (not an option, path or value with separators). */
+    private static boolean isClassName(String token) {
+        return token.indexOf('.') > 0 && token.matches("[a-z_$][a-z0-9_$]*(?:\\.[a-z_$][a-z0-9_$]*)+");
+    }
+
+    private static boolean nonClientClass(String className) {
+        for (String excluded : MINECRAFT_NON_CLIENT) if (className.startsWith(excluded)) return true;
+        return false;
+    }
 
     /**
      * Minecraft Java client from any launcher (official, Store/Xbox, CurseForge, Prism, ...),
@@ -65,16 +132,27 @@ final class JavaProcessRules {
      */
     static boolean isMinecraftJavaCommandLine(String commandLine) {
         if (commandLine == null || commandLine.isBlank()) return false;
-        String lower = commandLine.replace('\\', '/').toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
-        for (String excluded : MINECRAFT_NON_CLIENT) if (lower.contains(excluded)) return false;
-        boolean gameArgs = lower.contains("--version ") || lower.contains("--gamedir ") || lower.contains("--assetsdir ");
-        if (!gameArgs) return false;
-        for (String main : MINECRAFT_CLIENT_MAINS) if (lower.contains(main)) return true;
+        JavaCommand cmd = parse(commandLine);
+        List<String> tokens = cmd.tokens();
+        if (cmd.jar() ? NON_CLIENT_JAR.matcher(cmd.main()).matches() : nonClientClass(cmd.main())) return false;
+        boolean clientMain = MINECRAFT_CLIENT_MAINS.contains(cmd.main());
+        for (int i = 0; i < tokens.size(); i++) {
+            String t = tokens.get(i);
+            if (t.equals("nogui")) return false;                                   // dedicated server argument
+            if (t.equals("--launchtarget") && i + 1 < tokens.size() && SERVER_LAUNCH_TARGETS.contains(tokens.get(i + 1))) return false;
+            String value = t.substring(t.indexOf('=') + 1);                        // "--mainClass=x" or "-Dx=y" -> value
+            if (isClassName(value) && !value.endsWith(".jar")) {
+                if (nonClientClass(value)) return false;                           // wrapper starting a server/installer/IDE
+                if (MINECRAFT_CLIENT_MAINS.contains(value)) clientMain = true;     // wrapper starting the client
+            }
+        }
+        boolean version = tokens.contains("--version"), gameDir = tokens.contains("--gamedir"), assets = tokens.contains("--assetsdir");
+        if (!version && !gameDir && !assets) return false;
+        if (clientMain) return true;
         // Unknown loader: require several independent game arguments together.
-        int evidence = (lower.contains("--version ") ? 1 : 0) + (lower.contains("--gamedir ") ? 1 : 0)
-                + (lower.contains("--assetsdir ") ? 1 : 0) + (lower.contains("--assetindex ") ? 1 : 0)
-                + (lower.contains("--accesstoken ") ? 1 : 0);
-        return evidence >= 3 && lower.contains("minecraft");
+        int evidence = (version ? 1 : 0) + (gameDir ? 1 : 0) + (assets ? 1 : 0)
+                + (tokens.contains("--assetindex") ? 1 : 0) + (tokens.contains("--accesstoken") ? 1 : 0);
+        return evidence >= 3 && commandLine.toLowerCase(Locale.ROOT).contains("minecraft");
     }
 
     /**

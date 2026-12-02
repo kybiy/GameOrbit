@@ -1,6 +1,6 @@
 # Arquitetura do GameOrbit
 
-> Estado: branch `feat/alpha4-reliability`, Alpha 4 concluída (2026-11-30). Versão `0.1.0-alpha.4`.
+> Estado: Alpha 5 (2026-12-02), versão `0.1.0-alpha.5`, incluindo a inicialização direta experimental (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
 > Ordem sugerida de leitura do código: [LEARNING_GUIDE.md](LEARNING_GUIDE.md).
 
 ## 1. Visão geral
@@ -50,6 +50,7 @@ flowchart LR
 | `br.com.gameorbit.service.diagnostics` | Logger sanitizado, relatório de diagnóstico, inspeção por plataforma e de processos. |
 | `br.com.gameorbit.service.i18n` | `LocalizationService` (ResourceBundles, formatação regional, tradução de erros). |
 | `br.com.gameorbit.service.update` | Verificador de atualizações, versões e canais. |
+| `br.com.gameorbit.directlaunch` | Inicialização direta experimental (desligada por padrão): `DirectLaunchService` (uma tentativa por vez, timeout, cancelamento, confirmação pelo monitor), `LauncherAutomation` (decisão sobre uma árvore de acessibilidade), `MinecraftLauncherAutomation`, ponte `AccessibilityBridge`/`WindowsMsaa` e `MinecraftLauncherSettings`. Ver `docs/DIRECT_LAUNCH.md`. |
 | `src/main/resources` | `css/gameorbit.css` (temas), `i18n/messages*.properties` (textos), `catalog/` (catálogo de capas verificado). |
 
 O pacote raiz é plano de propósito: as classes do núcleo colaboram muito entre si e usam visibilidade de pacote para não expor detalhes. As subpastas `service` e `ui` só contêm código sem dependência das telas principais.
@@ -176,6 +177,7 @@ flowchart LR
 - Tabelas `game`, `session`, `setting`. Esquema versionado por `PRAGMA user_version`.
 - `GameDatabase.load()` aplica migrações pendentes em transação, cada uma precedida de backup (`library-before-schema-vN-...db`). Banco de versão mais nova é recusado sem alteração (`UnsupportedSchemaException`).
 - Backups do usuário usam `VACUUM INTO` em conexão separada e excluem a credencial. A restauração valida integridade, tabelas e referências antes de trocar o estado em memória atomicamente.
+- Retenção (`Backups`): mantém as 5 cópias automáticas `before-restore-<uuid>.db` mais recentes, identificadas por nome **e** pela marca no `application_id` do cabeçalho SQLite; backups de migração/recuperação, manuais e arquivos desconhecidos nunca são removidos. Limpeza só após uma restauração concluída ou pela seção Backups das Configurações, com confirmação.
 - Erros mostrados ao usuário são `UserMessageException` com chave de tradução; o log recebe o texto técnico em inglês.
 
 ## 8. Java e JavaFX
@@ -205,6 +207,7 @@ flowchart LR
 | Chave do SteamGridDB | `Credential` | DPAPI (`Crypt32Util`) |
 | Barra de título escura | `WindowsCaption` | DWM |
 | Abrir jogos por protocolo | `Launcher` | `ShellExecuteW` |
+| Botão Jogar do Minecraft Launcher (experimental, opt-in) | `directlaunch.WindowsMsaa` | `oleacc.AccessibleObjectFromWindow` + `IAccessible.accDoDefaultAction` (MSAA público) |
 
 Nenhuma chamada lê memória de outros processos, injeta código ou interfere em anti-cheat.
 

@@ -2,7 +2,7 @@
 
 Use o pacote de teste da etapa (ex.: `dist-alpha4-test-stage4`) ou uma biblioteca de teste; faça backup antes (**Configurações → Dados locais**). Anote versão, data, duração medida com cronômetro e o resultado (**aprovado / reprovado / bloqueado**). Aguarde ao menos duas varreduras (~4 s) após abrir ou fechar um jogo. Antes de compartilhar um relatório, use a exportação sanitizada do Diagnóstico.
 
-Os resultados já registrados ficam em [ALPHA4_PROGRESS.md](ALPHA4_PROGRESS.md) e resumidos em [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
+Os resultados já registrados ficam em [ALPHA4_PROGRESS.md](dev/ALPHA4_PROGRESS.md) e resumidos em [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
 
 | Cenário | Critério de aprovação | Último registro |
 |---|---|---|

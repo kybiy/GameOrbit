@@ -5,7 +5,7 @@
 # GameOrbit
 
 > **Universal Game Library & Playtime Tracker** — *Your entire gaming universe.*  
-> **Status do projeto (Alpha):** `v0.1.0-alpha.4` *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
+> **Status do projeto (Alpha):** `v0.1.0-alpha.5` *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
 
 GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudante de TI.
 
@@ -52,7 +52,7 @@ Para gerar e abrir o pacote no mesmo sistema operacional da compilação, execut
 
 ```sh
 mvn clean package
-java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-alpha.4.jar
+java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-alpha.5.jar
 ```
 
 O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é usado nos testes. O Windows mantém os controles nativos de movimentação, redimensionamento e maximização da janela.
@@ -66,6 +66,7 @@ O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é
 - **Capas e banners multifonte**: busca automática em segundo plano usando AppID da Steam, consulta pública à loja da Steam para títulos multiplataforma, catálogo local verificado e reutilização offline em cache. Qualquer jogo aceita arquivos PNG ou JPEG escolhidos pelo usuário. Quando uma imagem está indisponível, a biblioteca usa uma ilustração própria.
 - **Configuração opcional do SteamGridDB**: para buscar capas verticais (`600×900`) e banners alternativos no SteamGridDB, cadastre sua chave pessoal em **Configurações → SteamGridDB**, valide com **Testar conexão** e use **Buscar capas ausentes** ou **Pesquisar no SteamGridDB** no menu do jogo. A chave é opcional, protegida pelo **DPAPI do Windows** para o usuário atual, ocultada na interface e excluída dos backups e diagnósticos.
 - **Inicialização** (em Configurações): **Iniciar com o Windows** grava uma entrada própria em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (sem administrador) com o caminho do `GameOrbit.exe` instalado ou portátil e o argumento `--startup`; **Iniciar minimizado na bandeja** faz a inicialização automática ficar na bandeja, sem splash, com o monitoramento ativo. Ambas vêm desativadas; abrir o app manualmente sempre mostra a janela. A desinstalação remove a entrada apenas se ela for desta instalação.
+- **Inicialização direta (experimental, desativada por padrão)** — só **Minecraft: Java Edition**, em **Configurações → Inicialização direta de jogos**. Ao ativar (com confirmação), o GameOrbit acrescenta `force-renderer-accessibility` à lista `additionalCEFOptions` do `%APPDATA%\.minecraft\launcher_settings.json`, preservando as demais opções. Com isso, o launcher oficial expõe seus botões pela acessibilidade do Windows (**MSAA**), e o GameOrbit aciona **uma única vez** a ação padrão do botão **Jogar** (`accDoDefaultAction`) — sem mover o mouse, simular teclas, injetar código ou forçar o foco. O sucesso só é anunciado quando o monitor vê o jogo; em qualquer dúvida (diálogo, atualização, login, botão indisponível, tempo esgotado) o launcher fica aberto e você clica em **Jogar** como antes. Desativar remove somente a opção do GameOrbit (se o launcher estiver aberto, a remoção é concluída depois que ele fecha). Nenhum texto do launcher, conta ou argumento é registrado. Riot Client e Loading Bay **não** têm automação. Detalhes: [docs/DIRECT_LAUNCH.md](docs/DIRECT_LAUNCH.md).
 - **Configurações** permite escolher idioma (`Sistema`, `Português (Brasil)` e `English (United States)`) sem reiniciar, tema claro/escuro, cor de destaque, dimensões das capas, animações, menu recolhido, busca inicial, comportamento de bandeja, tamanho do cache e canal de atualizações (`Estável` ou `Experimental`). Em janelas estreitas, o menu recolhe automaticamente até que você escolha uma preferência.
 - **Estatísticas** tem seletor de período (**Hoje**, **Últimos 3, 7 e 14 dias**, **Este mês** e **Todo o período**, o padrão), lembrado entre páginas e reinícios. Os jogos mais jogados aparecem em cards horizontais com imagem, plataforma, tempo no período, total acumulado, última atividade e barra relativa ao mais jogado; métricas, gráficos e horas por plataforma seguem o período. Os valores vêm das sessões registradas (divididas à meia-noite local, períodos simultâneos contados uma vez); horas antigas sem sessões detalhadas aparecem só em "Todo o período". O filtro nunca altera o histórico. O detalhe do jogo inclui sessão em andamento, últimos 7 e 30 dias e histórico com horário e duração.
 - **Verificador de atualizações** consulta o GitHub Releases em segundo plano (sem token, respeitando limites da API) e exibe notas da versão, data, tamanho dos arquivos e botões seguros para download oficial.
@@ -150,7 +151,8 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
 - **Capas de jogos fora da Steam**: alguns títulos podem exigir uma chave pessoal do **SteamGridDB** (opcional) ou seleção manual de imagem local, caso não estejam disponíveis nas fontes públicas.
 - **Plataformas previstas no menu**: algumas lojas exibidas na barra lateral (**GOG**, **Ubisoft Connect**, **EA App** e **Battle.net**) ainda não possuem detecção automática completa e dependem de cadastro manual ou pasta personalizada.
 - **Cliente intermediário da Riot**: o **League of Legends** pode exigir que o usuário clique em **Jogar** dentro do Riot Client após o lançamento pelo GameOrbit; a contagem de horas inicia assim que o processo do jogo entrar em execução.
-- **Estágio Alpha**: o aplicativo ainda se encontra em fase Alpha (`v0.1.0-alpha.4`), sujeito a ajustes visuais, de detecção e de comportamento.
+- **Inicialização direta do Minecraft (experimental)**: depende da estrutura atual do Minecraft Launcher e foi validada num launcher em português; mudanças no launcher podem fazê-la voltar ao clique manual em **Jogar** (nunca a outro botão).
+- **Estágio Alpha**: o aplicativo ainda se encontra em fase Alpha (`v0.1.0-alpha.5`), sujeito a ajustes visuais, de detecção e de comportamento.
 - **Assinatura digital no Windows**: o instalador e os executáveis não possuem assinatura digital (integração com a SignPath Foundation preparada, sem aprovação — consulte [CODE_SIGNING.md](CODE_SIGNING.md)). Alertas de antivírus: [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
 - **Runtimes compartilhados e sistema operacional**: jogos em `javaw.exe` sem argumentos diferenciadores podem exigir executável monitorado exclusivo; a detecção automática de lojas e a integração de barra de título visam Windows 10 e 11.
 
@@ -171,10 +173,10 @@ Para gerar o instalador (`.exe`), a versão portátil (`.zip`) e o arquivo `SHA2
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
-Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-alpha.4`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
+Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-alpha.5`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-alpha.4"
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-alpha.5"
 ```
 
 Depois de gerar, confira a integridade com `.\scripts\verify-dist.ps1 -Dist dist -Version <versão>`. As releases oficiais são compiladas pelo workflow `Release build` do GitHub Actions a partir da tag; ele gera instalador, ZIP e `SHA256SUMS.txt` verificados e cria, no máximo, um **rascunho** de release, que só é publicado manualmente pelo mantenedor.
@@ -202,13 +204,14 @@ Este projeto está licenciado sob a [Licença MIT](LICENSE).
 - **Platforms & Artwork**: automatic multi-drive detection for Steam, Epic Games, Riot Games (League of Legends, Teamfight Tactics, VALORANT, 2XKO, Legends of Runeterra), Loading Bay (Marvel Rivals), Xbox / Microsoft Store (including Minecraft Java & Bedrock), Roblox, plus manual apps/shortcuts; multi-source cover lookup with optional DPAPI-protected SteamGridDB v2 integration.
 - **UI & Visual Polish**: animated orbital Splash Screen with 3D depth, theme-integrated Windows 11 DWM title bar, modern JavaFX system tray menu, rounded confirmation dialogs, live `pt-BR`/`en-US` switching, and Light/Dark themes with custom accent color.
 - **Startup & Statistics**: optional "Start with Windows" (per-user Run entry, `--startup`, optional start minimized to the tray, removed on uninstall only when it belongs to that installation) and a Statistics period selector (Today, Last 3/7/14 days, This month, All time) with horizontal recent-activity cards computed from recorded sessions.
+- **Experimental direct launch (off by default, Minecraft: Java Edition only)**: when enabled in Settings, GameOrbit adds `force-renderer-accessibility` to `additionalCEFOptions` in the Minecraft Launcher's `launcher_settings.json` (other options are kept) and invokes the Play button's default action once through Windows accessibility (MSAA) — no mouse movement, simulated keys, code injection or focus changes. Success is reported only when the playtime monitor sees the game; otherwise you click Play yourself. Disabling removes only GameOrbit's option. No automation for Riot Client or Loading Bay. See [docs/DIRECT_LAUNCH.md](docs/DIRECT_LAUNCH.md).
 - **Support matrix**: implemented features vs. automated tests vs. real-world validation in [docs/SUPPORT_MATRIX.md](docs/SUPPORT_MATRIX.md). Minecraft Java is recognized from the Java command line with any launcher/loader; sensitive arguments are discarded immediately (see [PRIVACY.md](PRIVACY.md)).
 - **Known Limitations**: Alpha software (binaries are not signed; SignPath Foundation integration is prepared but not approved — see [CODE_SIGNING.md](CODE_SIGNING.md) and [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)); League of Legends and Teamfight Tactics share the same game executable; some sidebar stores (GOG, Ubisoft Connect, EA App, Battle.net) do not have full auto-detection yet; Riot Client may require clicking Play; Roblox playtime counts only during experiences confirmed by the local client logs; some non-Steam covers may need manual selection or a personal SteamGridDB key.
 - **Build & Test**:
   ```sh
   mvn -B "-Dgameorbit.uiTest=true" clean verify   # 162 tests
-  .\build-windows.ps1 -ReleaseVersion 0.1.0-alpha.4
-  .\scripts\verify-dist.ps1 -Dist dist -Version 0.1.0-alpha.4
+  .\build-windows.ps1 -ReleaseVersion 0.1.0-alpha.5
+  .\scripts\verify-dist.ps1 -Dist dist -Version 0.1.0-alpha.5
   ```
 - **License & Policies**: [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [CODE_SIGNING.md](CODE_SIGNING.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
 

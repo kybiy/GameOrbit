@@ -97,5 +97,5 @@ Pré-requisitos úteis: Java (records, enums, `switch` moderno, `Optional`, stre
 
 ## Onde estão as decisões
 - `docs/NOTES.md`: uma linha por decisão técnica.
-- `docs/ALPHA4_PROGRESS.md`: o que mudou em cada etapa e como foi validado.
+- `docs/dev/ALPHA4_PROGRESS.md`: o que mudou em cada etapa e como foi validado.
 - `docs/SUPPORT_MATRIX.md`: o que é implementado, testado e validado de verdade.
