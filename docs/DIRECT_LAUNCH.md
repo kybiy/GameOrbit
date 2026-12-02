@@ -23,6 +23,7 @@ Status: protótipo na branch `feat/direct-game-launch`. **Desligado por padrão.
 ## Validação real (2026-12-02)
 - 1º teste do usuário: `MANUAL (dialog)` em ~5–9 s. Causa: durante o carregamento o launcher mostra o indicador "Carregando" como papel MSAA **alert** (8), estado BUSY (0x800), sem controles; toda alert visível parava a automação. Correção: diálogo/alert **com controles** (botão, link, campo, caixa, item de lista/menu) → para; **sem controles** → espera (`busy_indicator`).
 - Execução real de ponta a ponta (caminho de produção sem a UI, biblioteca temporária), launcher fechado: janela sem conteúdo até +6,1 s → carregando → `busy_indicator` +7,0 s → botão encontrado e acionado uma vez +10,7 s (leitura de 322 nós em ~2 s) → processo do jogo confirmado pelo `Playtime` +13,7 s. Cursor idêntico antes/depois; o primeiro plano passa ao launcher quando o Windows o abre (como na abertura manual), o acionamento não muda o foco.
+- **Validação manual do mantenedor** (2026-12-02): com o pacote portátil de teste gerado após a correção, a inicialização direta do Minecraft pelo GameOrbit funcionou corretamente no computador real (launcher em português). Incluída na `v0.1.0-alpha.5`, ainda experimental e desativada por padrão.
 - Logs `[DirectLaunch]` por etapa: `+Nms` desde o início, estado/motivo a cada mudança (leituras, nós, ms), acionamento, confirmação, erro exato (HRESULT/código) e resultado. Nunca nomes da árvore (podem conter perfil/conta).
 
 ## Garantias

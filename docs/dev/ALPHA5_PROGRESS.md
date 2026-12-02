@@ -114,3 +114,9 @@ Arquivos `.db` na pasta do banco (só o primeiro nível; pastas, links e o próp
 ## Encerramento das ETAPAS 2–4
 - `mvn "-Dgameorbit.uiTest=true" clean verify` (`.\scripts\test.ps1 -Full -Ui`): **173 testes, 0 falhas, 0 erros, 0 ignorados** (167 + `BackupsTest` 3 + `RestoreValidationTest` 1 + `MinecraftJavaTest` 1 + `WindowTest` 1).
 - `check-workflows.ps1` conforme; `dist-alpha5-test-stage4` (portátil `0.1.0-alpha.5-test`) aprovado por `verify-dist.ps1`; SHA-256 do ZIP `ea30e72e5244fa7b1a631e287010c1b4d53933593b1242743f72ee2eec886af3`. Pacotes anteriores preservados. Versão oficial continua `0.1.0-alpha.4`. Nada commitado.
+
+## ETAPA 5: Inicialização direta, integração e publicação
+- Branch `feat/direct-game-launch` (inicialização direta experimental do Minecraft Java, empacotamento seguro) integrada por merge; conflitos só em `SettingsView` (painéis de inicialização direta e de backups mantidos) e `docs/NOTES.md`. Detalhes da funcionalidade: `docs/DIRECT_LAUNCH.md`.
+- **Validação real**: ponta a ponta no Minecraft Launcher instalado (Jogar +10,7 s, jogo confirmado +13,7 s) e **validação manual do usuário** com o portátil de teste (2026-12-02): funcionou corretamente.
+- Versão oficial `0.1.0-alpha.5` (`pom.xml`, `AppVersion`).
+- `mvn "-Dgameorbit.uiTest=true" clean verify`: **191 testes, 0 falhas, 0 erros, 0 ignorados** (173 da Alpha 5 + 17 `DirectLaunchTest` + 1 `WindowTest`; o `MinecraftJavaTest` combina as duas correções). Cobertura: 73,7 % das linhas (7119/9661), 56,2 % dos ramos; `MinecraftLauncherSettings` e `MinecraftLauncherAutomation` 100 %, `DirectLaunchService` 90 %; `WindowsMsaa` (JNA real) 0 % nos testes, coberto pela validação real.

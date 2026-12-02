@@ -2,6 +2,31 @@
 
 Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são documentadas neste arquivo.
 
+## [0.1.0-alpha.5] — 2026-12-02
+
+### Português (Brasil)
+- **Inicialização direta do Minecraft Java (experimental, desativada por padrão)**: em Configurações, acrescenta `force-renderer-accessibility` a `additionalCEFOptions` do Minecraft Launcher e aciona uma única vez o botão **Jogar** pela acessibilidade do Windows (MSAA), sem mouse, teclas, injeção ou mudança de foco. Sucesso só quando o monitor vê o jogo; caso contrário, clique manual em **Jogar**. Desativar remove só a opção do GameOrbit. Log de etapas sem textos do launcher. Validada no launcher real e manualmente pelo mantenedor. Riot e Loading Bay sem automação.
+- **Inicialização com o Windows**: desativação feita pelo Gerenciador de Tarefas (`StartupApproved\Run`) reconhecida e respeitada; religar só pelo app; desinstalação remove também esse valor (só o desta instalação).
+- **Instalador**: downgrade bloqueado a partir desta versão; erro de inicialização (ex.: banco de versão futura) agora mostra a caixa de erro em vez de deixar o app sem janela.
+- **Backups**: política de retenção (mantém os 5 automáticos mais recentes; migração, recuperação, manuais e desconhecidos nunca são removidos), seção **Backups** nas Configurações com limpeza confirmada; backup escolhido para restauração é validado antes de substituir o banco.
+- **Minecraft**: fim dos falsos negativos com pastas de IDE/instância no caminho; exclusões só por classe principal, jar e argumentos de servidor.
+- **Release**: atestação de proveniência dos artefatos (`actions/attest`); fluxo SignPath em duas etapas preparado e **desativado**.
+- **Empacotamento seguro**: `build-windows.ps1` recusa apagar uma pasta em uso; `scripts/build-portable-staged.ps1` gera em pasta temporária e confere cada arquivo antes de substituir.
+- **Cobertura**: JaCoCo na suíte (`scripts/coverage.ps1`); diários de desenvolvimento em `docs/dev/`.
+- **Validação**: 191 testes automatizados (0 falhas, 0 ignorados).
+
+### English (United States)
+- **Minecraft Java direct launch (experimental, off by default)**: from Settings, adds `force-renderer-accessibility` to the Minecraft Launcher's `additionalCEFOptions` and presses **Play** once through Windows accessibility (MSAA), with no mouse, keys, injection or focus changes. Success only when the monitor sees the game; otherwise click **Play** yourself. Disabling removes only GameOrbit's option. Step log without launcher text. Validated on the real launcher and manually by the maintainer. No Riot or Loading Bay automation.
+- **Start with Windows**: disabling from Task Manager (`StartupApproved\Run`) is detected and respected; only the app turns it back on; uninstall also removes that value (this installation's only).
+- **Installer**: downgrades blocked from this version on; startup errors (e.g. a newer database) now show the error dialog instead of leaving the app without a window.
+- **Backups**: retention policy (keeps the 5 most recent automatic copies; migration, recovery, manual and unknown files are never removed), **Backups** section in Settings with confirmed cleanup; a backup chosen for restore is validated before replacing the database.
+- **Minecraft**: no more false negatives from IDE/instance folders in the path; exclusions only by main class, jar name and server arguments.
+- **Release**: build provenance attestations (`actions/attest`); two-step SignPath flow prepared and **disabled**.
+- **Safe packaging**: `build-windows.ps1` refuses to delete a folder in use; `scripts/build-portable-staged.ps1` builds in a temporary folder and checks every file before replacing.
+- **Coverage**: JaCoCo in the suite (`scripts/coverage.ps1`); development logs in `docs/dev/`.
+- **Validation**: 191 automated tests (0 failures, 0 skipped).
+
+---
 ## [0.1.0-alpha.4] — 2026-11-30
 
 ### Português (Brasil)

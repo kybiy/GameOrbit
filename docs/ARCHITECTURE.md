@@ -1,6 +1,6 @@
 # Arquitetura do GameOrbit
 
-> Estado: branch `feat/alpha4-reliability`, Alpha 4 concluída (2026-11-30). Versão `0.1.0-alpha.4`.
+> Estado: Alpha 5 (2026-12-02), versão `0.1.0-alpha.5`, incluindo a inicialização direta experimental (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
 > Ordem sugerida de leitura do código: [LEARNING_GUIDE.md](LEARNING_GUIDE.md).
 
 ## 1. Visão geral
