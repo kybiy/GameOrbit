@@ -39,6 +39,13 @@ jobs:
         shell: pwsh
         run: mvn -B -ntp "-Dgameorbit.uiTest=true" clean verify
 
+      - name: Coverage summary (job summary, informative)
+        if: success() || failure()
+        shell: pwsh
+        run: |
+          if (Test-Path target/site/jacoco/jacoco.csv) { .\scripts\coverage.ps1 -Top 10 -Markdown $env:GITHUB_STEP_SUMMARY }
+          else { "Coverage report not generated (tests did not reach verify)." >> $env:GITHUB_STEP_SUMMARY }
+
       - name: Upload coverage report (JaCoCo)
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -40,6 +40,13 @@ public final class StatusMessageManager {
     private static final Duration DEFAULT_ERROR_HOLD = Duration.seconds(6);
     private static final Duration DEFAULT_LAUNCH_TIMEOUT = Duration.seconds(25);
     private static final Set<String> CLIENT_PLATFORMS = Set.of("Riot Games", "Loading Bay", "Xbox");
+    /**
+     * Partial launch: the launcher's own Play step is automatic (official URI), but the game's own
+     * launcher needs the user (Windows admin prompt + its Launch button). The bar keeps that guidance
+     * and reports success only when the monitor sees the game itself. See docs/DIRECT_LAUNCH.md.
+     */
+    private static final Map<String, String> MANUAL_FINAL_STEP = Map.of("loadingbay:31", "launcher.status.marvelRivalsManualStep");
+    static final Duration MANUAL_FINAL_STEP_TIMEOUT = Duration.minutes(3);
 
     interface TimerHandle {
         void cancel();
@@ -320,7 +327,10 @@ public final class StatusMessageManager {
         if (prior != null && prior.timeoutHandle != null) prior.timeoutHandle.cancel();
 
         PendingLaunch pending = new PendingLaunch(gameId, gameName, platform);
-        pending.timeoutHandle = scheduler.schedule(launchTimeout, () -> {
+        String manualStepKey = MANUAL_FINAL_STEP.get(gameId);
+        Duration timeout = manualStepKey == null ? launchTimeout
+                : Duration.millis(Math.max(launchTimeout.toMillis(), MANUAL_FINAL_STEP_TIMEOUT.toMillis()));
+        pending.timeoutHandle = scheduler.schedule(timeout, () -> {
             if (disposed) return;
             PendingLaunch removed = pendingLaunches.remove(gameId);
             if (removed == null) return;
@@ -331,7 +341,8 @@ public final class StatusMessageManager {
         pendingLaunches.put(gameId, pending);
         latestPendingGameId = gameId;
 
-        showLoading(() -> i18n.t("launcher.status.launching", gameName));
+        if (manualStepKey != null) showLoading(() -> i18n.t(manualStepKey, gameName));
+        else showLoading(() -> i18n.t("launcher.status.launching", gameName));
     }
 
     public void failLaunch(String gameId, Supplier<String> errorText) {
@@ -353,7 +364,8 @@ public final class StatusMessageManager {
                 pendingLaunches.remove(p.gameId);
                 if (p.timeoutHandle != null) p.timeoutHandle.cancel();
                 showSuccess(() -> i18n.t("launcher.status.opened", p.gameName));
-            } else if (!p.clientNotified && CLIENT_PLATFORMS.contains(p.platform) && platforms.contains(p.platform)) {
+            } else if (!p.clientNotified && !MANUAL_FINAL_STEP.containsKey(p.gameId)
+                    && CLIENT_PLATFORMS.contains(p.platform) && platforms.contains(p.platform)) {
                 p.clientNotified = true;
                 pendingLaunches.remove(p.gameId);
                 if (p.timeoutHandle != null) p.timeoutHandle.cancel();

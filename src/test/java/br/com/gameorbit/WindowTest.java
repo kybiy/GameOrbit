@@ -845,19 +845,24 @@ final class WindowTest {
         lib.settingValue("update.auto", "false");
         Path launcherDir = Files.createDirectories(dir.resolve("minecraft-launcher"));
         Path settingsFile = launcherDir.resolve("launcher_settings.json");
-        Files.writeString(settingsFile, "{\"additionalCEFOptions\": [\"disable-gpu\", \"force-renderer-accessibility\"]}");
+        Files.writeString(settingsFile, "{\"additionalCEFOptions\": [\"disable-gpu\"]}");
+        Path featureData = dir.resolve("direct-launch-data");
+        java.util.concurrent.atomic.AtomicBoolean launcherOpen = new java.util.concurrent.atomic.AtomicBoolean();
         MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
         try {
             fx(() -> {
                 window.stage.show();
                 // Never the real %APPDATA% file in tests.
-                window.minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(settingsFile, launcherDir.resolve("backup.json"));
+                window.minecraftLauncherSettings = br.com.gameorbit.directlaunch.MinecraftLauncherSettings.forDataDir(settingsFile, featureData, launcherOpen::get);
                 window.navigate(Page.SETTINGS);
                 CheckBox minecraft = (CheckBox) shown(window, "#direct-launch-minecraft");
                 assertFalse(minecraft.isSelected(), "off by default");
                 assertFalse(minecraft.isDisable());
                 assertFalse(window.flag(MainWindow.DIRECT_LAUNCH_MINECRAFT, false));
+                assertNotNull(findLabel(shown(window), window.i18n.t("settings.directLaunch.uninstallNote")));
 
+                // Turned on by GameOrbit (the confirmation dialog is covered elsewhere): it records that it added the option.
+                window.minecraftLauncherSettings.enable();
                 lib.settingValue(MainWindow.DIRECT_LAUNCH_MINECRAFT, "true");
                 window.navigate(Page.SETTINGS);
                 minecraft = (CheckBox) shown(window, "#direct-launch-minecraft");
@@ -866,14 +871,27 @@ final class WindowTest {
                 assertEquals("false", lib.setting(MainWindow.DIRECT_LAUNCH_MINECRAFT, ""));
                 assertEquals("{\"additionalCEFOptions\": [\"disable-gpu\"]}", Files.readString(settingsFile));
 
-                // The launcher wrote the option back when it closed: removed again once it is no longer running.
+                // Turned off while the launcher is open: nothing is written now; removed once it is closed.
+                window.minecraftLauncherSettings.enable();
+                lib.settingValue(MainWindow.DIRECT_LAUNCH_MINECRAFT, "true");
+                window.navigate(Page.SETTINGS);
+                launcherOpen.set(true);
+                ((CheckBox) shown(window, "#direct-launch-minecraft")).fire();
+                assertEquals("false", lib.setting(MainWindow.DIRECT_LAUNCH_MINECRAFT, ""));
+                assertEquals("true", lib.setting(MainWindow.DIRECT_LAUNCH_CLEANUP, ""));
+                assertEquals("{\"additionalCEFOptions\": [\"disable-gpu\", \"force-renderer-accessibility\"]}", Files.readString(settingsFile));
+                launcherOpen.set(false);
                 if (!MainWindow.minecraftLauncherRunning()) {
-                    Files.writeString(settingsFile, "{\"additionalCEFOptions\": [\"disable-gpu\", \"force-renderer-accessibility\"]}");
-                    lib.settingValue(MainWindow.DIRECT_LAUNCH_CLEANUP, "true");
                     window.navigate(Page.SETTINGS);
                     assertEquals("false", lib.setting(MainWindow.DIRECT_LAUNCH_CLEANUP, ""));
                     assertEquals("{\"additionalCEFOptions\": [\"disable-gpu\"]}", Files.readString(settingsFile));
                 }
+
+                // Enabling while the launcher is open is refused (its exit would overwrite the change).
+                launcherOpen.set(true);
+                assertThrows(br.com.gameorbit.directlaunch.MinecraftLauncherSettings.LauncherOpenException.class,
+                        window.minecraftLauncherSettings::enable);
+                launcherOpen.set(false);
 
                 window.minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(launcherDir.resolve("missing.json"), null);
                 window.navigate(Page.SETTINGS);
