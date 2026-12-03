@@ -1,7 +1,7 @@
 # Matriz de suporte / Support matrix — GameOrbit
 
-> Base: versão `0.1.0-alpha.5` (branch `feat/alpha5-reliability`), 2026-12-02. Linhas da Alpha 5 marcadas com "(Alpha 5)".
-> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
+> Base: versão `0.1.0-beta.1` (branch `feat/beta1-stability`), 2026-12-03. Linhas marcadas com "(Alpha 5)" ou "(Beta 1)" indicam a versão de origem.
+> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`, `docs/dev/ALPHA5_PROGRESS.md` ou `docs/dev/BETA1_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
 > *Real validation lists only what the maintainer recorded in those files. "Not recorded" means no real-world test was documented, not that the feature fails.*
 
 ## Português (Brasil)
@@ -42,7 +42,9 @@
 | Retenção de backups e restauração validada (Alpha 5) | `BackupsTest`, `RestoreValidationTest`, `StorageReliabilityTest` | **Não** — só testes automatizados (bancos temporários). |
 | Empacotamento seguro: recusa apagar pasta em uso; portátil gerado em pasta temporária e conferido arquivo por arquivo (Alpha 5) | `scripts/dist-guard.ps1`, `scripts/build-portable-staged.ps1`, `scripts/verify-dist.ps1` | Sim — 2026-12-02 (pacote de teste com instância aberta: nada apagado; reconstrução conferida). |
 | Atestação de proveniência dos artefatos da release (Alpha 5) | `scripts/check-workflows.ps1` | Conferida na publicação da release (ver notas da Alpha 5). |
-| Inicialização direta do Minecraft Java (experimental, desativada por padrão; Alpha 5) | `DirectLaunchTest`, `WindowTest` | Sim — 2026-12-02: ponta a ponta no launcher real (Jogar +10,7 s, jogo confirmado +13,7 s) e validação manual do mantenedor com o portátil. Launcher em inglês não confirmado. |
+| Inicialização direta do Minecraft Java (experimental, desativada por padrão; Alpha 5) | `DirectLaunchTest`, `DirectLaunchBeta1Test`, `WindowTest` | Sim — 2026-12-02: ponta a ponta no launcher real (Jogar +10,7 s, jogo confirmado +13,7 s) e validação manual do mantenedor com o portátil. Launcher em inglês não confirmado. Beta 1: validação manual do mantenedor com o pacote final (2026-12-03). Mudanças internas (edição estrutural, propriedade, idioma, falhas nativas) cobertas por testes automatizados. |
+| Limpeza da opção do launcher na desinstalação (Beta 1) | `DirectLaunchUninstallTest` | Não — sem ambiente isolado; tabelas do MSI conferidas, desinstalação real pendente. |
+| Marvel Rivals — inicialização parcial (Beta 1: Loading Bay automático; UAC e LANÇAR manuais) | `StatusMessageManagerTest` | Sim — 2026-12-03: URI oficial abre o launcher do jogo sem clique com o Loading Bay fechado e aberto; sequência LANÇAR → `Marvel.exe` → `Marvel-Win64-Shipping.exe` observada. Pacote final validado manualmente pelo mantenedor (2026-12-03). |
 | Assinatura digital | — | **Binários não assinados.** |
 
 ## English (United States)
@@ -83,5 +85,7 @@
 | Backup retention and validated restore (Alpha 5) | `BackupsTest`, `RestoreValidationTest`, `StorageReliabilityTest` | **No** — automated tests only (temporary databases). |
 | Safe packaging: refuses to delete a folder in use; portable built in a temporary folder and checked file by file (Alpha 5) | `scripts/dist-guard.ps1`, `scripts/build-portable-staged.ps1`, `scripts/verify-dist.ps1` | Yes — 2026-12-02 (test package with a running instance: nothing deleted; rebuild verified). |
 | Build provenance attestation of release artifacts (Alpha 5) | `scripts/check-workflows.ps1` | Checked when the release is published (see Alpha 5 notes). |
-| Minecraft Java direct launch (experimental, off by default; Alpha 5) | `DirectLaunchTest`, `WindowTest` | Yes — 2026-12-02: end to end on the real launcher (Play +10.7 s, game confirmed +13.7 s) and the maintainer's manual validation with the portable build. English launcher not confirmed. |
+| Minecraft Java direct launch (experimental, off by default; Alpha 5) | `DirectLaunchTest`, `DirectLaunchBeta1Test`, `WindowTest` | Yes — 2026-12-02: end to end on the real launcher (Play +10.7 s, game confirmed +13.7 s) and the maintainer's manual validation with the portable build. English launcher not confirmed. Beta 1: maintainer manual validation with the final package (2026-12-03). Internal changes (structural edit, ownership, language, native failures) covered by automated tests. |
+| Launcher option cleanup on uninstall (Beta 1) | `DirectLaunchUninstallTest` | No — no isolated environment; MSI tables checked, real uninstall pending. |
+| Marvel Rivals — partial launch (Beta 1: Loading Bay automatic; UAC and Launch manual) | `StatusMessageManagerTest` | Yes — 2026-12-03: the official URI opens the game's launcher without a click with Loading Bay closed and open; Launch → `Marvel.exe` → `Marvel-Win64-Shipping.exe` observed. Final package manually validated by the maintainer (2026-12-03). |
 | Code signing | — | **Binaries are not signed.** |

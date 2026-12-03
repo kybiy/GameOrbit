@@ -148,13 +148,52 @@ final class StatusMessageManagerTest {
         mgr.refreshLanguage();
         assertEquals("Riot Client opened. Click Play to launch League of Legends.", mgr.currentText());
 
-        Game rivals = new Game("loadingbay:31", "Marvel Rivals", "Loading Bay", "", "", "", true, "", 0, false);
-        mgr.beginLaunch(rivals);
+        Game other = new Game("loadingbay:once_human", "Once Human", "Loading Bay", "", "", "", true, "", 0, false);
+        mgr.beginLaunch(other);
         mgr.onMonitorTick(Set.of(), Set.of("Loading Bay"));
-        assertEquals("Marvel Rivals client opened successfully.", mgr.currentText());
+        assertEquals("Once Human client opened successfully.", mgr.currentText());
 
         scheduler.advance(Duration.seconds(5));
         assertFalse(mgr.isVisible());
+    }
+
+    @Test
+    void marvelRivalsPartialLaunchGuidesTheManualStepsAndSucceedsOnlyWithTheGame() {
+        LocalizationService i18n = new LocalizationService(LanguagePreference.PT_BR);
+        FakeScheduler scheduler = new FakeScheduler();
+        StatusMessageManager mgr = newManager(i18n, scheduler);
+
+        Game rivals = new Game("loadingbay:31", "Marvel Rivals", "Loading Bay", "", "", "", true, "", 0, false);
+        mgr.beginLaunch(rivals);
+        assertEquals(StatusMessageManager.Type.LOADING, mgr.currentType());
+        assertEquals("Abrindo Marvel Rivals pelo Loading Bay. Aprove o aviso de administrador do Windows e clique em LANÇAR no launcher do Marvel Rivals.",
+                mgr.currentText());
+
+        // Loading Bay running is not success: the UAC prompt and the game's launcher are still manual.
+        mgr.onMonitorTick(Set.of(), Set.of("Loading Bay"));
+        assertEquals(StatusMessageManager.Type.LOADING, mgr.currentType());
+        assertEquals(1, mgr.pendingLaunchCount());
+
+        // Longer than the normal launch timeout: the user is still approving UAC / clicking Launch.
+        scheduler.advance(Duration.seconds(90));
+        assertEquals(1, mgr.pendingLaunchCount());
+        i18n.setPreference(LanguagePreference.EN_US);
+        mgr.refreshLanguage();
+        assertEquals("Opening Marvel Rivals through Loading Bay. Approve the Windows administrator prompt, then click Launch in the Marvel Rivals launcher.",
+                mgr.currentText());
+
+        mgr.onMonitorTick(Set.of("loadingbay:31"), Set.of("Loading Bay"));
+        assertEquals(StatusMessageManager.Type.SUCCESS, mgr.currentType());
+        assertEquals("Marvel Rivals launched successfully!", mgr.currentText());
+        assertEquals(0, mgr.pendingLaunchCount());
+
+        // Nobody clicked Launch: after the extended wait, the usual "waiting for confirmation" info.
+        i18n.setPreference(LanguagePreference.PT_BR);
+        mgr.beginLaunch(rivals);
+        scheduler.advance(StatusMessageManager.MANUAL_FINAL_STEP_TIMEOUT);
+        assertEquals(StatusMessageManager.Type.INFO, mgr.currentType());
+        assertEquals("Inicialização solicitada. Aguardando confirmação do jogo.", mgr.currentText());
+        assertEquals(0, mgr.pendingLaunchCount());
     }
 
     @Test

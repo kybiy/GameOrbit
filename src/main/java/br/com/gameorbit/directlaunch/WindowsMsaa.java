@@ -78,8 +78,12 @@ final class WindowsMsaa implements AccessibilityBridge {
 
     @Override
     public void close() {
-        releaseHeld();
-        if (comInitialized) Ole32.INSTANCE.CoUninitialize();
+        try {
+            releaseHeld();
+        } finally {
+            // Balanced with the successful CoInitializeEx of this thread only.
+            if (comInitialized) Ole32.INSTANCE.CoUninitialize();
+        }
     }
 
     private AccessibleNode node(Dispatch acc, int depth) throws AccessibilityException {

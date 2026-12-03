@@ -1,0 +1,80 @@
+﻿{
+    "total":  {
+                  "line":  74.4,
+                  "branch":  57.7
+              },
+    "components":  {
+                       "Backups":  {
+                                       "line":  91.3,
+                                       "branch":  87
+                                   },
+                       "Credential":  {
+                                          "line":  76.9,
+                                          "branch":  50
+                                      },
+                       "DataMigration":  {
+                                             "line":  89.9,
+                                             "branch":  63.5
+                                         },
+                       "DetectionRunner":  {
+                                               "line":  100,
+                                               "branch":  100
+                                           },
+                       "DiagnosticSanitizer":  {
+                                                   "line":  100,
+                                                   "branch":  66.7
+                                               },
+                       "DirectLaunchFlow":  {
+                                                "line":  100,
+                                                "branch":  62.5
+                                            },
+                       "DirectLaunchService":  {
+                                                   "line":  90.9,
+                                                   "branch":  85.7
+                                               },
+                       "DirectLaunchUninstall":  {
+                                                     "line":  73.7,
+                                                     "branch":  64.7
+                                                 },
+                       "GameDatabase":  {
+                                            "line":  97.4,
+                                            "branch":  80.7
+                                        },
+                       "InstanceGuard":  {
+                                             "line":  88.2,
+                                             "branch":  87.5
+                                         },
+                       "JavaProcessRules":  {
+                                                "line":  96.9,
+                                                "branch":  81.8
+                                            },
+                       "Library":  {
+                                       "line":  88,
+                                       "branch":  69.1
+                                   },
+                       "MinecraftLauncherAutomation":  {
+                                                           "line":  100,
+                                                           "branch":  95.9
+                                                       },
+                       "MinecraftLauncherSettings":  {
+                                                         "line":  97.9,
+                                                         "branch":  89.9
+                                                     },
+                       "Playtime":  {
+                                        "line":  90.4,
+                                        "branch":  79.9
+                                    },
+                       "ProcessMatcher":  {
+                                              "line":  85.1,
+                                              "branch":  73.7
+                                          },
+                       "StartupRegistration":  {
+                                                   "line":  87.8,
+                                                   "branch":  86.7
+                                               },
+                       "UpdateService":  {
+                                             "line":  90.6,
+                                             "branch":  72.4
+                                         }
+                   }
+}

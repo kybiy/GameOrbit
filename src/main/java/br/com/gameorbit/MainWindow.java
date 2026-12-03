@@ -86,14 +86,16 @@ public final class MainWindow {
     br.com.gameorbit.directlaunch.MinecraftLauncherSettings minecraftLauncherSettings;
     MainWindow(Stage stage, Library library, Path data) {
         showRequest=data.resolve("show-window.request");
-        Path launcherSettings = br.com.gameorbit.directlaunch.MinecraftLauncherSettings.defaultFile();
-        minecraftLauncherSettings = new br.com.gameorbit.directlaunch.MinecraftLauncherSettings(launcherSettings,
-                data.resolve("backups").resolve("minecraft-launcher_settings.original.json"));
+        minecraftLauncherSettings = br.com.gameorbit.directlaunch.MinecraftLauncherSettings.forDataDir(
+                br.com.gameorbit.directlaunch.MinecraftLauncherSettings.defaultFile(), data, MainWindow::minecraftLauncherRunning);
         this.stage = stage;
         this.library = library;
+        // Settings changed by Alpha 5 kept no owner record: derive it once (reads only the launcher file).
+        minecraftLauncherSettings.migrateLegacyOwner(flag(DIRECT_LAUNCH_MINECRAFT, false) || flag(DIRECT_LAUNCH_CLEANUP, false));
         this.i18n = new LocalizationService(LanguagePreference.fromCode(library.setting("language", "system")));
         this.tracker = new Playtime(library);
-        this.directLaunch = new br.com.gameorbit.directlaunch.DirectLaunchService(() -> tracker.sessions().keySet());
+        this.directLaunch = new br.com.gameorbit.directlaunch.DirectLaunchService(() -> tracker.sessions().keySet(),
+                () -> minecraftLauncherSettings == null ? "" : minecraftLauncherSettings.locale());
         NetworkPolicy.offline(Boolean.parseBoolean(library.setting("offline","false")));
         this.art = new Artwork(data);
         this.art.limit(Integer.parseInt(library.setting("cacheMb", "256")));
@@ -253,8 +255,7 @@ public final class MainWindow {
 
     /** The official Minecraft Launcher process (not the game, which is javaw.exe). */
     static boolean minecraftLauncherRunning() {
-        return com.sun.jna.Platform.isWindows() && WindowsProcessApi.snapshotWindowsProcessNames().values().stream()
-                .anyMatch(n -> n.equalsIgnoreCase("Minecraft.exe"));
+        return DirectLaunchUninstall.minecraftLauncherRunning();
     }
 
     /**
@@ -265,9 +266,11 @@ public final class MainWindow {
         if (!flag(DIRECT_LAUNCH_CLEANUP, false) || flag(DIRECT_LAUNCH_MINECRAFT, false) || minecraftLauncherSettings == null) return;
         if (minecraftLauncherRunning()) return;
         try {
-            minecraftLauncherSettings.disable();
+            var removal = minecraftLauncherSettings.disable();
             prefer(DIRECT_LAUNCH_CLEANUP, "false");
-            logger.info("DirectLaunch", "Launcher option removed after the launcher closed");
+            logger.info("DirectLaunch", "Pending launcher option cleanup finished: " + removal);
+        } catch (br.com.gameorbit.directlaunch.MinecraftLauncherSettings.LauncherOpenException e) {
+            // Still open: stays pending until the next check.
         } catch (java.io.IOException e) {
             logger.warn("DirectLaunch", "Launcher option not removed: " + e.getClass().getSimpleName());
         }
