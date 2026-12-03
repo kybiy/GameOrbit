@@ -532,14 +532,37 @@ final class SettingsView {
                 return;
             }
             try {
-                if (wanted) settings.enable(); else settings.disable();
-                app.prefer(MainWindow.DIRECT_LAUNCH_MINECRAFT, String.valueOf(wanted));
-                // An open launcher writes its in-memory options back when it closes: finish the removal later.
-                boolean launcherOpen = !wanted && MainWindow.minecraftLauncherRunning();
-                app.prefer(MainWindow.DIRECT_LAUNCH_CLEANUP, String.valueOf(launcherOpen));
-                app.logger.info("DirectLaunch", "Minecraft direct launch " + (wanted ? "enabled" : "disabled"));
-                if (wanted) app.message(app.i18n.t("settings.directLaunch.reopen"));
-                else if (launcherOpen) app.message(app.i18n.t("settings.directLaunch.closeLauncher"));
+                if (wanted) {
+                    // An open launcher writes its in-memory options back when it closes: an edit now would be lost.
+                    settings.enable();
+                    app.prefer(MainWindow.DIRECT_LAUNCH_MINECRAFT, "true");
+                    app.prefer(MainWindow.DIRECT_LAUNCH_CLEANUP, "false");
+                    app.logger.info("DirectLaunch", "Minecraft direct launch enabled (option owner " + settings.owner() + ")");
+                    app.message(app.i18n.t("settings.directLaunch.reopen"));
+                } else {
+                    String key;
+                    try {
+                        var removal = settings.disable();
+                        app.prefer(MainWindow.DIRECT_LAUNCH_MINECRAFT, "false");
+                        app.prefer(MainWindow.DIRECT_LAUNCH_CLEANUP, "false");
+                        app.logger.info("DirectLaunch", "Minecraft direct launch disabled: " + removal);
+                        key = switch (removal) {
+                            case KEPT_PREEXISTING -> "settings.directLaunch.keptPreexisting";
+                            case KEPT_UNKNOWN_OWNER -> "settings.directLaunch.keptUnknown";
+                            default -> "settings.directLaunch.removed";
+                        };
+                    } catch (br.com.gameorbit.directlaunch.MinecraftLauncherSettings.LauncherOpenException open) {
+                        // Finished after the launcher closes (finishDirectLaunchCleanup).
+                        app.prefer(MainWindow.DIRECT_LAUNCH_MINECRAFT, "false");
+                        app.prefer(MainWindow.DIRECT_LAUNCH_CLEANUP, "true");
+                        app.logger.info("DirectLaunch", "Minecraft direct launch disabled; option removal pending (launcher open)");
+                        key = "settings.directLaunch.closeLauncher";
+                    }
+                    app.message(app.i18n.t(key));
+                }
+            } catch (br.com.gameorbit.directlaunch.MinecraftLauncherSettings.LauncherOpenException ex) {
+                minecraft.setSelected(false);
+                app.message(app.i18n.t("settings.directLaunch.launcherOpen"));
             } catch (IOException | RuntimeException ex) {
                 app.logger.warn("DirectLaunch", "Launcher settings not changed: " + ex.getClass().getSimpleName());
                 minecraft.setSelected(!wanted);
@@ -548,7 +571,10 @@ final class SettingsView {
         });
         Label hint = label(app.i18n.t("settings.directLaunch.minecraftHint"), "muted");
         hint.setWrapText(true);
-        box.getChildren().addAll(line(app.i18n.t("settings.directLaunch.minecraft"), minecraft), hint, note);
+        Label uninstall = label(app.i18n.t("settings.directLaunch.uninstallNote"), "muted");
+        uninstall.setId("direct-launch-uninstall-note");
+        uninstall.setWrapText(true);
+        box.getChildren().addAll(line(app.i18n.t("settings.directLaunch.minecraft"), minecraft), hint, uninstall, note);
         return box;
     }
 

@@ -1,6 +1,6 @@
 # Arquitetura do GameOrbit
 
-> Estado: Alpha 5 (2026-12-02), versão `0.1.0-alpha.5`, incluindo a inicialização direta experimental (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
+> Estado: Beta 1 (2026-12-03), versão `0.1.0-beta.1`, incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
 > Ordem sugerida de leitura do código: [LEARNING_GUIDE.md](LEARNING_GUIDE.md).
 
 ## 1. Visão geral
@@ -50,7 +50,7 @@ flowchart LR
 | `br.com.gameorbit.service.diagnostics` | Logger sanitizado, relatório de diagnóstico, inspeção por plataforma e de processos. |
 | `br.com.gameorbit.service.i18n` | `LocalizationService` (ResourceBundles, formatação regional, tradução de erros). |
 | `br.com.gameorbit.service.update` | Verificador de atualizações, versões e canais. |
-| `br.com.gameorbit.directlaunch` | Inicialização direta experimental (desligada por padrão): `DirectLaunchService` (uma tentativa por vez, timeout, cancelamento, confirmação pelo monitor), `LauncherAutomation` (decisão sobre uma árvore de acessibilidade), `MinecraftLauncherAutomation`, ponte `AccessibilityBridge`/`WindowsMsaa` e `MinecraftLauncherSettings`. Ver `docs/DIRECT_LAUNCH.md`. |
+| `br.com.gameorbit.directlaunch` | Inicialização direta experimental (desligada por padrão): `DirectLaunchService` (uma tentativa por vez, timeout, cancelamento, confirmação pelo monitor), `LauncherAutomation` (decisão sobre uma árvore de acessibilidade), `MinecraftLauncherAutomation`, ponte `AccessibilityBridge`/`WindowsMsaa`, `MinecraftLauncherSettings` (edição estrutural do JSON + registro de propriedade) e `DirectLaunchFlow` (fluxo de um clique sem JavaFX, término único). `br.com.gameorbit.DirectLaunchUninstall` é o passo `--cleanup-direct-launch` chamado pelo desinstalador (antes do JavaFX, em `Main`). Ver `docs/DIRECT_LAUNCH.md`. |
 | `src/main/resources` | `css/gameorbit.css` (temas), `i18n/messages*.properties` (textos), `catalog/` (catálogo de capas verificado). |
 
 O pacote raiz é plano de propósito: as classes do núcleo colaboram muito entre si e usam visibilidade de pacote para não expor detalhes. As subpastas `service` e `ui` só contêm código sem dependência das telas principais.

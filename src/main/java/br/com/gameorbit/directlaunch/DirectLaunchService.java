@@ -76,7 +76,12 @@ public final class DirectLaunchService {
 
     /** Production: Windows MSAA bridge, one daemon thread per attempt. */
     public DirectLaunchService(Supplier<Set<String>> runningGames) {
-        this(List.of(new MinecraftLauncherAutomation()), WindowsMsaa::new, runningGames,
+        this(runningGames, () -> "");
+    }
+
+    /** @param minecraftLocale the Minecraft Launcher's {@code locale} setting (see {@link MinecraftLauncherSettings#locale()}). */
+    public DirectLaunchService(Supplier<Set<String>> runningGames, Supplier<String> minecraftLocale) {
+        this(List.of(new MinecraftLauncherAutomation(minecraftLocale)), WindowsMsaa::new, runningGames,
                 task -> { Thread t = new Thread(task, "direct-launch"); t.setDaemon(true); t.start(); },
                 System::nanoTime, Thread::sleep, AUTOMATION_TIMEOUT, CONFIRM_TIMEOUT, POLL);
     }
@@ -117,27 +122,43 @@ public final class DirectLaunchService {
             listener.finished(new DirectLaunchResult(Outcome.BUSY, "attempt_in_progress"));
             return null;
         }
+        AtomicBoolean notified = new AtomicBoolean();
         try {
             executor.execute(() -> {
-                DirectLaunchResult result;
                 long t0 = nanos.getAsLong();
+                // Default for anything that escapes below (even a JVM error): the attempt still ends.
+                DirectLaunchResult result = new DirectLaunchResult(Outcome.MANUAL, "internal_error");
                 try {
                     result = run(automation, attempt, listener, t0);
                 } catch (RuntimeException e) {
                     step(t0, "internal error " + e.getClass().getSimpleName());
-                    result = new DirectLaunchResult(Outcome.MANUAL, "internal_error");
+                } catch (LinkageError e) {
+                    // Native integration unavailable (UnsatisfiedLinkError, NoClassDefFoundError,
+                    // ExceptionInInitializerError from JNA/oleacc): fall back to the manual click.
+                    step(t0, "native integration unavailable: " + e.getClass().getSimpleName());
+                    result = new DirectLaunchResult(Outcome.MANUAL, "native_unavailable");
                 } finally {
                     current.compareAndSet(attempt, null);
+                    step(t0, "result " + result.outcome() + " (" + result.reason() + ")");
+                    notifyOnce(listener, notified, result);
                 }
-                step(t0, "result " + result.outcome() + " (" + result.reason() + ")");
-                listener.finished(result);
             });
         } catch (RuntimeException rejected) {
             current.compareAndSet(attempt, null);
-            listener.finished(new DirectLaunchResult(Outcome.MANUAL, "not_started"));
+            notifyOnce(listener, notified, new DirectLaunchResult(Outcome.MANUAL, "not_started"));
             return null;
         }
         return attempt;
+    }
+
+    /** The listener hears about the end of an attempt exactly once; its own failure never escapes. */
+    private void notifyOnce(Listener listener, AtomicBoolean notified, DirectLaunchResult result) {
+        if (!notified.compareAndSet(false, true)) return;
+        try {
+            listener.finished(result);
+        } catch (RuntimeException e) {
+            step(nanos.getAsLong(), "listener error " + e.getClass().getSimpleName());
+        }
     }
 
     private DirectLaunchResult run(LauncherAutomation automation, Attempt attempt, Listener listener, long t0) {
@@ -145,9 +166,10 @@ public final class DirectLaunchService {
         long deadline = t0 + automationTimeout.toNanos();
         String lastWait = "no_window";
         String lastStep = "";
-        int reads = 0;
+        int reads = 0, sameWait = 0;
         step(t0, "start " + gameId + " (timeout " + automationTimeout.toSeconds() + "s, window " + automation.window().executableName() + ")");
-        try (AccessibilityBridge bridge = bridges.get()) {
+        AccessibilityBridge bridge = bridges.get(); // a LinkageError here ends the attempt as native_unavailable
+        try {
             while (true) {
                 if (attempt.cancelled()) return new DirectLaunchResult(Outcome.CANCELLED, "cancelled");
                 if (running(gameId)) return new DirectLaunchResult(Outcome.STARTED, "started_by_user");
@@ -185,11 +207,23 @@ public final class DirectLaunchService {
                     step(t0, "pressed (default action invoked once)");
                     break;
                 }
-                lastWait = reasonOf(decision);
+                String reason = reasonOf(decision);
+                sameWait = reason.equals(lastWait) ? sameWait + 1 : 1;
+                lastWait = reason;
+                if (decision instanceof LauncherAutomation.Decision.Wait w && w.conclusiveAfter() > 0 && sameWait >= w.conclusiveAfter()) {
+                    step(t0, "stop:" + reason + " after " + sameWait + " consecutive reads");
+                    return new DirectLaunchResult(Outcome.MANUAL, reason);
+                }
                 if (!pause()) return new DirectLaunchResult(Outcome.CANCELLED, "interrupted");
             }
+        } finally {
+            close(bridge, t0);
         }
-        listener.pressed();
+        try {
+            listener.pressed();
+        } catch (RuntimeException e) {
+            step(t0, "listener error " + e.getClass().getSimpleName());
+        }
         long confirmDeadline = nanos.getAsLong() + confirmTimeout.toNanos();
         while (nanos.getAsLong() - confirmDeadline < 0) {
             if (running(gameId)) {
@@ -202,6 +236,15 @@ public final class DirectLaunchService {
         if (running(gameId)) return new DirectLaunchResult(Outcome.STARTED, "confirmed");
         step(t0, "game process not seen within " + confirmTimeout.toSeconds() + "s");
         return new DirectLaunchResult(Outcome.MANUAL, "not_confirmed");
+    }
+
+    /** Releases COM/JNA resources; a failure there never changes the outcome (the press already happened or not). */
+    private void close(AccessibilityBridge bridge, long t0) {
+        try {
+            bridge.close();
+        } catch (RuntimeException | LinkageError e) {
+            step(t0, "bridge close failed: " + e.getClass().getSimpleName());
+        }
     }
 
     private static String reasonOf(LauncherAutomation.Decision d) {

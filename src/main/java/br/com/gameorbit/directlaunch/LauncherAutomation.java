@@ -16,8 +16,15 @@ public interface LauncherAutomation {
 
     /** What to do with the current snapshot. Reasons are short codes, safe to log. */
     sealed interface Decision {
-        /** Not ready yet (window, content or button still missing): look again later. */
-        record Wait(String reason) implements Decision {}
+        /**
+         * Not ready yet (window, content or button still missing): look again later. When
+         * {@code conclusiveAfter} is positive, the same reason seen in that many consecutive reads is
+         * treated as final (the page is fully shown but cannot be handled) instead of waiting for the
+         * timeout.
+         */
+        record Wait(String reason, int conclusiveAfter) implements Decision {
+            public Wait(String reason) { this(reason, 0); }
+        }
         /** The correct, enabled Play button. */
         record Press(AccessibleNode button) implements Decision {}
         /** Something needs the user (dialog, other page, ambiguity): stop and leave it manual. */
