@@ -7,9 +7,9 @@
 ## 🇺🇸 English
 
 ### 1. Current Code Signing Status
-**GameOrbit binaries are not digitally signed.** This includes `v0.1.0-alpha.4` and every earlier release. Windows SmartScreen may show a warning; verify downloads with `SHA256SUMS.txt` (see [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
+**GameOrbit binaries are not digitally signed.** This includes `v0.1.0-beta.1` and every earlier release. Windows SmartScreen may show a warning; verify downloads with `SHA256SUMS.txt` (see [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
 
-Free open-source code signing through the **SignPath Foundation** is planned. Earlier versions of this file described the application as pending; this repository has no record of a submission or of an approval, and as of 2026-11-30 no SignPath certificate, organization or project is configured. The release workflow contains a prepared, **disabled** signing step (see section 5).
+**SignPath Foundation: application rejected (2026-12).** SignPath declined the project because it does not yet have enough public recognition. No other signing provider was contacted and no certificate was purchased. The prepared signing step stays in the release workflow, **disabled** (`vars.SIGNPATH_ENABLED` unset), for a possible future application (see section 5). GitHub artifact attestations (section 6) prove where a file was built; they are **not** Authenticode signatures and do not remove SmartScreen warnings.
 
 ### 2. Project Information & Eligibility
 Requirements are checked against https://signpath.org/terms (read 2026-11-30).
@@ -51,7 +51,7 @@ Prepared in the repository (inactive; runs only if repository variable `SIGNPATH
 - With `SIGNPATH_ENABLED` unset, releases work as before (unsigned, verified, attested).
 
 Depends on the maintainer / SignPath (not done, no credentials invented):
-1. Apply at https://signpath.org/apply (or confirm the status of an earlier application) and receive approval.
+1. Re-apply at https://signpath.org/apply only when the project has more public recognition (the first application was rejected), and receive approval.
 2. In SignPath: organization, project, trusted build system "GitHub.com", artifact configurations `windows-launcher` and `windows-installer` (upload the XMLs), signing policy `release-signing` with manual approval.
 3. In GitHub: secret `SIGNPATH_API_TOKEN`; variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_ENABLED=true`; environment `release` with required reviewers.
 4. Add the attribution (section 4) and a "Code signing policy" link on the home and download pages.
@@ -77,9 +77,9 @@ An attestation is not a code signature and does not make Windows trust the file;
 ## 🇧🇷 Português (Brasil)
 
 ### 1. Situação atual da assinatura digital
-**Os binários do GameOrbit não são assinados digitalmente**, incluindo a `v0.1.0-alpha.4` e todas as anteriores. O SmartScreen do Windows pode exibir um aviso; confira os downloads com o `SHA256SUMS.txt` (veja [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
+**Os binários do GameOrbit não são assinados digitalmente**, incluindo a `v0.1.0-beta.1` e todas as anteriores. O SmartScreen do Windows pode exibir um aviso; confira os downloads com o `SHA256SUMS.txt` (veja [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
 
-A assinatura gratuita para código aberto pela **SignPath Foundation** está planejada. Versões anteriores deste arquivo descreviam a solicitação como pendente; o repositório não tem registro de envio nem de aprovação e, em 2026-11-30, nenhum certificado, organização ou projeto SignPath está configurado. O workflow de release tem uma etapa de assinatura preparada e **desativada** (seção 5).
+**SignPath Foundation: pedido recusado (2026-12).** A SignPath recusou o projeto por ainda não ter reconhecimento público suficiente. Nenhum outro provedor foi contatado e nenhum certificado foi comprado. A etapa de assinatura continua preparada no workflow de release, **desativada** (`vars.SIGNPATH_ENABLED` sem valor), para um eventual novo pedido (seção 5). As atestações de artefato do GitHub (seção 6) comprovam onde o arquivo foi gerado; **não** são assinatura Authenticode e não eliminam os avisos do SmartScreen.
 
 ### 2. Informações do projeto e elegibilidade
 Requisitos conferidos em https://signpath.org/terms (lido em 2026-11-30).
@@ -119,7 +119,7 @@ Preparado (inativo; só roda com a variável `SIGNPATH_ENABLED=true`):
 - Sem `SIGNPATH_ENABLED`, as releases funcionam como antes (sem assinatura, verificadas e atestadas).
 
 Depende do mantenedor / SignPath (nada foi feito nem inventado):
-1. Solicitar em https://signpath.org/apply (ou confirmar a situação de um pedido anterior) e obter aprovação.
+1. Solicitar novamente em https://signpath.org/apply só quando o projeto tiver mais reconhecimento público (o primeiro pedido foi recusado) e obter aprovação.
 2. No SignPath: organização, projeto, sistema de build confiável "GitHub.com", configurações de artefato `windows-launcher` e `windows-installer` (enviar os XMLs), política `release-signing` com aprovação manual.
 3. No GitHub: segredo `SIGNPATH_API_TOKEN`; variáveis `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_ENABLED=true`; ambiente `release` com revisores obrigatórios.
 4. Adicionar a atribuição (seção 4) e o link "Code signing policy" nas páginas inicial e de download.

@@ -2,6 +2,28 @@
 
 Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são documentadas neste arquivo.
 
+## [0.1.0-beta.1] — 2026-12-03
+
+### Português (Brasil)
+- **Inicialização direta**: edição estrutural de `launcher_settings.json` (só a chave da raiz; escapes, BOM e CRLF preservados; arquivo inválido nunca alterado; escrita atômica com detecção de alteração concorrente; nada é escrito com o launcher aberto). Registro de quem adicionou a opção: uma opção que já existia nunca é removida.
+- **Desinstalação**: remove a opção somente se o GameOrbit a adicionou e o launcher estiver fechado; com o launcher aberto, avisa (procedimento manual em `docs/DIRECT_LAUNCH.md`). Aviso nas Configurações para desativar antes de desinstalar.
+- **Falhas nativas** (JNA/COM indisponível) encerram a tentativa uma única vez e voltam ao clique manual, sem deixar a barra de status presa.
+- **Idioma do launcher**: idioma não suportado (pela chave `locale`) ou página não reconhecida param logo, com mensagem para clicar em **Jogar** manualmente.
+- **CI**: resumo de cobertura (linhas e ramos, componentes críticos, quedas desde a referência) no resumo do job.
+- **Marvel Rivals — inicialização parcial**: o Loading Bay abre o launcher do jogo sozinho; a barra de status orienta a aprovar o aviso de administrador e clicar em **LANÇAR**, e só indica sucesso quando o jogo abre (antes, abrir o Loading Bay já era mostrado como sucesso).
+- **Assinatura**: pedido à SignPath Foundation recusado (reconhecimento público insuficiente); etapa de assinatura mantida e desativada; executáveis continuam sem assinatura.
+- **Validação**: 209 testes automatizados (0 falhas, 0 erros, 0 ignorados), incluindo testes de interface; validação manual do mantenedor (Minecraft e Marvel Rivals) com o pacote final.
+
+### English (United States)
+- **Direct launch**: structural edit of `launcher_settings.json` (root key only; escapes, BOM and CRLF kept; invalid files never changed; atomic write with concurrent-change detection; nothing written while the launcher is open). GameOrbit records who added the option: a pre-existing option is never removed.
+- **Uninstall**: removes the option only if GameOrbit added it and the launcher is closed; with the launcher open it shows a warning (manual steps in `docs/DIRECT_LAUNCH.md`). Settings reminds you to disable it before uninstalling.
+- **Native failures** (JNA/COM unavailable) end the attempt exactly once and fall back to a manual click, without a stuck status bar.
+- **Launcher language**: an unsupported language (from the `locale` key) or an unrecognized page stops at once, asking you to click **Play** yourself.
+- **CI**: coverage summary (lines and branches, critical components, drops since the baseline) in the job summary.
+- **Marvel Rivals — partial launch**: Loading Bay opens the game's launcher by itself; the status bar tells you to approve the administrator prompt and click **Launch**, and reports success only when the game starts (before, Loading Bay opening was already shown as success).
+- **Signing**: SignPath Foundation application rejected (insufficient public recognition); signing step kept and disabled; executables remain unsigned.
+- **Validation**: 209 automated tests (0 failures, 0 errors, 0 skipped), including UI tests; maintainer manual validation (Minecraft and Marvel Rivals) with the final package.
+
 ## [0.1.0-alpha.5] — 2026-12-02
 
 ### Português (Brasil)

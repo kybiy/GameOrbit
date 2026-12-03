@@ -185,38 +185,23 @@ final class GameActions {
             javafx.application.Platform.runLater(() -> app.statusManager.showTemporaryInfo(() -> app.i18n.t("directLaunch.busy")));
             return;
         }
-        var attempt = new java.util.concurrent.atomic.AtomicReference<br.com.gameorbit.directlaunch.DirectLaunchService.Attempt>();
-        var cancelledEarly = new java.util.concurrent.atomic.AtomicBoolean();
+        var handle = new br.com.gameorbit.directlaunch.DirectLaunchFlow.Handle();
         javafx.application.Platform.runLater(() -> app.statusManager.beginDirectLaunch(g,
-                () -> app.i18n.t("directLaunch.status.searching", g.name()), app.i18n.t("common.cancel"), () -> {
-                    var a = attempt.get();
-                    if (a != null) a.cancel(); else cancelledEarly.set(true);
-                }));
-        app.work(() -> {
-            try {
+                () -> app.i18n.t("directLaunch.status.searching", g.name()), app.i18n.t("common.cancel"), handle::cancel));
+        var flow = new br.com.gameorbit.directlaunch.DirectLaunchFlow(service, m -> app.logger.warn("DirectLaunch", m));
+        app.work(() -> flow.run(automation, handle,
                 // The user's opt-in: put the launcher option back if the launcher rewrote its settings without it.
-                if (!app.minecraftLauncherSettings.enabled()) app.minecraftLauncherSettings.enable();
-            } catch (java.io.IOException e) {
-                app.logger.warn("DirectLaunch", "Launcher settings not updated: " + e.getClass().getSimpleName());
-            }
-            if (!open(g, args, workDir)) return;
-            if (cancelledEarly.get()) {
-                directFinished(g, new br.com.gameorbit.directlaunch.DirectLaunchService.DirectLaunchResult(
-                        br.com.gameorbit.directlaunch.DirectLaunchService.Outcome.CANCELLED, "cancelled"));
-                return;
-            }
-            attempt.set(service.start(automation, new br.com.gameorbit.directlaunch.DirectLaunchService.Listener() {
-                @Override public void pressed() {
-                    javafx.application.Platform.runLater(() -> app.statusManager.showLoading(
-                            () -> app.i18n.t("directLaunch.status.pressed", g.name()), app.i18n.t("common.cancel"),
-                            () -> { var a = attempt.get(); if (a != null) a.cancel(); }));
-                }
-                @Override public void finished(br.com.gameorbit.directlaunch.DirectLaunchService.DirectLaunchResult result) {
-                    directFinished(g, result);
-                }
-            }));
-            if (attempt.get() != null && cancelledEarly.get()) attempt.get().cancel();
-        });
+                () -> { if (!app.minecraftLauncherSettings.enabled()) app.minecraftLauncherSettings.enable(); },
+                () -> open(g, args, workDir),
+                new br.com.gameorbit.directlaunch.DirectLaunchFlow.Ui() {
+                    @Override public void pressed() {
+                        javafx.application.Platform.runLater(() -> app.statusManager.showLoading(
+                                () -> app.i18n.t("directLaunch.status.pressed", g.name()), app.i18n.t("common.cancel"), handle::cancel));
+                    }
+                    @Override public void finished(br.com.gameorbit.directlaunch.DirectLaunchService.DirectLaunchResult result) {
+                        directFinished(g, result);
+                    }
+                }));
     }
 
     private void directFinished(Game g, br.com.gameorbit.directlaunch.DirectLaunchService.DirectLaunchResult result) {
@@ -231,6 +216,7 @@ final class GameActions {
                 case MANUAL -> {
                     String reason = result.reason();
                     String key = reason.equals("not_confirmed") ? "directLaunch.notConfirmed"
+                            : reason.equals("unsupported_language") || reason.equals("unrecognized_page") ? "directLaunch.unsupportedLanguage"
                             : reason.equals("timeout_no_content") || reason.equals("accessibility_error") ? "directLaunch.manualReopen"
                             : "directLaunch.manual";
                     app.statusManager.showWarning(() -> app.i18n.t(key, g.name()));
