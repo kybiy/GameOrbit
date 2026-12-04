@@ -2,10 +2,18 @@ name: Installer lifecycle
 
 # Real install / upgrade / uninstall of the Windows installer on a disposable runner, with synthetic
 # data only (scripts/installer-lifecycle-test.ps1). The official Beta 1 installer is downloaded from
-# its release and checked against its published SHA-256; Beta 2 and a Beta 3-test (same program, higher
-# MSI version) are built from this commit. Nothing is published.
+# its release and checked against its published SHA-256. Beta 2 is built from this commit at the pom.xml
+# version, or - with release_run_id - is the exact installer produced by that release.yml run (checked
+# against its SHA256SUMS). A Beta 3-test (same program, higher MSI version) is built from that program.
+# Nothing is published.
 on:
   workflow_dispatch:
+    inputs:
+      release_run_id:
+        description: 'Optional: release.yml run id whose official installer and portable ZIP are tested'
+        required: false
+        default: ''
+        type: string
   # workflow_dispatch needs the file on the default branch; fix branches run it on push.
   push:
     branches: [ 'fix/**' ]
@@ -32,6 +40,7 @@ on:
 
 permissions:
   contents: read
+  actions: read   # download the artifact of a release.yml run (release_run_id)
 
 concurrency:
   group: installer-lifecycle-${{ github.event.pull_request.number || github.ref }}
@@ -83,11 +92,37 @@ jobs:
         shell: pwsh
         run: mvn -B -ntp "-Dgameorbit.uiTest=true" clean verify
 
-      - name: Build Beta 2 and Beta 3-test installers
+      - name: Beta 2 installer (built from this commit at the pom.xml version)
+        if: ${{ !inputs.release_run_id }}
         shell: pwsh
         run: |
-          .\build-windows.ps1 -SkipMavenBuild -OutputDir dist-b2 -ReleaseVersion 0.1.0-beta.2-test
+          .\build-windows.ps1 -SkipMavenBuild -OutputDir dist-b2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Beta 2 installer (official files of release.yml run ${{ inputs.release_run_id }})
+        if: ${{ inputs.release_run_id }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.release_run_id }}
+        run: |
+          [xml]$pom = Get-Content pom.xml
+          $version = $pom.project.version.Trim()
+          gh run download $env:RUN_ID --repo "${{ github.repository }}" --name "gameorbit-$version-windows" --dir dist-b2
+          if ($LASTEXITCODE -ne 0) { throw "download of the release run artifact failed" }
+          Push-Location dist-b2
+          foreach ($line in Get-Content SHA256SUMS.txt) {
+            $hash, $name = $line -split '\s+\*?', 2
+            $actual = (Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $hash.ToLowerInvariant()) { throw "SHA-256 mismatch for $name" }
+            "verified $name $actual"
+          }
+          Pop-Location
+          Expand-Archive (Get-ChildItem dist-b2\GameOrbit-*-portable-win-x64.zip).FullName dist-b2\app-image
+
+      - name: Beta 3-test installer (same program, MSI version 0.1.203)
+        shell: pwsh
+        run: |
           .\build-windows.ps1 -SkipMavenBuild -FromAppImage dist-b2\app-image\GameOrbit -OutputDir dist-b3 -ReleaseVersion 0.1.0-beta.3-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

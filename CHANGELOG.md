@@ -4,6 +4,10 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] — 2026-12-04
+
+Atualização corretiva: corrige a perda de dados do instalador. / Corrective update: fixes the installer data loss. Notas: [`docs/RELEASE_NOTES_v0.1.0-beta.2.md`](docs/RELEASE_NOTES_v0.1.0-beta.2.md).
+
 ### Português (Brasil)
 - **Correção crítica — dados apagados pelo instalador**: atualizar ou desinstalar apagava a pasta `%LOCALAPPDATA%\GameOrbit` inteira (biblioteca, tempo de jogo, preferências, chave do SteamGridDB, "Iniciar minimizado"), porque o instalador gerado pelo jpackage remove a pasta de instalação, que é também a pasta de dados. O novo instalador impede essa remoção na própria desinstalação e na desinstalação da versão anterior durante a atualização.
 - **Programa separado dos dados**: o programa passa a ser instalado em `%LOCALAPPDATA%\Programs\GameOrbit`; os dados continuam em `%LOCALAPPDATA%\GameOrbit`. O instalador recusa uma pasta de instalação igual à de dados, dentro dela ou que a contenha. Os arquivos de programa que versões anteriores deixaram na pasta de dados (`GameOrbit.exe`, `app`, `runtime`) são removidos; nada mais é tocado. Se a versão anterior estiver aberta durante a atualização, a remoção termina na próxima vez que o GameOrbit instalado iniciar.

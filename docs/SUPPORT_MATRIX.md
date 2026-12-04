@@ -1,6 +1,6 @@
 # Matriz de suporte / Support matrix — GameOrbit
 
-> Base: versão `0.1.0-beta.1` (branch `feat/beta1-stability`), 2026-12-03. Linhas marcadas com "(Alpha 5)" ou "(Beta 1)" indicam a versão de origem.
+> Base: versão `0.1.0-beta.2` (branch `fix/settings-persistence`), 2026-12-04; a Beta 2 só altera instalador, preservação de dados e "Iniciar com o Windows". Linhas marcadas com "(Alpha 5)" ou "(Beta 1)" indicam a versão de origem.
 > **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`, `docs/dev/ALPHA5_PROGRESS.md` ou `docs/dev/BETA1_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
 > *Real validation lists only what the maintainer recorded in those files. "Not recorded" means no real-world test was documented, not that the feature fails.*
 

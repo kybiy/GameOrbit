@@ -9,10 +9,10 @@
   de execução das ações do GameOrbit e de atualização, a tabela Upgrade e as LaunchConditions.
 
 .EXAMPLE
-  .\build-windows.ps1 -SkipMavenBuild -OutputDir $env:TEMP\go-inst -ReleaseVersion 0.1.0-beta.1-test
+  .\build-windows.ps1 -SkipMavenBuild -OutputDir $env:TEMP\go-inst -ReleaseVersion 0.1.0-beta.2-test
   .\scripts\inspect-installer.ps1 -AppImage $env:TEMP\go-inst\app-image\GameOrbit -OutDir $env:TEMP\go-msi
 #>
-param([Parameter(Mandatory)][string]$AppImage, [Parameter(Mandatory)][string]$OutDir, [string]$Version = "0.1.201")
+param([Parameter(Mandatory)][string]$AppImage, [Parameter(Mandatory)][string]$OutDir, [string]$Version = "0.1.202")
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $res = Join-Path $root "target\installer-resources"

@@ -1,7 +1,7 @@
 ﻿{
     "total":  {
-                  "line":  74.4,
-                  "branch":  57.7
+                  "line":  74.7,
+                  "branch":  58
               },
     "components":  {
                        "Backups":  {
@@ -9,12 +9,12 @@
                                        "branch":  87
                                    },
                        "Credential":  {
-                                          "line":  76.9,
+                                          "line":  84.6,
                                           "branch":  50
                                       },
                        "DataMigration":  {
-                                             "line":  89.9,
-                                             "branch":  63.5
+                                             "line":  89.6,
+                                             "branch":  68.8
                                          },
                        "DetectionRunner":  {
                                                "line":  100,
@@ -65,12 +65,12 @@
                                         "branch":  79.9
                                     },
                        "ProcessMatcher":  {
-                                              "line":  85.1,
-                                              "branch":  73.7
+                                              "line":  84.3,
+                                              "branch":  73.1
                                           },
                        "StartupRegistration":  {
-                                                   "line":  87.8,
-                                                   "branch":  86.7
+                                                   "line":  89,
+                                                   "branch":  84.9
                                                },
                        "UpdateService":  {
                                              "line":  90.6,
