@@ -230,4 +230,20 @@ final class InstallerRecoveryTest {
         assertEquals(List.of(first.copy()), InstallerRecovery.verifiedCopies(recovery));
         assertEquals(SEALED, rawSetting(first.copy().resolve(InstallerRecovery.DATA).resolve("library.db"), "gridDbKey"));
     }
+
+    @Test
+    void onlyTheInstalledAppFinishesTheRemovalAtItsNextStart() throws Exception {
+        Path data = beta1DataFolder();   // dir/GameOrbit, as %LOCALAPPDATA%/GameOrbit
+        Files.writeString(data.resolve("runtime/release"), "JAVA_VERSION=\"21\"");
+        Path portable = Files.createDirectories(dir.resolve("Downloads").resolve("GameOrbit")).resolve("GameOrbit.exe");
+        assertEquals(List.of(), InstallerRecovery.finishLeftoverRemoval(dir, portable), "a portable copy removes nothing");
+        assertEquals(List.of(), InstallerRecovery.finishLeftoverRemoval(dir, data.resolve("GameOrbit.exe")), "Beta 1 itself removes nothing");
+        assertEquals(List.of(), InstallerRecovery.finishLeftoverRemoval(dir, null));
+        assertTrue(Files.exists(data.resolve("runtime")));
+
+        Path installed = Files.createDirectories(dir.resolve("Programs").resolve("GameOrbit")).resolve("GameOrbit.exe");
+        assertEquals(List.of("GameOrbit.exe", "app", "runtime"), InstallerRecovery.finishLeftoverRemoval(dir, installed));
+        assertTrue(Files.isRegularFile(data.resolve("library.db")));
+        assertEquals(SEALED, rawSetting(data.resolve("library.db"), "gridDbKey"));
+    }
 }

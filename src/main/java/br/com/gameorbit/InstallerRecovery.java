@@ -104,6 +104,22 @@ final class InstallerRecovery {
         return 0; // never blocks the installation; the app repairs a stale entry at its next start
     }
 
+    /**
+     * At app start: finishes {@link #removeLeftoverProgram} when the installer could not (Beta 1 was running
+     * during the upgrade, so its files were in use). Only for the installed app, running from
+     * {@code %LOCALAPPDATA%\Programs\GameOrbit}: the upgrade that installed it already removed Beta 1, so the
+     * files in the data folder belong to no installed product. A portable copy never removes anything.
+     */
+    static List<String> finishLeftoverRemoval(Path localAppData, Path exe) {
+        if (localAppData == null || exe == null || exe.getParent() == null) return List.of();
+        Path installed = localAppData.resolve("Programs").resolve("GameOrbit").toAbsolutePath().normalize();
+        if (!exe.toAbsolutePath().normalize().getParent().toString().equalsIgnoreCase(installed.toString())) return List.of();
+        Path data = localAppData.resolve("GameOrbit");
+        List<String> removed = removeLeftoverProgram(data, installed);
+        if (!removed.isEmpty()) log(data, false, "Removed the previous program files left in the data folder: " + removed);
+        return removed;
+    }
+
     /** The program files installers up to Beta 1 put at the top of the data folder (jpackage layout). */
     static final List<String> LEFTOVER_PROGRAM = List.of("GameOrbit.exe", "app", "runtime");
 

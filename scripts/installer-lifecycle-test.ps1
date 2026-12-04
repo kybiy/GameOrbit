@@ -122,9 +122,20 @@ function Assert-NoProgramInData() {
     Assert (-not $left) "program files left in the data folder: $($left -join ', ')"
 }
 
-function Assert-NoRemoveFolderValues() {
-    $values = Get-ChildItem 'HKCU:\Software\kybiy\GameOrbit' -ErrorAction SilentlyContinue | ForEach-Object { (Get-ItemProperty $_.PSPath).PSObject.Properties.Name } | Where-Object { $_ -like 'RM_RF*' }
-    Assert (-not $values) "RemoveFolderEx registry values still present: $($values -join ', ')"
+# The RemoveFolderEx path comes from HKCU\Software\kybiy\GameOrbit\<version>\RM_RF*. After an upgrade only the
+# installed version may have one (jpackage writes it at install time; this package clears it before it can run
+# and the next upgrade deletes it first), and no value may point at, into or above the data folder.
+function Assert-RemoveFolderValuesSafe([string]$installedVersion) {
+    $dataDir = $Data.TrimEnd('\') + '\'
+    foreach ($key in Get-ChildItem 'HKCU:\Software\kybiy\GameOrbit' -ErrorAction SilentlyContinue) {
+        $props = Get-ItemProperty $key.PSPath
+        foreach ($name in @($props.PSObject.Properties.Name | Where-Object { $_ -like 'RM_RF*' })) {
+            $path = ([string]$props.$name).TrimEnd('\') + '\'
+            Write-Host "    $($key.PSChildName)\$name = $path"
+            Assert ($key.PSChildName -eq $installedVersion) "RemoveFolderEx value left under version $($key.PSChildName)"
+            Assert (-not ($path.StartsWith($dataDir, 'OrdinalIgnoreCase') -or $dataDir.StartsWith($path, 'OrdinalIgnoreCase'))) "RemoveFolderEx value points at the data folder: $path"
+        }
+    }
 }
 
 # Keeps a change only in the WAL, with the connection open, while the installer runs.
@@ -206,7 +217,7 @@ Scenario "4. Beta 1 -> Beta 2 upgrade" {
     Fixture verify-copy $Recovery $Programs
     Assert-NoProgramInData
     Assert-SameTree $Beta2AppImage $Programs
-    Assert-NoRemoveFolderValues
+    Assert-RemoveFolderValuesSafe '0.1.202'
     $run = (Get-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
     Assert ($run -eq "`"$Programs\GameOrbit.exe`" --startup") "Run value after upgrade: $run"
     $approved = (Get-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
@@ -281,6 +292,13 @@ Scenario "9. Upgrade while Beta 1 is running" {
         Assert-SameTree $Beta2AppImage $Programs
         $left = @('GameOrbit.exe', 'app', 'runtime') | Where-Object { Test-Path -LiteralPath (Join-Path $Data $_) }
         $Results.Add([pscustomobject]@{ Scenario = '9a. (info) running Beta 1'; Result = 'INFO'; Detail = "upgrade exit $code; program files still in the data folder while it ran: $(if ($left) { $left -join ', ' } else { 'none' })" })
+        # Files in use could not be removed by the installer; the installed app finishes it at its next start.
+        $next = Start-Process (Join-Path $Programs 'GameOrbit.exe') -PassThru
+        for ($i = 0; $i -lt 120 -and (@('GameOrbit.exe', 'app', 'runtime') | Where-Object { Test-Path -LiteralPath (Join-Path $Data $_) }); $i++) { Start-Sleep -Milliseconds 500 }
+        Stop-GameOrbit
+        Assert-NoProgramInData
+        Assert (Test-Path (Join-Path $Data 'library.db')) "the database is missing after the app started"
+        Fixture verify-copy $Recovery $Programs
     } else {
         Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.201') "failed upgrade left: $($now.Version -join ', ')"
         Fixture verify $Data $Data
