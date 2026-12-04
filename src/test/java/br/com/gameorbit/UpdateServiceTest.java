@@ -79,6 +79,7 @@ final class UpdateServiceTest {
         assertTrue(VersionComparator.compare("0.1.0-alpha.2", "0.1.0-alpha.1") > 0);
         assertTrue(VersionComparator.compare("0.1.0-alpha.10", "0.1.0-alpha.2") > 0);
         assertTrue(VersionComparator.compare("0.1.0-beta.1", "0.1.0-alpha.99") > 0);
+        assertTrue(VersionComparator.compare("0.1.0-beta.2", "0.1.0-beta.1") > 0, "Beta 2 is offered to Beta 1 users");
         assertTrue(VersionComparator.compare("0.1.0", "0.1.0-beta.5") > 0);
         assertTrue(VersionComparator.compare("0.1.0", "0.0.9") > 0);
         assertEquals(0, VersionComparator.compare("v0.1.0-alpha.1", "0.1.0-alpha.1"));

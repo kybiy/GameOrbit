@@ -86,6 +86,11 @@ final class StartupRegistration {
         ERROR
     }
 
+    /** {@link #enable()} refused: the entry belongs to another GameOrbit copy that still exists. */
+    static final class OtherCopyException extends IOException {
+        OtherCopyException() { super("Start with Windows belongs to another GameOrbit copy"); }
+    }
+
     /** What {@link #repair()} did at startup. */
     enum Repair { NONE, REWRITTEN }
 
@@ -205,6 +210,11 @@ final class StartupRegistration {
      */
     void enable() throws IOException {
         if (!supported()) throw new IOException("Not running from the packaged GameOrbit executable");
+        State s = state();
+        if (s == State.ERROR) throw new IOException("Cannot read the Windows startup entry");
+        // A portable test copy must never take over the entry of the installed app (or vice versa):
+        // the user turns it off in that copy first. A missing copy (STALE) may be replaced.
+        if (s == State.OTHER_COPY) throw new OtherCopyException();
         key.write(VALUE_NAME, command(executable));
         Approval current = approvalOf(approval.read(VALUE_NAME));
         if (current == Approval.DISABLED || current == Approval.UNKNOWN) approval.write(VALUE_NAME, APPROVED_ENABLED.clone());
@@ -239,6 +249,29 @@ final class StartupRegistration {
         boolean ours = target.isPresent() && samePath(target.get(), executable);
         if (ours && value.equals(command(executable))) return Repair.NONE;
         if (!ours && target.isPresent() && Files.isRegularFile(target.get())) return Repair.NONE;
+        key.write(VALUE_NAME, command(executable));
+        return Repair.REWRITTEN;
+    }
+
+    /**
+     * Run by the installer right after the previous version was removed. Rewrites the Run value only
+     * when it pointed to that previous installation (an executable directly in {@code previousInstallDir},
+     * which may still exist until reboot when files were in use) or to a missing executable. Another
+     * existing copy (a portable folder) keeps its entry; Windows' on/off switch is never touched, so an
+     * entry turned off in Task Manager stays off, and no entry is ever created.
+     */
+    Repair repairAfterInstall(Path previousInstallDir) throws IOException {
+        if (!supported()) return Repair.NONE;
+        String value = key.read(VALUE_NAME);
+        if (value == null) return Repair.NONE;
+        Optional<Path> target = executableOf(value);
+        if (target.isEmpty()) return Repair.NONE;
+        boolean ours = samePath(target.get(), executable);
+        if (ours && value.equals(command(executable))) return Repair.NONE;
+        Path parent = target.get().toAbsolutePath().normalize().getParent();
+        boolean previous = parent != null && previousInstallDir != null
+                && samePath(parent, previousInstallDir.toAbsolutePath().normalize());
+        if (!ours && !previous && Files.isRegularFile(target.get())) return Repair.NONE;
         key.write(VALUE_NAME, command(executable));
         return Repair.REWRITTEN;
     }

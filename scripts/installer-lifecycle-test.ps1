@@ -1,0 +1,352 @@
+<#
+.SYNOPSIS
+  Real install / upgrade / uninstall test of the GameOrbit installer. ONLY on a disposable
+  GitHub-hosted Windows runner (.github/workflows/installer-lifecycle.yml): it installs and removes
+  GameOrbit, deletes %LOCALAPPDATA%\GameOrbit and writes the HKCU Run keys of the runner user.
+
+.DESCRIPTION
+  Synthetic data only (scripts/lifecycle/LifecycleFixture.java): games, playtime, sessions, favorites,
+  preferences, artwork, backups, a migration marker and a random test SteamGridDB key sealed with the
+  runner user's DPAPI. Only digests are compared or printed.
+
+  Scenarios
+    1  Installation folder inside the data folder is rejected; nothing is installed
+    2  Clean install: program in %LOCALAPPDATA%\Programs\GameOrbit, identical to the app-image
+    3  Control: the Beta 1 uninstall alone (old installer) must reproduce the original data loss
+    4  Beta 1 -> Beta 2 upgrade with a change held only in the WAL: data identical, verified recovery copy
+       with the WAL change, no Beta 1 program files left in the data folder, Start with Windows moved to
+       the new folder and still off in Task Manager
+    5  Beta 2 -> Beta 3-test upgrade in the same folder: data identical, program files all replaced
+    6  Downgrade (Beta 2 over Beta 3-test) is rejected; installed version and data unchanged
+    7  Full uninstall keeps the data; reinstall finds preferences, credential and playtime
+    8  Upgrade interrupted by a failing recovery copy: rolled back, Beta 1 still installed, data intact;
+       the next attempt succeeds
+    9  Upgrade while Beta 1 is running: either upgraded with data intact or refused with Beta 1 intact
+   10  Database locked by another process: no verified copy, upgrade rolled back, data intact; retry works
+   11  GameOrbit data lost with GameShelf migration evidence present: the app does not import GameShelf
+
+.PARAMETER Beta1Installer  Official Beta 1 installer (.exe, jpackage MsiWrapper: arguments go to msiexec) or .msi
+.PARAMETER Beta2Installer  Installer built from this branch (MSI version 0.1.202)
+.PARAMETER Beta3Installer  Same program with a higher MSI version (0.1.203), for the same-folder upgrade
+.PARAMETER Beta2AppImage   The app-image both Beta 2 and Beta 3-test installers were built from
+#>
+param(
+    [Parameter(Mandatory)][string]$Beta1Installer,
+    [Parameter(Mandatory)][string]$Beta2Installer,
+    [Parameter(Mandatory)][string]$Beta3Installer,
+    [Parameter(Mandatory)][string]$Beta2AppImage,
+    [Parameter(Mandatory)][string]$OutDir
+)
+$ErrorActionPreference = "Stop"
+
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+    throw "installer-lifecycle-test.ps1 installs, uninstalls and deletes GameOrbit data: it runs only on a disposable GitHub-hosted runner."
+}
+
+$UpgradeCode = '{8F3C2D1E-4B5A-4C6D-9E7F-1A2B3C4D5E6F}'
+$Lad = $env:LOCALAPPDATA.TrimEnd('\')
+$Data = Join-Path $Lad 'GameOrbit'
+$Recovery = Join-Path $Lad 'GameOrbit-recovery'
+$Programs = Join-Path $Lad 'Programs\GameOrbit'
+$Legacy = Join-Path $Lad 'GameShelf'
+$RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$ApprovedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+$Disabled = [byte[]](3, 0, 0, 0, 0x63, 0x93, 0x80, 0x86, 0xD3, 0x41, 0xDD, 1)
+$Fixture = Join-Path $PSScriptRoot 'lifecycle\LifecycleFixture.java'
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$Expected = Join-Path $OutDir 'expected.properties'
+$Results = [System.Collections.Generic.List[object]]::new()
+$wi = New-Object -ComObject WindowsInstaller.Installer
+
+function Installed() {
+    $out = @()
+    foreach ($code in $wi.RelatedProducts($UpgradeCode)) { $out += [pscustomobject]@{ Code = $code; Version = $wi.ProductInfo($code, 'VersionString') } }
+    return $out
+}
+
+function Invoke-Installer([string]$installer, [string]$name, [string[]]$extra = @()) {
+    $log = Join-Path $OutDir "$name.log"
+    $common = @('/qn', '/norestart', '/l*v', "`"$log`"") + $extra
+    $p = if ($installer -like '*.msi') { Start-Process msiexec.exe -ArgumentList (@('/i', "`"$installer`"") + $common) -PassThru }
+         else { Start-Process $installer -ArgumentList $common -PassThru }
+    if (-not $p.WaitForExit(900000)) { $p.Kill(); throw "$name did not finish in 15 minutes (installer waiting for input?)" }
+    Write-Host "  $name -> exit $($p.ExitCode)"
+    return $p.ExitCode
+}
+
+function Uninstall-All([string]$name) {
+    foreach ($p in Installed) {
+        $log = Join-Path $OutDir "$name-$($p.Version).log"
+        $proc = Start-Process msiexec.exe -ArgumentList @('/x', $p.Code, '/qn', '/norestart', '/l*v', "`"$log`"") -PassThru
+        if (-not $proc.WaitForExit(900000)) { $proc.Kill(); throw "uninstall of $($p.Version) did not finish" }
+        Write-Host "  uninstall $($p.Version) -> exit $($proc.ExitCode)"
+        if ($proc.ExitCode -notin 0, 3010) { throw "uninstall of $($p.Version) failed ($($proc.ExitCode))" }
+    }
+}
+
+function Stop-GameOrbit() {
+    Get-Process GameOrbit -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 2
+}
+
+function Reset-Runner() {
+    Stop-GameOrbit
+    Uninstall-All "reset"
+    foreach ($d in $Data, $Recovery, $Programs, $Legacy) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+    Remove-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue
+    Remove-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue
+}
+
+function Fixture([string]$mode, [string]$target, [string]$appDir, [string]$expected = $Expected) {
+    $cp = "$appDir\app\*;$appDir\app\lib\*"
+    $out = & java -cp $cp $Fixture $mode $target $expected 2>$null
+    $code = $LASTEXITCODE
+    $out | ForEach-Object { Write-Host "    fixture $mode`: $_" }
+    if ($code -ne 0) { throw "fixture $mode failed for $target ($code): $($out -join '; ')" }
+}
+
+function Assert([bool]$ok, [string]$what) { if (-not $ok) { throw $what } }
+
+function Assert-SameTree([string]$expected, [string]$actual) {
+    $hash = { param($root) Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { "$($_.FullName.Substring($root.Length).TrimStart('\'))|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" } | Sort-Object }
+    # jpackage packaging metadata, not program content: the MSI writes app\.package and never installs
+    # the app-image's app\.jpackage.xml. Every other file must match by path and SHA-256.
+    $metadata = '^app\\\.package\|', '^app\\\.jpackage\.xml\|'
+    $keep = { param($line) -not ($metadata | Where-Object { $line -match $_ }) }
+    $diff = Compare-Object @(& $hash $expected | Where-Object { & $keep $_ }) @(& $hash $actual | Where-Object { & $keep $_ })
+    Assert (-not $diff) "installed files differ from the app-image: $(@($diff | Select-Object -First 5 | ForEach-Object { "$($_.SideIndicator) $(($_.InputObject -split '\|')[0])" }) -join ', ')"
+}
+
+function Assert-NoProgramInData() {
+    $left = @('GameOrbit.exe', 'app', 'runtime') | Where-Object { Test-Path -LiteralPath (Join-Path $Data $_) }
+    Assert (-not $left) "program files left in the data folder: $($left -join ', ')"
+}
+
+# The RemoveFolderEx path comes from HKCU\Software\kybiy\GameOrbit\<version>\RM_RF*. After an upgrade only the
+# installed version may have one (jpackage writes it at install time; this package clears it before it can run
+# and the next upgrade deletes it first), and no value may point at, into or above the data folder.
+function Assert-RemoveFolderValuesSafe([string]$installedVersion) {
+    $dataDir = $Data.TrimEnd('\') + '\'
+    foreach ($key in Get-ChildItem 'HKCU:\Software\kybiy\GameOrbit' -ErrorAction SilentlyContinue) {
+        $props = Get-ItemProperty $key.PSPath
+        foreach ($name in @($props.PSObject.Properties.Name | Where-Object { $_ -like 'RM_RF*' })) {
+            $path = ([string]$props.$name).TrimEnd('\') + '\'
+            Write-Host "    $($key.PSChildName)\$name = $path"
+            Assert ($key.PSChildName -eq $installedVersion) "RemoveFolderEx value left under version $($key.PSChildName)"
+            Assert (-not ($path.StartsWith($dataDir, 'OrdinalIgnoreCase') -or $dataDir.StartsWith($path, 'OrdinalIgnoreCase'))) "RemoveFolderEx value points at the data folder: $path"
+        }
+    }
+}
+
+# Keeps a change only in the WAL, with the connection open, while the installer runs.
+function Start-WalHolder([string]$appDir) {
+    $out = Join-Path $OutDir "wal-holder-$([guid]::NewGuid().ToString('N').Substring(0,6)).txt"
+    $p = Start-Process java -ArgumentList @('-cp', "`"$appDir\app\*;$appDir\app\lib\*`"", "`"$Fixture`"", 'hold-wal', "`"$Data`"", "`"$Expected`"", '900') -RedirectStandardOutput $out -RedirectStandardError "$out.err" -NoNewWindow -PassThru
+    for ($i = 0; $i -lt 120 -and -not (Select-String -Path $out -Pattern 'HOLDING' -Quiet -ErrorAction SilentlyContinue); $i++) {
+        if ($p.HasExited) { throw "WAL holder exited ($($p.ExitCode)): $(Get-Content $out, "$out.err" -ErrorAction SilentlyContinue)" }
+        Start-Sleep -Milliseconds 500
+    }
+    Assert (Select-String -Path $out -Pattern 'HOLDING' -Quiet) "WAL holder did not start"
+    Write-Host "    $(Get-Content $out | Select-String HOLDING)"
+    Assert ((Get-Item (Join-Path $Data 'library.db-wal')).Length -gt 0) "no WAL content before the upgrade"
+    return $p
+}
+
+function Assert-RecoveryCopies([int]$min) {
+    $copies = @(Get-ChildItem $Recovery -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'recovery-manifest.properties') })
+    Assert ($copies.Count -ge $min -and $copies.Count -le 3) "verified recovery copies: $($copies.Count) (expected $min..3)"
+}
+
+function Install-Beta1WithData() {
+    Assert ((Invoke-Installer $Beta1Installer 'beta1-install') -in 0, 3010) "Beta 1 install failed"
+    Assert (@(Installed | Where-Object Version -eq '0.1.201').Count -eq 1) "Beta 1 is not installed"
+    Assert (Test-Path (Join-Path $Data 'GameOrbit.exe')) "Beta 1 is not in %LOCALAPPDATA%\GameOrbit"
+    Fixture seed $Data $Data
+    Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Data\GameOrbit.exe`" --startup"
+    New-Item $ApprovedKey -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty $ApprovedKey -Name GameOrbit -Value $Disabled -Type Binary   # turned off in Task Manager
+}
+
+function Scenario([string]$name, [scriptblock]$body) {
+    Write-Host "`n=== $name"
+    try { & $body; $Results.Add([pscustomobject]@{ Scenario = $name; Result = 'PASS'; Detail = '' }) }
+    catch {
+        Write-Host "  FAIL: $($_.Exception.Message)"
+        $appLog = Join-Path $Data 'logs\gameorbit.log'
+        if (Test-Path $appLog) { Copy-Item $appLog (Join-Path $OutDir ("gameorbit-" + ($name -replace '[^0-9A-Za-z]+', '-') + ".log")) }
+        $Results.Add([pscustomobject]@{ Scenario = $name; Result = 'FAIL'; Detail = $_.Exception.Message }) }
+}
+
+Reset-Runner
+
+Scenario "1. Installation folder inside the data folder is rejected" {
+    $code = Invoke-Installer $Beta2Installer 'overlap' @("INSTALLDIR=`"$Data\`"")
+    Assert ($code -notin 0, 3010) "installing into the data folder was accepted"
+    Assert (-not (Installed)) "a product was installed"
+    Assert (-not (Test-Path (Join-Path $Data 'GameOrbit.exe'))) "program files were written to the data folder"
+}
+
+Scenario "2. Clean install" {
+    Reset-Runner
+    Assert ((Invoke-Installer $Beta2Installer 'beta2-clean') -in 0, 3010) "install failed"
+    Assert ((Installed).Version -eq '0.1.202') "0.1.202 is not installed"
+    Assert-SameTree $Beta2AppImage $Programs
+    Assert-NoProgramInData
+    Assert (-not (Test-Path $Recovery)) "a recovery copy was made with no data"
+}
+
+Scenario "3. Control: Beta 1 uninstall with the old installer reproduces the original data loss" {
+    Reset-Runner
+    Install-Beta1WithData
+    Uninstall-All 'beta1-uninstall'
+    $lost = -not (Test-Path (Join-Path $Data 'library.db'))
+    Write-Host "  Beta 1 uninstall removed library.db: $lost; remaining in the data folder: $(@(Get-ChildItem $Data -Recurse -File -ErrorAction SilentlyContinue).Count) files"
+    Assert $lost "the control did not reproduce the Beta 1 data loss: the test would not detect it"
+}
+
+Scenario "4. Beta 1 -> Beta 2 upgrade" {
+    Reset-Runner
+    Install-Beta1WithData
+    $holder = Start-WalHolder $Beta2AppImage   # never the installed Beta 1 jars: that would lock its app folder
+    try { $code = Invoke-Installer $Beta2Installer 'beta1-to-beta2' } finally { if (-not $holder.HasExited) { $holder.Kill(); $holder.WaitForExit() } }
+    Assert ($code -in 0, 3010) "upgrade failed ($code)"
+    Assert-RecoveryCopies 1
+    $now = @(Installed)
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.202') "installed after upgrade: $($now.Version -join ', ')"
+    Fixture verify $Data $Programs
+    Fixture verify-copy $Recovery $Programs
+    Assert-NoProgramInData
+    Assert-SameTree $Beta2AppImage $Programs
+    Assert-RemoveFolderValuesSafe '0.1.202'
+    $run = (Get-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
+    Assert ($run -eq "`"$Programs\GameOrbit.exe`" --startup") "Run value after upgrade: $run"
+    $approved = (Get-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
+    Assert ($approved -and -not (Compare-Object $approved $Disabled)) "Task Manager's 'disabled' was not kept"
+}
+
+Scenario "5. Beta 2 -> Beta 3-test upgrade in the same folder" {
+    Assert ((Invoke-Installer $Beta3Installer 'beta2-to-beta3') -in 0, 3010) "upgrade failed"
+    $now = @(Installed)
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.203') "installed after upgrade: $($now.Version -join ', ')"
+    Assert-SameTree $Beta2AppImage $Programs
+    Fixture verify $Data $Programs
+    Fixture verify-copy $Recovery $Programs
+    $copies = @(Get-ChildItem $Recovery -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'recovery-manifest.properties') })
+    Assert ($copies.Count -ge 2 -and $copies.Count -le 3) "verified copies: $($copies.Count)"
+}
+
+Scenario "6. Downgrade is rejected" {
+    $code = Invoke-Installer $Beta2Installer 'downgrade'
+    Assert ($code -notin 0, 3010) "the downgrade was accepted"
+    $now = @(Installed)
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.203') "installed after downgrade attempt: $($now.Version -join ', ')"
+    Fixture verify $Data $Programs
+}
+
+Scenario "7. Full uninstall keeps data; reinstall recovers it" {
+    Uninstall-All 'full-uninstall'
+    Assert (-not (Installed)) "still installed"
+    Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "program left after uninstall"
+    Assert (Test-Path (Join-Path $Data 'library.db')) "the data folder was removed"
+    Assert-RecoveryCopies 1
+    Fixture verify $Data $Beta2AppImage
+    Fixture verify-copy $Recovery $Beta2AppImage
+    Assert ((Invoke-Installer $Beta3Installer 'reinstall') -in 0, 3010) "reinstall failed"
+    Assert ((Installed).Version -eq '0.1.203') "not reinstalled"
+    Assert-SameTree $Beta2AppImage $Programs
+    Fixture verify $Data $Programs
+    Assert-RecoveryCopies 1
+}
+
+Scenario "8. Interrupted upgrade (recovery copy fails) is rolled back" {
+    Reset-Runner
+    Install-Beta1WithData
+    Set-Content -LiteralPath $Recovery -Value 'blocks the recovery folder'   # a file where the folder must go
+    $code = Invoke-Installer $Beta2Installer 'interrupted-upgrade'
+    Assert ($code -notin 0, 3010) "the upgrade succeeded without a recovery copy"
+    $now = @(Installed)
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.201') "installed after the failed upgrade: $($now.Version -join ', ')"
+    Assert (Test-Path (Join-Path $Data 'GameOrbit.exe')) "Beta 1 program missing after rollback"
+    Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "Beta 2 files left after rollback"
+    Fixture verify $Data $Data
+    Remove-Item -LiteralPath $Recovery -Force
+    Assert ((Invoke-Installer $Beta2Installer 'retry-upgrade') -in 0, 3010) "the retried upgrade failed"
+    Fixture verify $Data $Programs
+    Fixture verify-copy $Recovery $Programs
+}
+
+Scenario "9. Upgrade while Beta 1 is running" {
+    Reset-Runner
+    Install-Beta1WithData
+    $app = Start-Process (Join-Path $Data 'GameOrbit.exe') -PassThru
+    Start-Sleep -Seconds 30
+    Assert (-not $app.HasExited) "Beta 1 did not keep running (exit $($app.ExitCode))"
+    Fixture snapshot $Data $Data   # what the running app has written so far is the data to keep
+    $code = Invoke-Installer $Beta2Installer 'upgrade-while-running'
+    Stop-GameOrbit
+    $now = @(Installed)
+    if ($code -in 0, 3010) {
+        Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.202') "installed after upgrade: $($now.Version -join ', ')"
+        Fixture verify $Data $Programs
+        Fixture verify-copy $Recovery $Programs
+        Assert-SameTree $Beta2AppImage $Programs
+        $left = @('GameOrbit.exe', 'app', 'runtime') | Where-Object { Test-Path -LiteralPath (Join-Path $Data $_) }
+        $Results.Add([pscustomobject]@{ Scenario = '9a. (info) running Beta 1'; Result = 'INFO'; Detail = "upgrade exit $code; program files still in the data folder while it ran: $(if ($left) { $left -join ', ' } else { 'none' })" })
+        # Files in use could not be removed by the installer; the installed app finishes it at its next start.
+        $next = Start-Process (Join-Path $Programs 'GameOrbit.exe') -PassThru
+        for ($i = 0; $i -lt 120 -and (@('GameOrbit.exe', 'app', 'runtime') | Where-Object { Test-Path -LiteralPath (Join-Path $Data $_) }); $i++) { Start-Sleep -Milliseconds 500 }
+        Stop-GameOrbit
+        Assert-NoProgramInData
+        Assert (Test-Path (Join-Path $Data 'library.db')) "the database is missing after the app started"
+        Fixture verify-copy $Recovery $Programs
+    } else {
+        Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.201') "failed upgrade left: $($now.Version -join ', ')"
+        Fixture verify $Data $Data
+        $Results.Add([pscustomobject]@{ Scenario = '9a. (info) running Beta 1'; Result = 'INFO'; Detail = "upgrade refused (exit $code), Beta 1 and data intact" })
+    }
+}
+
+Scenario "10. Upgrade with the database locked by another process is rolled back" {
+    Reset-Runner
+    Install-Beta1WithData
+    $lock = [IO.File]::Open((Join-Path $Data 'library.db'), 'Open', 'ReadWrite', 'None')
+    try { $code = Invoke-Installer $Beta2Installer 'upgrade-db-locked' } finally { $lock.Dispose() }
+    Assert ($code -notin 0, 3010) "the upgrade succeeded without a verified copy of a locked database"
+    $now = @(Installed)
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.201') "installed after the failed upgrade: $($now.Version -join ', ')"
+    Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "Beta 2 files left after rollback"
+    Assert (-not @(Get-ChildItem $Recovery -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'recovery-manifest.properties') })) "a copy was marked verified"
+    Fixture verify $Data $Data
+    Assert ((Invoke-Installer $Beta2Installer 'retry-after-lock') -in 0, 3010) "retry after unlocking failed"
+    Fixture verify $Data $Programs
+    Fixture verify-copy $Recovery $Programs
+}
+
+Scenario "11. Stale GameShelf data is not migrated over lost GameOrbit data" {
+    # State after scenario 10: Beta 2 installed, data and a verified recovery copy present.
+    Stop-GameOrbit
+    $legacyExpected = Join-Path $OutDir 'legacy-expected.properties'
+    Fixture seed $Legacy $Programs $legacyExpected
+    New-Item -ItemType Directory (Join-Path $Legacy 'backup-before-gameorbit-20261126-120000-abcdef') -Force | Out-Null   # left by a Beta 1 migration
+    Remove-Item -LiteralPath $Data -Recurse -Force   # GameOrbit data lost (as with the Beta 1 installer)
+    $app = Start-Process (Join-Path $Programs 'GameOrbit.exe') -PassThru
+    $log = Join-Path $Data 'logs\gameorbit.log'
+    $warned = { (Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -Pattern 'not imported again' -Quiet) }
+    for ($i = 0; $i -lt 240 -and -not (& $warned); $i++) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep -Seconds 5
+    Stop-GameOrbit
+    Assert (& $warned) "no 'not imported again' warning in the app log (app started: $(-not $app.HasExited -or $app.ExitCode -eq -1))"
+    Fixture absent $Data $Programs 'custom:1'   # a game only the GameShelf copy has after the data loss
+    Assert (-not (Test-Path (Join-Path $Data '.migrated-from-gameshelf'))) "a migration marker was written"
+    Fixture verify $Legacy $Programs $legacyExpected   # GameShelf untouched
+    Assert-RecoveryCopies 1
+}
+Reset-Runner
+
+$summary = @("## Installer lifecycle", "", "| Scenario | Result | Detail |", "|---|---|---|") +
+    ($Results | ForEach-Object { "| $($_.Scenario) | $($_.Result) | $($_.Detail -replace '\|', '/') |" }) +
+    @("", "Not covered: power loss or a killed msiexec in the middle of the transaction; signed installers; other Windows versions than the runner's.")
+$summary | Set-Content (Join-Path $OutDir 'lifecycle-summary.md') -Encoding utf8
+if ($env:GITHUB_STEP_SUMMARY) { $summary | Add-Content $env:GITHUB_STEP_SUMMARY -Encoding utf8 }
+$summary | ForEach-Object { Write-Host $_ }
+if ($Results | Where-Object Result -eq 'FAIL') { exit 1 }

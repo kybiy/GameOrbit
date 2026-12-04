@@ -73,6 +73,14 @@ public final class GameOrbitApp extends Application {
                     return;
                 }
 
+                if (base != null) {
+                    try {
+                        InstallerRecovery.finishLeftoverRemoval(Path.of(base),
+                                StartupRegistration.packagedExecutable(System.getProperty("jpackage.app-path")).orElse(null));
+                    } catch (RuntimeException ignored) {
+                        // Best effort: leftover program files are not user data and are retried at the next start.
+                    }
+                }
                 library = new Library(directory.resolve("library.properties"));
                 saveHook = new Thread(() -> {
                     try {
