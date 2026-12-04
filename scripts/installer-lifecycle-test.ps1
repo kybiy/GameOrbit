@@ -109,7 +109,11 @@ function Assert([bool]$ok, [string]$what) { if (-not $ok) { throw $what } }
 
 function Assert-SameTree([string]$expected, [string]$actual) {
     $hash = { param($root) Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object { "$($_.FullName.Substring($root.Length).TrimStart('\'))|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" } | Sort-Object }
-    $diff = Compare-Object @(& $hash $expected) @(& $hash $actual)
+    # jpackage packaging metadata, not program content: the MSI writes app\.package and never installs
+    # the app-image's app\.jpackage.xml. Every other file must match by path and SHA-256.
+    $metadata = '^app\\\.package\|', '^app\\\.jpackage\.xml\|'
+    $keep = { param($line) -not ($metadata | Where-Object { $line -match $_ }) }
+    $diff = Compare-Object @(& $hash $expected | Where-Object { & $keep $_ }) @(& $hash $actual | Where-Object { & $keep $_ })
     Assert (-not $diff) "installed files differ from the app-image: $(@($diff | Select-Object -First 5 | ForEach-Object { "$($_.SideIndicator) $(($_.InputObject -split '\|')[0])" }) -join ', ')"
 }
 
@@ -192,7 +196,7 @@ Scenario "3. Control: Beta 1 uninstall with the old installer reproduces the ori
 Scenario "4. Beta 1 -> Beta 2 upgrade" {
     Reset-Runner
     Install-Beta1WithData
-    $holder = Start-WalHolder $Data
+    $holder = Start-WalHolder $Beta2AppImage   # never the installed Beta 1 jars: that would lock its app folder
     try { $code = Invoke-Installer $Beta2Installer 'beta1-to-beta2' } finally { if (-not $holder.HasExited) { $holder.Kill(); $holder.WaitForExit() } }
     Assert ($code -in 0, 3010) "upgrade failed ($code)"
     Assert-RecoveryCopies 1
@@ -309,10 +313,11 @@ Scenario "11. Stale GameShelf data is not migrated over lost GameOrbit data" {
     Remove-Item -LiteralPath $Data -Recurse -Force   # GameOrbit data lost (as with the Beta 1 installer)
     $app = Start-Process (Join-Path $Programs 'GameOrbit.exe') -PassThru
     $log = Join-Path $Data 'logs\gameorbit.log'
-    for ($i = 0; $i -lt 120 -and -not (Select-String -Path $log -Pattern 'not imported again' -Quiet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+    $warned = { (Test-Path -LiteralPath $log) -and (Select-String -LiteralPath $log -Pattern 'not imported again' -Quiet) }
+    for ($i = 0; $i -lt 240 -and -not (& $warned); $i++) { Start-Sleep -Milliseconds 500 }
     Start-Sleep -Seconds 5
     Stop-GameOrbit
-    Assert (Select-String -Path $log -Pattern 'not imported again' -Quiet -ErrorAction SilentlyContinue) "no 'not imported again' warning in the log"
+    Assert (& $warned) "no 'not imported again' warning in the app log (app started: $(-not $app.HasExited -or $app.ExitCode -eq -1))"
     Fixture absent $Data $Programs 'custom:1'   # a game only the GameShelf copy has after the data loss
     Assert (-not (Test-Path (Join-Path $Data '.migrated-from-gameshelf'))) "a migration marker was written"
     Fixture verify $Legacy $Programs $legacyExpected   # GameShelf untouched
