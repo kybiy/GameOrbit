@@ -56,9 +56,7 @@ public final class GameOrbitApp extends Application {
                 Path legacyDir = base == null
                         ? Path.of(System.getProperty("user.home"), ".gameshelf")
                         : Path.of(base, "GameShelf");
-                directory = base == null
-                        ? Path.of(System.getProperty("user.home"), ".gameorbit")
-                        : Path.of(base, "GameOrbit");
+                directory = dataDirectory(base, System.getProperty("user.home"));
 
                 progress(splash, 0.35);
                 // Lock first: only the instance that owns the GameOrbit folder may migrate legacy data.
@@ -164,6 +162,14 @@ public final class GameOrbitApp extends Application {
                 Platform.exit();
             }
         });
+    }
+
+    /**
+     * The data folder depends only on the user profile, never on where the program runs from: the
+     * installed copy and a portable copy share the same library, sessions and settings.
+     */
+    static Path dataDirectory(String localAppData, String userHome) {
+        return localAppData == null ? Path.of(userHome, ".gameorbit") : Path.of(localAppData, "GameOrbit");
     }
 
     private static void progress(SplashScreen splash, double value) {

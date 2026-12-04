@@ -11,12 +11,14 @@ import java.util.Objects;
  * the value stored in the database and is never translated.
  */
 public record Page(Kind kind, String platform) {
-    public enum Kind { ALL_GAMES, FAVORITES, RECENT, STATS, DIAGNOSTICS, SETTINGS, ABOUT, PLATFORM }
+    public enum Kind { ALL_GAMES, FAVORITES, RECENT, STATS, STORAGE, DIAGNOSTICS, SETTINGS, ABOUT, PLATFORM }
 
     public static final Page ALL_GAMES = new Page(Kind.ALL_GAMES, null);
     public static final Page FAVORITES = new Page(Kind.FAVORITES, null);
     public static final Page RECENT = new Page(Kind.RECENT, null);
     public static final Page STATS = new Page(Kind.STATS, null);
+    /** Beta 3: installed games on every local drive ({@link StorageView}). */
+    public static final Page STORAGE = new Page(Kind.STORAGE, null);
     public static final Page DIAGNOSTICS = new Page(Kind.DIAGNOSTICS, null);
     public static final Page SETTINGS = new Page(Kind.SETTINGS, null);
     public static final Page ABOUT = new Page(Kind.ABOUT, null);

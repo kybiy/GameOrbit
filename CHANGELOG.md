@@ -4,6 +4,44 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] — 2026-12-04
+
+Gerenciador de Armazenamento. / Storage Manager. Notas: [`docs/RELEASE_NOTES_v0.1.0-beta.3.md`](docs/RELEASE_NOTES_v0.1.0-beta.3.md). Progresso / progress: [`docs/dev/BETA3_PROGRESS.md`](docs/dev/BETA3_PROGRESS.md).
+
+### Português (Brasil)
+- **Nova página Armazenamento**: mostra todos os jogos instalados em todas as unidades locais (SSD/HDD), de qualquer launcher. Tem seletor de unidade ("Todas as unidades" ou uma unidade) e uma barra empilhada por unidade, com uma cor por plataforma, "outros arquivos" listrado e espaço livre, além de legenda em texto e dicas. A lista é virtualizada, com busca, filtro de plataforma, ordenação e filtros informativos (sem jogar há 30+/90+ dias, sem sessão registrada, última sessão desconhecida, sem tamanho). Não há sugestão "grande e pouco jogado": o GameOrbit não conhece o histórico anterior à instalação, então horas ausentes nunca indicam pouco uso.
+- **Tamanhos honestos**:
+  - Steam e Epic usam o tamanho que a própria plataforma registra; as demais pastas são medidas no disco, sem seguir junções nem links simbólicos, e com hard links contados uma vez no NTFS.
+  - Pastas compartilhadas (League of Legends/TFT) ou aninhadas contam uma vez.
+  - Jogo sem acesso, sem pasta ou com pasta ausente aparece como desconhecido, nunca como 0 B.
+  - "Outros arquivos" é marcado como estimativa quando há jogos sem tamanho ou tamanhos lógicos.
+  - Unidades binárias com símbolos IEC (GiB).
+- **Leve e seguro**:
+  - A medição roda em segundo plano (2 tarefas, 1 por unidade), em baixa prioridade.
+  - Ela pausa com a janela minimizada ou na bandeja e enquanto um jogo está aberto.
+  - As medições ficam em cache descartável fora do banco (`storage-cache`).
+  - SSD/HDD vem só da API documentada do Windows; sem resposta, aparece "Disco local".
+  - Unidades de rede, de recuperação e reservadas são ignoradas.
+- **Somente ações seguras**: abrir a pasta, abrir na plataforma (página da biblioteca do Steam ou da Microsoft Store, sem iniciar o jogo), detalhes e medir de novo. O GameOrbit não apaga, desinstala nem move jogos; a pasta do Minecraft Java é marcada como contendo mundos e mods e nunca recebe sugestões.
+- **Singular e plural corretos** em português e inglês ("há 1 dia", "1 jogo", "falta 1"); "Última sessão" mostra "hoje" e conta dias de calendário.
+
+### English (United States)
+- **New Storage page**: shows every installed game on every local drive (SSD/HDD), whatever the launcher. It has a drive selector ("All drives" or one drive) and one stacked bar per drive, with one colour per platform, striped "other files" and free space, plus a text legend and tooltips. The list is virtualized, with search, platform filter, sort and informational filters (not played for 30+/90+ days, no recorded session, last play unknown, without a size). There is no "large and little played" hint: GameOrbit does not know the history from before it was installed, so missing hours never mean little use.
+- **Honest sizes**:
+  - Steam and Epic use the size the platform itself records; other folders are measured on disk, without following junctions or symbolic links, and hard links count once on NTFS.
+  - Shared (League of Legends/TFT) or nested folders count once.
+  - A game with no access, no folder or a missing folder shows as unknown, never as 0 B.
+  - "Other files" is marked as an estimate when some games have no size or a logical size.
+  - Binary units with IEC symbols (GiB).
+- **Light and safe**:
+  - Measuring runs in the background (2 jobs, 1 per drive) at low priority.
+  - It pauses while the window is minimized or in the tray and while a game is running.
+  - Measurements are kept in a disposable cache outside the database (`storage-cache`).
+  - SSD/HDD comes only from the documented Windows API; without an answer the drive shows as "Local disk".
+  - Network, recovery and reserved drives are skipped.
+- **Safe actions only**: open the folder, open in the platform (Steam library page or Microsoft Store page, without starting the game), details and measure again. GameOrbit never deletes, uninstalls or moves games; the Minecraft Java folder is labelled as holding worlds and mods and never gets suggestions.
+- **Correct singular and plural** in Portuguese and English ("1 day ago", "1 game"); "Last played" shows "today" and counts calendar days.
+
 ## [0.1.0-beta.2] — 2026-12-04
 
 Atualização corretiva: corrige a perda de dados do instalador. / Corrective update: fixes the installer data loss. Notas: [`docs/RELEASE_NOTES_v0.1.0-beta.2.md`](docs/RELEASE_NOTES_v0.1.0-beta.2.md).
