@@ -223,7 +223,8 @@ $Artifacts = @($PortableZip)
 # 12. Generate per-user installer EXE (preserves the GameShelf-era upgrade UUID for seamless upgrades)
 if (-not $PortableOnly) {
     Write-Host "`n[5/5] Gerando instalador Windows (.exe) via jpackage..." -ForegroundColor Yellow
-    # main.wxs do jpackage + remoção da entrada "Iniciar com o Windows" desta instalação ao desinstalar.
+    # main.wxs do jpackage + proteção dos dados do usuário + limpeza de "Iniciar com o Windows" ao desinstalar.
+    # Programa em %LOCALAPPDATA%\Programs\GameOrbit; dados continuam em %LOCALAPPDATA%\GameOrbit (nunca sobrepostos).
     $InstallerResources = Join-Path $RepoRoot "target\installer-resources"
     & (Join-Path $RepoRoot "scripts\new-installer-resources.ps1") -OutDir $InstallerResources
     if (-not $?) { Fail "Falha ao preparar os recursos do instalador." }
@@ -237,6 +238,7 @@ if (-not $PortableOnly) {
         --icon $IconPath `
         --app-image $BuiltAppImage `
         --win-per-user-install `
+        --install-dir "Programs\GameOrbit" `
         --win-menu `
         --win-menu-group "GameOrbit" `
         --win-shortcut `

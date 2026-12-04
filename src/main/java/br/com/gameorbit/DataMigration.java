@@ -26,8 +26,15 @@ public final class DataMigration {
     public enum Status {
         MIGRATED,
         ALREADY_EXISTS,
-        NO_LEGACY_DATA
+        NO_LEGACY_DATA,
+        /** GameShelf was already migrated before: its data is older than what GameOrbit had, so it is not imported again. */
+        STALE_LEGACY_SKIPPED
     }
+
+    /** Written into the legacy folder after a successful migration; the legacy data is never imported again. */
+    static final String LEGACY_MIGRATED_MARKER = ".migrated-to-gameorbit";
+    static final String BACKUP_PREFIX = "backup-before-gameorbit-";
+    static final String INCOMPLETE_BACKUP_PREFIX = "incomplete-backup-before-gameorbit-";
 
     public record Result(Status status, Path backupDir, String message) {}
 
@@ -54,6 +61,16 @@ public final class DataMigration {
         boolean hasLegacyProps = Files.isRegularFile(legacy.resolve("library.properties"));
         if (!hasLegacyDb && !hasLegacyProps) {
             return new Result(Status.NO_LEGACY_DATA, null, "No legacy library database found");
+        }
+        String evidence = previousMigrationEvidence(legacy, target);
+        if (evidence != null) {
+            // GameOrbit data existed before and is gone now (for example, removed by an old installer).
+            // Importing GameShelf again would bring back data from before the first migration, so start
+            // without it; GameShelf and any recovery copy stay untouched for a manual restore.
+            String message = "GameShelf data was already migrated to GameOrbit (" + evidence + "); it was not imported again. "
+                    + "Recovery copies, if any, are in " + target.resolveSibling(InstallerRecovery.RECOVERY_DIR);
+            log(target, message);
+            return new Result(Status.STALE_LEGACY_SKIPPED, null, message);
         }
 
         try (FileChannel ch = FileChannel.open(legacy.resolve("instance.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
@@ -86,10 +103,55 @@ public final class DataMigration {
                 commitStaging(staging, target);
             } catch (Exception e) {
                 deleteQuietly(staging);
+                markIncomplete(backupDir);
                 if (e instanceof IOException io) throw io;
                 throw new UserMessageException("error.migration.failed", "Migration failed: " + e.getMessage(), e);
             }
+            try {
+                Files.writeString(legacy.resolve(LEGACY_MIGRATED_MARKER),
+                        "migratedAt=" + Instant.now() + System.lineSeparator() + "target=" + target + System.lineSeparator(),
+                        StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                // The backup folder written above is also evidence of this migration.
+                log(target, "Could not write " + LEGACY_MIGRATED_MARKER + ": " + e.getMessage());
+            }
             return new Result(Status.MIGRATED, backupDir, "Migrated safely from GameShelf to GameOrbit");
+        }
+    }
+
+    /** Returns why GameShelf counts as already migrated, or null when it never was. */
+    static String previousMigrationEvidence(Path legacy, Path target) throws IOException {
+        if (Files.exists(legacy.resolve(LEGACY_MIGRATED_MARKER))) return LEGACY_MIGRATED_MARKER;
+        try (var entries = Files.list(legacy)) {
+            var backup = entries.filter(Files::isDirectory)
+                    .map(p -> p.getFileName().toString())
+                    .filter(n -> n.startsWith(BACKUP_PREFIX))
+                    .findFirst();
+            if (backup.isPresent()) return backup.get();
+        }
+        Path recoveryRoot = target.resolveSibling(InstallerRecovery.RECOVERY_DIR);
+        if (Files.isDirectory(recoveryRoot) && !InstallerRecovery.verifiedCopies(recoveryRoot).isEmpty()) {
+            return InstallerRecovery.RECOVERY_DIR;
+        }
+        return null;
+    }
+
+    /** A backup of a failed migration does not count as evidence that GameShelf was migrated. */
+    private static void markIncomplete(Path backupDir) {
+        try {
+            Files.move(backupDir, backupDir.resolveSibling(
+                    INCOMPLETE_BACKUP_PREFIX + backupDir.getFileName().toString().substring(BACKUP_PREFIX.length())));
+        } catch (IOException | RuntimeException ignored) {
+            // Kept as is: the next start then skips the import instead of risking stale data.
+        }
+    }
+
+    private static void log(Path target, String message) {
+        try {
+            Files.createDirectories(target);
+            new br.com.gameorbit.service.diagnostics.AppLogger(target).warn("Migration", message);
+        } catch (IOException | RuntimeException ignored) {
+            // Logging is optional here.
         }
     }
 
@@ -102,7 +164,7 @@ public final class DataMigration {
     }
 
     private static Path createBackup(Path legacy) throws IOException {
-        Path backupDir = legacy.resolve("backup-before-gameorbit-" + TS.format(Instant.now()) + "-" + UUID.randomUUID().toString().substring(0, 6));
+        Path backupDir = legacy.resolve(BACKUP_PREFIX + TS.format(Instant.now()) + "-" + UUID.randomUUID().toString().substring(0, 6));
         Files.createDirectories(backupDir);
         for (String file : List.of("library.db", "library.db-wal", "library.db-shm", "library.properties")) {
             Path src = legacy.resolve(file);

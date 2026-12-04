@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Gera um MSI equivalente ao instalador (mesmos recursos e app-image) só para inspecionar as tabelas,
   sem instalar nada. Útil quando não há máquina descartável para testar instalação/desinstalação reais.
@@ -28,7 +28,7 @@ if (-not ((Get-Command candle -ErrorAction SilentlyContinue) -and (Get-Command l
 if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 # Same switches as build-windows.ps1, but --type msi so the tables can be read directly.
-& jpackage --resource-dir $res --type msi --name GameOrbit --app-version $Version --vendor kybiy --app-image $AppImage `
+& jpackage --resource-dir $res --type msi --name GameOrbit --app-version $Version --vendor kybiy --app-image $AppImage --install-dir "Programs\GameOrbit" `
     --win-per-user-install --win-menu --win-menu-group GameOrbit --win-shortcut --win-shortcut-prompt --win-dir-chooser `
     --win-upgrade-uuid "8f3c2d1e-4b5a-4c6d-9e7f-1a2b3c4d5e6f" --dest $OutDir | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "jpackage falhou ($LASTEXITCODE)." }
@@ -48,5 +48,49 @@ Query "SELECT Action,Condition,Sequence FROM InstallExecuteSequence" 3 |
     Sort-Object { [int](($_ -split ' \| ')[-1]) }
 "`n== Upgrade"; Query "SELECT UpgradeCode,VersionMin,VersionMax,Attributes,ActionProperty FROM Upgrade" 5
 "`n== LaunchCondition"; Query "SELECT Condition,Description FROM LaunchCondition" 2
+
+# User data protection (see new-installer-resources.ps1): every WixRemoveFolderEx row must have its
+# property cleared by GameOrbitKeepDataInThisUninstall before WixRemoveFoldersEx runs, the previous
+# version's value must be removed before RemoveExistingProducts, INSTALLDIR must be outside the data
+# folder, and the checked recovery copy must run before the previous version is removed.
+# These are table checks only: they do not prove that data survives a real upgrade (see
+# scripts/installer-lifecycle-test.ps1 for that).
+"`n== Proteção dos dados (WixRemoveFolderEx)"
+$tables = @(Query "SELECT Name FROM _Tables" 1)
+$folderProps = if ($tables -contains "WixRemoveFolderEx") { @(Query "SELECT Property FROM WixRemoveFolderEx" 1 | Where-Object { $_ }) } else { @() }
+$keep = @(Query "SELECT Source,Target FROM CustomAction WHERE Action='GameOrbitKeepDataInThisUninstall'" 2)
+$seq = @{}; Query "SELECT Action,Sequence FROM InstallExecuteSequence" 2 | ForEach-Object { $a, $n = $_ -split ' \| '; $seq[$a] = [int]$n }
+$oldCmd = @(Query "SELECT Target FROM CustomAction WHERE Action='GameOrbitKeepDataInOldUninstall'" 1)
+$problems = @()
+foreach ($p in $folderProps) {
+    if (-not ($keep | Where-Object { $_ -like "$p | *" })) { $problems += "propriedade $p não é limpa" }
+    if (-not ($oldCmd | Where-Object { $_ -like "*/v $p /f*" })) { $problems += "valor $p da versão anterior não é removido" }
+}
+# Beta 2: program outside the data folder, and a verified copy of the data before the previous version goes.
+$dirs = @{}; Query "SELECT Directory,Directory_Parent,DefaultDir FROM Directory" 3 | ForEach-Object { $d, $p, $n = $_ -split ' \| '; $dirs[$d] = @{ Parent = $p; Name = ($n -split '\|')[-1] } }
+$chain = @(); $d = 'INSTALLDIR'; while ($d -and $dirs.ContainsKey($d) -and $chain.Count -lt 10) { $chain += "$d=$($dirs[$d].Name)"; $d = $dirs[$d].Parent }
+$installParent = $dirs['INSTALLDIR'].Parent
+if (-not ($dirs['INSTALLDIR'].Name -eq 'GameOrbit' -and $dirs[$installParent].Name -eq 'Programs' -and $dirs[$installParent].Parent -eq 'LocalAppDataFolder')) {
+    $problems += "INSTALLDIR não é LocalAppDataFolder\Programs\GameOrbit ($($chain -join ' < '))"
+}
+$types = @{}; Query "SELECT Action,Type FROM CustomAction" 2 | ForEach-Object { $a, $t = $_ -split ' \| '; $types[$a] = [int]$t }
+$copyType = $types['GameOrbitRecoveryCopy']
+if (-not $copyType -or -not ($copyType -band 1024) -or ($copyType -band 64)) { $problems += "GameOrbitRecoveryCopy não é deferred com verificação de retorno (tipo $copyType)" }
+if ($types['GameOrbitRejectDataDirOverlap'] -ne 19) { $problems += "GameOrbitRejectDataDirOverlap ausente ou não é do tipo 19 (erro)" }
+$order = 'CostFinalize', 'GameOrbitSetDataDir', 'GameOrbitRejectDataDirOverlap', 'GameOrbitKeepDataInOldUninstall', 'InstallInitialize', 'InstallFiles',
+    'GameOrbitRecoveryCopy', 'InstallExecute', 'RemoveExistingProducts', 'GameOrbitFinishUpgrade', 'InstallFinalize'
+for ($i = 1; $i -lt $order.Count; $i++) {
+    if (-not ($seq[$order[$i - 1]] -and $seq[$order[$i]] -and $seq[$order[$i - 1]] -lt $seq[$order[$i]])) { $problems += "sequência: $($order[$i - 1]) deveria vir antes de $($order[$i])" }
+}
+"Pasta do programa: $($chain -join ' < ')"
+"Ordem: " + (($order | ForEach-Object { "$_=$($seq[$_])" }) -join ' ')
+if ($folderProps.Count -gt 0) {
+    if (-not ($seq['AppSearch'] -lt $seq['GameOrbitKeepDataInThisUninstall'] -and $seq['GameOrbitKeepDataInThisUninstall'] -lt $seq['WixRemoveFoldersEx'])) { $problems += "GameOrbitKeepDataInThisUninstall fora de AppSearch < ação < WixRemoveFoldersEx" }
+    if (-not ($seq['GameOrbitKeepDataInOldUninstall'] -lt $seq['RemoveExistingProducts'])) { $problems += "GameOrbitKeepDataInOldUninstall não roda antes de RemoveExistingProducts" }
+}
+"Linhas WixRemoveFolderEx: $($folderProps -join ', ')"
+"Sequência: AppSearch=$($seq['AppSearch']) KeepDataInThisUninstall=$($seq['GameOrbitKeepDataInThisUninstall']) KeepDataInOldUninstall=$($seq['GameOrbitKeepDataInOldUninstall']) RemoveExistingProducts=$($seq['RemoveExistingProducts']) WixRemoveFoldersEx=$($seq['WixRemoveFoldersEx'])"
 [void][Runtime.InteropServices.Marshal]::ReleaseComObject($db)
+if ($problems) { throw "Dados do usuário NÃO protegidos: $($problems -join '; ')" }
+"Tabelas conferidas: nenhuma linha WixRemoveFolderEx pode apagar a pasta de dados, programa fora dela, cópia verificada antes de remover a versão anterior (não substitui o teste real de instalação)."
 "`nMSI: $msi (não instalado)"

@@ -464,7 +464,8 @@ final class SettingsView {
             StartupRegistration.State state = registration.state();
             // Checked only when Windows will really start GameOrbit (an entry turned off in Task Manager shows unchecked).
             withWindows.setSelected(state == StartupRegistration.State.ENABLED || state == StartupRegistration.State.ENABLED_UNVERIFIED);
-            withWindows.setDisable(state == StartupRegistration.State.UNSUPPORTED);
+            // Another existing copy (installed or portable) keeps its entry; it is turned off there first.
+            withWindows.setDisable(state == StartupRegistration.State.UNSUPPORTED || state == StartupRegistration.State.OTHER_COPY);
             String text = switch (state) {
                 case UNSUPPORTED -> app.i18n.t("settings.startup.unsupported");
                 case DISABLED_BY_WINDOWS -> app.i18n.t("settings.startup.disabledByWindows");

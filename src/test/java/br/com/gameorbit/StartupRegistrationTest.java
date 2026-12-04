@@ -272,9 +272,43 @@ final class StartupRegistrationTest {
         assertEquals(StartupRegistration.Repair.NONE, port.repair());
         assertEquals(StartupRegistration.State.ENABLED, inst.state());
 
+        String installedCommand = key.values.get("GameOrbit");
+        assertThrows(StartupRegistration.OtherCopyException.class, port::enable,
+                "a portable copy never takes over the installed app's entry");
+        assertEquals(installedCommand, key.values.get("GameOrbit"));
+        assertEquals(StartupRegistration.State.ENABLED, inst.state());
+
+        inst.disable();
         port.enable();
-        assertEquals(StartupRegistration.State.ENABLED, port.state(), "the user can move the option to this copy");
+        assertEquals(StartupRegistration.State.ENABLED, port.state(), "after turning it off in the other copy, this copy can use it");
+        assertEquals(StartupRegistration.State.OTHER_COPY, inst.state());
+        assertThrows(StartupRegistration.OtherCopyException.class, inst::enable, "and the installed app does not take it back silently");
         assertEquals(1, key.values.size());
+    }
+
+    @Test
+    void upgradeKeepsTheStartupPreferenceIncludingAnEntryTurnedOffInWindows() throws Exception {
+        FakeRunKey run = new FakeRunKey();
+        FakeApprovalKey approved = new FakeApprovalKey();
+        Path installed = exe("AppData\\Local\\GameOrbit");
+        new StartupRegistration(run, approved, installed).enable();
+        String before = run.values.get("GameOrbit");
+
+        // Same folder after an upgrade (the MSI never touches the Run value while upgrading): nothing is rewritten.
+        var upgraded = new StartupRegistration(run, approved, installed);
+        int writes = run.writes;
+        assertEquals(StartupRegistration.Repair.NONE, upgraded.repair());
+        assertEquals(writes, run.writes);
+        assertEquals(before, run.values.get("GameOrbit"));
+        assertEquals(StartupRegistration.State.ENABLED, upgraded.state());
+
+        // Turned off in Task Manager, then the app moves to another folder: the entry follows, still off.
+        approved.values.put("GameOrbit", WINDOWS_DISABLED.clone());
+        Files.delete(installed);
+        var moved = new StartupRegistration(run, approved, exe("AppData\\Local\\Programs\\GameOrbit"));
+        assertEquals(StartupRegistration.Repair.REWRITTEN, moved.repair());
+        assertEquals(StartupRegistration.State.DISABLED_BY_WINDOWS, moved.state(), "an update never re-enables an entry turned off in Windows");
+        assertArrayEquals(WINDOWS_DISABLED, approved.values.get("GameOrbit"));
     }
 
     @Test
@@ -355,5 +389,41 @@ final class StartupRegistrationTest {
                 Advapi32Util.registryDeleteKey(WinReg.HKEY_CURRENT_USER, path);
         }
         assertFalse(Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, path));
+    }
+
+    @Test
+    void installerMovesAnEntryOfThePreviousInstallFolderAndLeavesEverythingElse() throws Exception {
+        FakeRunKey run = new FakeRunKey();
+        FakeApprovalKey approved = new FakeApprovalKey();
+        Path oldFolder = dir.resolve("Local/GameOrbit");
+        Path oldExe = exe("Local/GameOrbit");
+        Path newExe = exe("Local/Programs/GameOrbit");
+        var installed = new StartupRegistration(run, approved, newExe);
+
+        // No entry: the installer never creates one.
+        assertEquals(StartupRegistration.Repair.NONE, installed.repairAfterInstall(oldFolder));
+        assertTrue(run.values.isEmpty());
+
+        // Beta 1 entry, turned off in Task Manager; its exe may still be in use while the upgrade runs.
+        new StartupRegistration(run, approved, oldExe).enable();
+        approved.values.put("GameOrbit", WINDOWS_DISABLED.clone());
+        assertEquals(StartupRegistration.Repair.REWRITTEN, installed.repairAfterInstall(oldFolder));
+        assertEquals(StartupRegistration.command(newExe), run.values.get("GameOrbit"));
+        assertArrayEquals(WINDOWS_DISABLED, approved.values.get("GameOrbit"), "Windows' choice is kept");
+        assertEquals(StartupRegistration.State.DISABLED_BY_WINDOWS, installed.state());
+        int writes = run.writes;
+        assertEquals(StartupRegistration.Repair.NONE, installed.repairAfterInstall(oldFolder), "idempotent");
+        assertEquals(writes, run.writes);
+
+        // A portable copy that still exists keeps its entry.
+        Path portable = exe("Portable/GameOrbit");
+        run.values.put("GameOrbit", StartupRegistration.command(portable));
+        assertEquals(StartupRegistration.Repair.NONE, installed.repairAfterInstall(oldFolder));
+        assertEquals(StartupRegistration.command(portable), run.values.get("GameOrbit"));
+
+        // An entry whose exe no longer exists anywhere points to the installed app.
+        Files.delete(portable);
+        assertEquals(StartupRegistration.Repair.REWRITTEN, installed.repairAfterInstall(oldFolder));
+        assertEquals(StartupRegistration.command(newExe), run.values.get("GameOrbit"));
     }
 }

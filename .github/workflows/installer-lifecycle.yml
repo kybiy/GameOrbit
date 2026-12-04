@@ -1,0 +1,106 @@
+name: Installer lifecycle
+
+# Real install / upgrade / uninstall of the Windows installer on a disposable runner, with synthetic
+# data only (scripts/installer-lifecycle-test.ps1). The official Beta 1 installer is downloaded from
+# its release and checked against its published SHA-256; Beta 2 and a Beta 3-test (same program, higher
+# MSI version) are built from this commit. Nothing is published.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'build-windows.ps1'
+      - 'scripts/new-installer-resources.ps1'
+      - 'scripts/installer-lifecycle-test.ps1'
+      - 'scripts/lifecycle/**'
+      - 'src/main/java/br/com/gameorbit/InstallerRecovery.java'
+      - 'src/main/java/br/com/gameorbit/StartupRegistration.java'
+      - 'src/main/java/br/com/gameorbit/DataMigration.java'
+      - 'src/main/java/br/com/gameorbit/Main.java'
+      - '.github/workflows/installer-lifecycle.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-lifecycle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lifecycle:
+    name: Installer lifecycle (synthetic data)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      BETA1_TAG: v0.1.0-beta.1
+      BETA1_ASSET: GameOrbit-0.1.0-beta.1-win-x64.exe
+      BETA1_SHA256: 79aef962ced333b1d44e187be49749f36bf6a5c8441d0d177f5016d28b74ad9b
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Ensure WiX 3 is available
+        shell: pwsh
+        run: |
+          $candle = Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $candle) {
+            choco install wixtoolset --version=3.14.1 -y --no-progress
+            $candle = Get-ChildItem "C:\Program Files (x86)\WiX Toolset*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $candle) { throw "WiX 3 not found" }
+          "$($candle.DirectoryName)" >> $env:GITHUB_PATH
+
+      - name: Download the official Beta 1 installer and check its SHA-256
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:BETA1_TAG --repo "${{ github.repository }}" --pattern $env:BETA1_ASSET --dir beta1
+          if ($LASTEXITCODE -ne 0) { throw "download failed" }
+          $hash = (Get-FileHash "beta1\$env:BETA1_ASSET" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:BETA1_SHA256) { throw "Beta 1 installer SHA-256 mismatch: $hash" }
+
+      - name: Tests (unit, integration, UI)
+        shell: pwsh
+        run: mvn -B -ntp "-Dgameorbit.uiTest=true" clean verify
+
+      - name: Build Beta 2 and Beta 3-test installers
+        shell: pwsh
+        run: |
+          .\build-windows.ps1 -SkipMavenBuild -OutputDir dist-b2 -ReleaseVersion 0.1.0-beta.2-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build-windows.ps1 -SkipMavenBuild -FromAppImage dist-b2\app-image\GameOrbit -OutputDir dist-b3 -ReleaseVersion 0.1.0-beta.3-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Installer tables (static check)
+        shell: pwsh
+        run: .\scripts\inspect-installer.ps1 -AppImage dist-b2\app-image\GameOrbit -OutDir msi-inspect -Version 0.1.202
+
+      - name: Install, upgrade, downgrade, uninstall, reinstall, interrupted upgrade
+        shell: pwsh
+        run: |
+          .\scripts\installer-lifecycle-test.ps1 `
+            -Beta1Installer "beta1\$env:BETA1_ASSET" `
+            -Beta2Installer (Get-ChildItem dist-b2\GameOrbit-*-win-x64.exe).FullName `
+            -Beta3Installer (Get-ChildItem dist-b3\GameOrbit-*-win-x64.exe).FullName `
+            -Beta2AppImage (Resolve-Path dist-b2\app-image\GameOrbit).Path `
+            -OutDir lifecycle-out
+
+      - name: Upload installer logs and summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-lifecycle-${{ github.run_id }}
+          path: |
+            lifecycle-out/
+            target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 14
