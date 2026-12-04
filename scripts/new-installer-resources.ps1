@@ -21,24 +21,31 @@
 
   Uso: .\scripts\new-installer-resources.ps1 -OutDir <pasta>   (falha se o main.wxs mudar de formato)
 #>
-param([Parameter(Mandatory)][string]$OutDir)
+# -Template: a jpackage main.wxs to use instead of the running JDK's (to check another JDK's format).
+param([Parameter(Mandatory)][string]$OutDir, [string]$Template = '')
 $ErrorActionPreference = 'Stop'
 
-$jpackage = (Get-Command jpackage -ErrorAction Stop).Source
-$jdk = Split-Path (Split-Path $jpackage -Parent) -Parent
-$jimage = Join-Path $jdk 'bin\jimage.exe'
-$modules = Join-Path $jdk 'lib\modules'
-if (-not (Test-Path $jimage) -or -not (Test-Path $modules)) { throw "jimage/lib\modules não encontrados em $jdk." }
+if ($Template) {
+    if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    $wxs = [IO.File]::ReadAllText((Resolve-Path $Template))
+} else {
+    $jpackage = (Get-Command jpackage -ErrorAction Stop).Source
+    $jdk = Split-Path (Split-Path $jpackage -Parent) -Parent
+    $jimage = Join-Path $jdk 'bin\jimage.exe'
+    $modules = Join-Path $jdk 'lib\modules'
+    if (-not (Test-Path $jimage) -or -not (Test-Path $modules)) { throw "jimage/lib\modules não encontrados em $jdk." }
 
-if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
-$extract = Join-Path $OutDir '.jdk'
-New-Item -ItemType Directory -Force $extract | Out-Null
-& $jimage extract --dir $extract --include 'regex:/jdk.jpackage/jdk/jpackage/internal/resources/main\.wxs' $modules
-if ($LASTEXITCODE -ne 0) { throw "jimage falhou ($LASTEXITCODE)." }
-$source = Join-Path $extract 'jdk.jpackage\jdk\jpackage\internal\resources\main.wxs'
-if (-not (Test-Path $source)) { throw "main.wxs do jpackage não encontrado." }
-$wxs = [IO.File]::ReadAllText($source)
-Remove-Item $extract -Recurse -Force
+    if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
+    $extract = Join-Path $OutDir '.jdk'
+    New-Item -ItemType Directory -Force $extract | Out-Null
+    & $jimage extract --dir $extract --include 'regex:/jdk.jpackage/jdk/jpackage/internal/resources/main\.wxs' $modules
+    if ($LASTEXITCODE -ne 0) { throw "jimage falhou ($LASTEXITCODE)." }
+    $source = Join-Path $extract 'jdk.jpackage\jdk\jpackage\internal\resources\main.wxs'
+    if (-not (Test-Path $source)) { throw "main.wxs do jpackage não encontrado." }
+    $wxs = [IO.File]::ReadAllText($source)
+    Remove-Item $extract -Recurse -Force
+}
 
 # User data protection. jpackage's per-user installer adds util:RemoveFolderEx on INSTALLDIR (table
 # WixRemoveFolderEx, uninstall mode): it deletes the whole folder, recursively. INSTALLDIR is
@@ -151,7 +158,7 @@ $wxs = $wxs.Substring(0, $index) + $declarations.TrimStart("`r", "`n") + '    ' 
 
 # The previous version is removed only after this one is installed and the recovery copy verified (5).
 $earlyRemove = '<RemoveExistingProducts Before="CostInitialize"/>'
-$feature = '<ComponentGroupRef Id="FragmentOsCondition"/>'
+$feature = '<ComponentGroupRef Id="Files"/>'   # present in the JDK 21 and JDK 25 templates
 if (([regex]::Matches($wxs, [regex]::Escape($earlyRemove))).Count -ne 1 -or ([regex]::Matches($wxs, [regex]::Escape($feature))).Count -ne 1) {
     throw "Formato inesperado do main.wxs do jpackage (RemoveExistingProducts/Feature); revise scripts/new-installer-resources.ps1."
 }
