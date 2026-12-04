@@ -196,10 +196,22 @@ final class InstallerRecoveryTest {
         Files.writeString(data.resolve("runtime/release"), "JAVA_VERSION=\"21\"");
         Path programs = Files.createDirectories(dir.resolve("Programs").resolve("GameOrbit"));
 
-        // Not a complete jpackage layout: nothing is removed.
-        Files.delete(data.resolve("app/GameOrbit.cfg"));
+        // Entries with those names that are not program content are never removed.
+        Files.move(data.resolve("app"), dir.resolve("app-real"));
+        Files.move(data.resolve("runtime"), dir.resolve("runtime-real"));
+        Files.move(data.resolve("GameOrbit.exe"), dir.resolve("exe-real"));
+        Files.createDirectories(data.resolve("app"));
+        Files.writeString(data.resolve("app/notes.txt"), "user file");
+        Files.createDirectories(data.resolve("runtime"));
+        Files.writeString(data.resolve("GameOrbit.exe"), "not an executable");
         assertEquals(List.of(), InstallerRecovery.removeLeftoverProgram(data, programs));
-        Files.writeString(data.resolve("app/GameOrbit.cfg"), "[Application]");
+        assertTrue(Files.isRegularFile(data.resolve("app/notes.txt")));
+        InstallerRecovery.deleteTree(data.resolve("app"));
+        InstallerRecovery.deleteTree(data.resolve("runtime"));
+        Files.delete(data.resolve("GameOrbit.exe"));
+        Files.move(dir.resolve("app-real"), data.resolve("app"));
+        Files.move(dir.resolve("runtime-real"), data.resolve("runtime"));
+        Files.move(dir.resolve("exe-real"), data.resolve("GameOrbit.exe"));
         // Running from the data folder itself (or a folder around it): nothing is removed.
         assertEquals(List.of(), InstallerRecovery.removeLeftoverProgram(data, data));
         assertEquals(List.of(), InstallerRecovery.removeLeftoverProgram(data, dir));
@@ -245,5 +257,26 @@ final class InstallerRecoveryTest {
         assertEquals(List.of("GameOrbit.exe", "app", "runtime"), InstallerRecovery.finishLeftoverRemoval(dir, installed));
         assertTrue(Files.isRegularFile(data.resolve("library.db")));
         assertEquals(SEALED, rawSetting(data.resolve("library.db"), "gridDbKey"));
+    }
+
+    @Test
+    void whatARunningBeta1LeavesBehindIsStillRecognizedAndRemovedLater() throws Exception {
+        // Observed in the real upgrade with Beta 1 running: the uninstall removed the unlocked files
+        // (GameOrbit.cfg, runtime\release) and left the locked jars, runtime files and launcher.
+        Path data = beta1DataFolder();
+        Files.delete(data.resolve("app/GameOrbit.cfg"));
+        Files.createDirectories(data.resolve("app/lib"));
+        Files.writeString(data.resolve("app/lib/sqlite-jdbc.jar"), "PK");
+        Files.createDirectories(data.resolve("runtime/lib"));
+        Files.writeString(data.resolve("runtime/lib/modules"), "jimage");
+        Path programs = Files.createDirectories(dir.resolve("Programs").resolve("GameOrbit"));
+
+        assertEquals(List.of("GameOrbit.exe", "app", "runtime"), InstallerRecovery.removeLeftoverProgram(data, programs));
+        assertTrue(Files.isRegularFile(data.resolve("library.db")));
+        assertTrue(Files.isRegularFile(data.resolve("cache/custom-cover.png")));
+
+        // A removal interrupted halfway (only the launcher left) is finished on a later run.
+        Files.writeString(data.resolve("GameOrbit.exe"), "MZ-launcher");
+        assertEquals(List.of("GameOrbit.exe"), InstallerRecovery.removeLeftoverProgram(data, programs));
     }
 }

@@ -127,17 +127,18 @@ final class InstallerRecovery {
      * Installers up to Beta 1 put the program in the data folder. Their components have the same ids as
      * this version's (jpackage derives them from relative paths), so Windows Installer may keep those files
      * when the previous version is removed after this one is installed. Removes exactly those three entries,
-     * only when they are a jpackage program ({@code app\GameOrbit.cfg} and {@code runtime\release} exist) and
-     * this program runs from another folder. Links and junctions are never followed; user data is never touched.
+     * each only when it is itself program content ({@link #isProgramEntry}), and only when this program runs
+     * from another folder. If the previous version was running, its uninstall removes only the unlocked files
+     * (such as {@code app\GameOrbit.cfg}); the locked jars, runtime and launcher are still recognized.
+     * Links and junctions are never followed; user data is never touched.
      */
     static List<String> removeLeftoverProgram(Path data, Path currentProgramDir) {
         List<String> removed = new ArrayList<>();
         if (currentProgramDir == null || !Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) return removed;
         if (inside(currentProgramDir, data) || inside(data, currentProgramDir)) return removed;
-        if (!Files.isRegularFile(data.resolve("app").resolve("GameOrbit.cfg"), LinkOption.NOFOLLOW_LINKS)
-                || !Files.isRegularFile(data.resolve("runtime").resolve("release"), LinkOption.NOFOLLOW_LINKS)) return removed;
         for (String name : LEFTOVER_PROGRAM) {
             Path p = data.resolve(name);
+            if (!isProgramEntry(p, name)) continue;
             try {
                 BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (a.isSymbolicLink() || a.isOther()) continue;
@@ -148,6 +149,47 @@ final class InstallerRecovery {
             }
         }
         return removed;
+    }
+
+    /**
+     * {@code app}: holds {@code GameOrbit.cfg} or a jar. {@code runtime}: holds a Java runtime marker
+     * ({@code release}, {@code lib\modules} or {@code bin\server\jvm.dll}). {@code GameOrbit.exe}: a Windows
+     * executable ("MZ"). Anything else with those names is left alone.
+     */
+    static boolean isProgramEntry(Path p, String name) {
+        try {
+            BasicFileAttributes a = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (a.isSymbolicLink() || a.isOther()) return false;
+            return switch (name) {
+                case "app" -> a.isDirectory() && (Files.isRegularFile(p.resolve("GameOrbit.cfg"), LinkOption.NOFOLLOW_LINKS)
+                        || hasJar(p));
+                case "runtime" -> a.isDirectory() && (Files.isRegularFile(p.resolve("release"), LinkOption.NOFOLLOW_LINKS)
+                        || Files.isRegularFile(p.resolve("lib").resolve("modules"), LinkOption.NOFOLLOW_LINKS)
+                        || Files.isRegularFile(p.resolve("bin").resolve("server").resolve("jvm.dll"), LinkOption.NOFOLLOW_LINKS));
+                case "GameOrbit.exe" -> a.isRegularFile() && startsWithMz(p);
+                default -> false;
+            };
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean hasJar(Path app) throws IOException {
+        try (var s = Files.newDirectoryStream(app, "*.jar")) {
+            for (Path j : s) if (Files.isRegularFile(j, LinkOption.NOFOLLOW_LINKS)) return true;
+        }
+        Path lib = app.resolve("lib");
+        if (!Files.isDirectory(lib, LinkOption.NOFOLLOW_LINKS)) return false;
+        try (var s = Files.newDirectoryStream(lib, "*.jar")) {
+            for (Path j : s) if (Files.isRegularFile(j, LinkOption.NOFOLLOW_LINKS)) return true;
+        }
+        return false;
+    }
+
+    private static boolean startsWithMz(Path f) throws IOException {
+        try (InputStream in = Files.newInputStream(f)) {
+            return in.read() == 'M' && in.read() == 'Z';
+        }
     }
 
     static Result createVerifiedCopy(Path data, Path recoveryRoot, Clock clock, Space space) {
