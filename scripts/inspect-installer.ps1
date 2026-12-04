@@ -47,7 +47,8 @@ Query "SELECT Action,Condition,Sequence FROM InstallExecuteSequence" 3 |
     Where-Object { $_ -match "^(GameOrbit|FindRelated|RemoveExisting|InstallInitialize|InstallValidate|InstallFinalize|LaunchConditions)" } |
     Sort-Object { [int](($_ -split ' \| ')[-1]) }
 "`n== Upgrade"; Query "SELECT UpgradeCode,VersionMin,VersionMax,Attributes,ActionProperty FROM Upgrade" 5
-"`n== LaunchCondition"; Query "SELECT Condition,Description FROM LaunchCondition" 2
+$tables = @(Query "SELECT Name FROM _Tables" 1)
+"`n== LaunchCondition"; if ($tables -contains "LaunchCondition") { Query "SELECT Condition,Description FROM LaunchCondition" 2 } else { "(sem tabela LaunchCondition neste MSI)" }
 
 # User data protection (see new-installer-resources.ps1): every WixRemoveFolderEx row must have its
 # property cleared by GameOrbitKeepDataInThisUninstall before WixRemoveFoldersEx runs, the previous
