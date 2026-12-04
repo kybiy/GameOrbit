@@ -6,6 +6,17 @@ name: Installer lifecycle
 # MSI version) are built from this commit. Nothing is published.
 on:
   workflow_dispatch:
+  # workflow_dispatch needs the file on the default branch; fix branches run it on push.
+  push:
+    branches: [ 'fix/**' ]
+    paths:
+      - 'build-windows.ps1'
+      - 'scripts/new-installer-resources.ps1'
+      - 'scripts/inspect-installer.ps1'
+      - 'scripts/installer-lifecycle-test.ps1'
+      - 'scripts/lifecycle/**'
+      - 'src/main/**'
+      - '.github/workflows/installer-lifecycle.yml'
   pull_request:
     branches: [ main, develop ]
     paths:
