@@ -13,29 +13,73 @@
   somente se o registro de propriedade provar que o GameOrbit a adicionou e o Launcher estiver fechado
   (com Launcher aberto, só avisa quando há interface). Falhas são ignoradas (Return="ignore").
 
+  Dados do usuário: a pasta de instalação (%LOCALAPPDATA%\GameOrbit) é também a pasta de dados. O
+  RemoveFolderEx que o jpackage gera apagaria tudo ao atualizar ou desinstalar; as ações
+  GameOrbitKeepData* o neutralizam nesta versão e na desinstalação da versão anterior (detalhes abaixo).
+
   overrides.wxi: bloqueia instalar uma versão mais antiga sobre uma mais nova (downgrade).
 
   Uso: .\scripts\new-installer-resources.ps1 -OutDir <pasta>   (falha se o main.wxs mudar de formato)
 #>
-param([Parameter(Mandatory)][string]$OutDir)
+# -Template: a jpackage main.wxs to use instead of the running JDK's (to check another JDK's format).
+param([Parameter(Mandatory)][string]$OutDir, [string]$Template = '')
 $ErrorActionPreference = 'Stop'
 
-$jpackage = (Get-Command jpackage -ErrorAction Stop).Source
-$jdk = Split-Path (Split-Path $jpackage -Parent) -Parent
-$jimage = Join-Path $jdk 'bin\jimage.exe'
-$modules = Join-Path $jdk 'lib\modules'
-if (-not (Test-Path $jimage) -or -not (Test-Path $modules)) { throw "jimage/lib\modules não encontrados em $jdk." }
+if ($Template) {
+    if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
+    New-Item -ItemType Directory -Force $OutDir | Out-Null
+    $wxs = [IO.File]::ReadAllText((Resolve-Path $Template))
+} else {
+    $jpackage = (Get-Command jpackage -ErrorAction Stop).Source
+    $jdk = Split-Path (Split-Path $jpackage -Parent) -Parent
+    $jimage = Join-Path $jdk 'bin\jimage.exe'
+    $modules = Join-Path $jdk 'lib\modules'
+    if (-not (Test-Path $jimage) -or -not (Test-Path $modules)) { throw "jimage/lib\modules não encontrados em $jdk." }
 
-if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
-$extract = Join-Path $OutDir '.jdk'
-New-Item -ItemType Directory -Force $extract | Out-Null
-& $jimage extract --dir $extract --include 'regex:/jdk.jpackage/jdk/jpackage/internal/resources/main\.wxs' $modules
-if ($LASTEXITCODE -ne 0) { throw "jimage falhou ($LASTEXITCODE)." }
-$source = Join-Path $extract 'jdk.jpackage\jdk\jpackage\internal\resources\main.wxs'
-if (-not (Test-Path $source)) { throw "main.wxs do jpackage não encontrado." }
-$wxs = [IO.File]::ReadAllText($source)
-Remove-Item $extract -Recurse -Force
+    if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
+    $extract = Join-Path $OutDir '.jdk'
+    New-Item -ItemType Directory -Force $extract | Out-Null
+    & $jimage extract --dir $extract --include 'regex:/jdk.jpackage/jdk/jpackage/internal/resources/main\.wxs' $modules
+    if ($LASTEXITCODE -ne 0) { throw "jimage falhou ($LASTEXITCODE)." }
+    $source = Join-Path $extract 'jdk.jpackage\jdk\jpackage\internal\resources\main.wxs'
+    if (-not (Test-Path $source)) { throw "main.wxs do jpackage não encontrado." }
+    $wxs = [IO.File]::ReadAllText($source)
+    Remove-Item $extract -Recurse -Force
+}
 
+# User data protection. jpackage's per-user installer adds util:RemoveFolderEx on INSTALLDIR (table
+# WixRemoveFolderEx, uninstall mode): it deletes the whole folder, recursively. INSTALLDIR is
+# %LOCALAPPDATA%\GameOrbit, which is also GameOrbit's data folder (library.db, backups, logs, cache),
+# so every upgrade (the previous version is uninstalled first) and every uninstall erased the user's
+# library, playtime, settings and SteamGridDB key. Files in use were deleted at the next reboot.
+# The folder path comes only from a registry search (HKCU\Software\<vendor>\GameOrbit\<version>,
+# value $removeFolderProperty); WixRemoveFoldersEx skips a row whose property is empty.
+#  1. GameOrbitKeepDataInOldUninstall: before InstallInitialize (so before the previous version is
+#     removed), deletes that value (and nothing else) under every HKCU\Software\kybiy\GameOrbit\<key>,
+#     so the uninstall of an older version (Alpha/Beta 1, whose cached MSI still has the row) finds no
+#     folder to remove. reg.exe failures are ignored (no previous version = nothing to delete).
+#  2. GameOrbitKeepDataInThisUninstall: right after AppSearch, clears the property in this package,
+#     so its own uninstall or replacement never removes the folder. Windows Installer still removes
+#     the files it installed. scripts/inspect-installer.ps1 fails if the property name ever changes.
+# Since Beta 2 the program is installed in %LOCALAPPDATA%\Programs\GameOrbit (build-windows.ps1
+# --install-dir), never in the data folder:
+#  3. GameOrbitRejectDataDirOverlap: aborts before any change if the chosen folder is the data folder,
+#     is inside it or contains it.
+#  4. GameOrbitRecoveryCopy (deferred, Return="check", right after InstallFiles): the new
+#     GameOrbit.exe copies the data folder to %LOCALAPPDATA%\GameOrbit-recovery\<time> (SQLite through
+#     VACUUM INTO, so WAL contents are included; the SteamGridDB key stays DPAPI-sealed) and verifies
+#     it. Any failure rolls the installation back.
+#  5. RemoveExistingProducts runs only after InstallExecute, i.e. after that verified copy: if the
+#     copy fails, the previous version is still installed and untouched.
+#  6. GameOrbitFinishUpgrade (after RemoveExistingProducts): removes the program files Beta 1 may leave
+#     in the data folder (only GameOrbit.exe, app and runtime of a jpackage layout: their component ids
+#     equal this version's, so Windows Installer can keep them), and a "Start with Windows" entry that pointed
+#     to the previous installation now points to this one; Task Manager's on/off switch is untouched.
+# The Programs folder component exists only because WiX (ICE64) requires a RemoveFolder row for a
+# per-user folder; it removes %LOCALAPPDATA%\Programs only if it is empty. Its Directory id is
+# jpackage's id for that folder (stable across JDK 21/25); light.exe fails the build if it changes.
+$removeFolderProperty = 'RM_RF48431AECBD69377EA800D62616352F20'
+$programsDirId = 'dir3b50371ef2d03bb0b1971278ecbab3a3'
 $runKey = 'Software\Microsoft\Windows\CurrentVersion\Run'
 $approvedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
 $declarations = @"
@@ -53,12 +97,37 @@ $declarations = @"
          GameOrbit.exe runs headless, removes force-renderer-accessibility only if GameOrbit recorded
          adding it and the launcher is closed, and always exits 0. The trailing "." keeps the folder
          properties (which end in a backslash) from escaping the closing quote. -->
+    <!-- GameOrbit: keep user data (see scripts/new-installer-resources.ps1). INSTALLDIR is also the data folder. -->
+    <CustomAction Id="GameOrbitKeepDataInOldUninstall" Directory="TARGETDIR" Execute="immediate" Return="ignore"
+      ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /d /c for /f &quot;delims=&quot; %k in ('[SystemFolder]reg.exe query HKCU\Software\kybiy\GameOrbit') do [SystemFolder]reg.exe delete &quot;%k&quot; /v $removeFolderProperty /f" />
+    <CustomAction Id="GameOrbitKeepDataInThisUninstall" Property="$removeFolderProperty" Value="[GAMEORBIT_NO_FOLDER_TO_REMOVE]" />
+    <CustomAction Id="GameOrbitSetDataDir" Property="GAMEORBIT_DATA_DIR" Value="[LocalAppDataFolder]GameOrbit\" />
+    <CustomAction Id="GameOrbitRejectDataDirOverlap" Error="The installation folder [INSTALLDIR] cannot be GameOrbit's data folder ([GAMEORBIT_DATA_DIR]), be inside it or contain it. Choose another folder. Nothing was changed." />
+    <CustomAction Id="GameOrbitInstallUiFlag" Property="GAMEORBIT_INSTALL_UI" Value="--ui" />
+    <CustomAction Id="GameOrbitRecoveryCopy" Directory="INSTALLDIR" Execute="deferred" Impersonate="yes" Return="check"
+      ExeCommand="&quot;[INSTALLDIR]GameOrbit.exe&quot; --installer-recovery-copy --localappdata &quot;[LocalAppDataFolder].&quot; [GAMEORBIT_INSTALL_UI]" />
+    <CustomAction Id="GameOrbitFinishUpgrade" Directory="INSTALLDIR" Execute="immediate" Return="ignore"
+      ExeCommand="&quot;[INSTALLDIR]GameOrbit.exe&quot; --installer-finish-upgrade --localappdata &quot;[LocalAppDataFolder].&quot;" />
+    <DirectoryRef Id="$programsDirId">
+      <Component Id="GameOrbitProgramsFolder" Guid="{6E1C2B7A-3D4F-4A58-9B0C-7F2E1D3C4B5A}" Win64="yes">
+        <RegistryValue Root="HKCU" Key="Software\kybiy\GameOrbit\Installation" Name="ProgramsFolder" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="GameOrbitRemoveProgramsFolderIfEmpty" On="uninstall" />
+      </Component>
+    </DirectoryRef>
     <CustomAction Id="GameOrbitCleanupUiFlag" Property="GAMEORBIT_CLEANUP_UI" Value="--ui" />
     <CustomAction Id="GameOrbitCleanupDirectLaunch" Directory="INSTALLDIR" Execute="immediate" Return="ignore"
       ExeCommand="&quot;[INSTALLDIR]GameOrbit.exe&quot; --cleanup-direct-launch --appdata &quot;[AppDataFolder].&quot; --localappdata &quot;[LocalAppDataFolder].&quot; [GAMEORBIT_CLEANUP_UI]" />
 
 "@
 $sequence = @"
+
+      <Custom Action="GameOrbitKeepDataInThisUninstall" After="AppSearch" />
+      <Custom Action="GameOrbitKeepDataInOldUninstall" Before="InstallInitialize" />
+      <Custom Action="GameOrbitSetDataDir" After="CostFinalize" />
+      <Custom Action="GameOrbitRejectDataDirOverlap" After="GameOrbitSetDataDir">NOT REMOVE AND (INSTALLDIR ~&lt;&lt; GAMEORBIT_DATA_DIR OR GAMEORBIT_DATA_DIR ~&lt;&lt; INSTALLDIR)</Custom>
+      <Custom Action="GameOrbitInstallUiFlag" After="GameOrbitRejectDataDirOverlap">UILevel >= 5</Custom>
+      <Custom Action="GameOrbitRecoveryCopy" After="InstallFiles">NOT REMOVE</Custom>
+      <Custom Action="GameOrbitFinishUpgrade" After="RemoveExistingProducts">NOT REMOVE</Custom>
 
       <Custom Action="GameOrbitOwnRunValue" After="CostFinalize">REMOVE="ALL"</Custom>
       <Custom Action="GameOrbitRemoveRunValue" After="GameOrbitOwnRunValue">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND GAMEORBIT_RUN_VALUE AND GAMEORBIT_RUN_VALUE ~= GAMEORBIT_OWN_RUN_VALUE</Custom>
@@ -86,6 +155,15 @@ if (([regex]::Matches($wxs, [regex]::Escape($open))).Count -ne 1 -or $wxs -notma
 }
 $index = $wxs.IndexOf($open)
 $wxs = $wxs.Substring(0, $index) + $declarations.TrimStart("`r", "`n") + '    ' + $open + $sequence + $wxs.Substring($index + $open.Length)
+
+# The previous version is removed only after this one is installed and the recovery copy verified (5).
+$earlyRemove = '<RemoveExistingProducts Before="CostInitialize"/>'
+$feature = '<ComponentGroupRef Id="Files"/>'   # present in the JDK 21 and JDK 25 templates
+if (([regex]::Matches($wxs, [regex]::Escape($earlyRemove))).Count -ne 1 -or ([regex]::Matches($wxs, [regex]::Escape($feature))).Count -ne 1) {
+    throw "Formato inesperado do main.wxs do jpackage (RemoveExistingProducts/Feature); revise scripts/new-installer-resources.ps1."
+}
+$wxs = $wxs.Replace($earlyRemove, '<InstallExecute Before="InstallFinalize"/>' + "`r`n      " + '<RemoveExistingProducts After="InstallExecute"/>')
+$wxs = $wxs.Replace($feature, $feature + "`r`n      " + '<ComponentRef Id="GameOrbitProgramsFolder"/>')
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $OutDir 'main.wxs'), $wxs, $utf8)

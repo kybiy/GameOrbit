@@ -1,6 +1,6 @@
 # Arquitetura do GameOrbit
 
-> Estado: Beta 1 (2026-12-03), versão `0.1.0-beta.1`, incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
+> Estado: Beta 2 (2026-12-04), versão `0.1.0-beta.2` (correção da perda de dados do instalador: programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópias de recuperação em `%LOCALAPPDATA%\GameOrbit-recovery`; ver `InstallerRecovery` e `scripts/new-installer-resources.ps1`), incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
 > Ordem sugerida de leitura do código: [LEARNING_GUIDE.md](LEARNING_GUIDE.md).
 
 ## 1. Visão geral

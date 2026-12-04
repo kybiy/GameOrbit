@@ -117,4 +117,65 @@ final class DataMigrationTest {
         assertThrows(IOException.class, () -> DataMigration.migrateIfNeeded(legacyDir, targetDir));
         assertFalse(Files.exists(targetDir.resolve("library.db")));
     }
+
+    private Path legacyWithGame(String id, long seconds) throws Exception {
+        Path legacyDir = Files.createDirectories(dir.resolve("GameShelf"));
+        Library legacy = new Library(legacyDir.resolve("library.properties"));
+        legacy.add(new Game(id, "Legacy Game", "Steam", "", "", "", true, "", seconds, false));
+        legacy.save();
+        return legacyDir;
+    }
+
+    @Test
+    void staleGameShelfDataIsNeverImportedAgainAfterGameOrbitDataDisappears() throws Exception {
+        Path legacyDir = legacyWithGame("steam:1", 100);
+        Path targetDir = dir.resolve("GameOrbit");
+        assertEquals(DataMigration.Status.MIGRATED, DataMigration.migrateIfNeeded(legacyDir, targetDir).status());
+        assertTrue(Files.isRegularFile(legacyDir.resolve(DataMigration.LEGACY_MIGRATED_MARKER)));
+
+        // Beta 1 installers deleted %LOCALAPPDATA%\GameOrbit; the next start must not bring back the old GameShelf data.
+        InstallerRecovery.deleteTree(targetDir);
+        Files.createDirectories(targetDir); // the instance lock is created before the migration runs
+        DataMigration.Result again = DataMigration.migrateIfNeeded(legacyDir, targetDir);
+        assertEquals(DataMigration.Status.STALE_LEGACY_SKIPPED, again.status());
+        assertFalse(Files.exists(targetDir.resolve("library.db")));
+        assertTrue(Files.isRegularFile(legacyDir.resolve("library.db")), "GameShelf is never deleted");
+        try (var logs = Files.walk(targetDir.resolve("logs"))) {
+            assertTrue(logs.anyMatch(p -> p.toString().endsWith(".log")), "the skip is logged");
+        }
+    }
+
+    @Test
+    void migrationBackupsFromOlderVersionsAndRecoveryCopiesAlsoCountAsAPreviousMigration() throws Exception {
+        Path legacyDir = legacyWithGame("steam:1", 100);
+        Path targetDir = dir.resolve("GameOrbit");
+        // Versions up to Beta 1 wrote no marker, only the backup folder.
+        Files.createDirectories(legacyDir.resolve("backup-before-gameorbit-20261126-120000-abcdef"));
+        assertEquals(DataMigration.Status.STALE_LEGACY_SKIPPED, DataMigration.migrateIfNeeded(legacyDir, targetDir).status());
+
+        InstallerRecovery.deleteTree(legacyDir.resolve("backup-before-gameorbit-20261126-120000-abcdef"));
+        Path copy = Files.createDirectories(dir.resolve(InstallerRecovery.RECOVERY_DIR).resolve("20261204-120000-abcd1234"));
+        Files.createDirectories(copy.resolve(InstallerRecovery.DATA));
+        Files.writeString(copy.resolve(InstallerRecovery.MANIFEST), "status=verified\n");
+        assertEquals(DataMigration.Status.STALE_LEGACY_SKIPPED, DataMigration.migrateIfNeeded(legacyDir, targetDir).status());
+
+        Files.writeString(copy.resolve(InstallerRecovery.MANIFEST), "status=partial\n");
+        assertEquals(DataMigration.Status.MIGRATED, DataMigration.migrateIfNeeded(legacyDir, targetDir).status(),
+                "an unverified copy is not evidence");
+    }
+
+    @Test
+    void aFailedMigrationDoesNotBlockTheNextAttempt() throws Exception {
+        Path legacyDir = Files.createDirectories(dir.resolve("GameShelf"));
+        Files.writeString(legacyDir.resolve("library.db"), "corrupt-sqlite-bytes");
+        Path targetDir = dir.resolve("GameOrbit");
+        assertThrows(IOException.class, () -> DataMigration.migrateIfNeeded(legacyDir, targetDir));
+        try (var entries = Files.list(legacyDir)) {
+            var names = entries.map(p -> p.getFileName().toString()).toList();
+            assertTrue(names.stream().anyMatch(n -> n.startsWith(DataMigration.INCOMPLETE_BACKUP_PREFIX)), names.toString());
+            assertTrue(names.stream().noneMatch(n -> n.startsWith(DataMigration.BACKUP_PREFIX)), names.toString());
+            assertFalse(names.contains(DataMigration.LEGACY_MIGRATED_MARKER));
+        }
+        assertNull(DataMigration.previousMigrationEvidence(legacyDir, targetDir));
+    }
 }

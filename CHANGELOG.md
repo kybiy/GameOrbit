@@ -2,6 +2,28 @@
 
 Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são documentadas neste arquivo.
 
+## [Unreleased]
+
+## [0.1.0-beta.2] — 2026-12-04
+
+Atualização corretiva: corrige a perda de dados do instalador. / Corrective update: fixes the installer data loss. Notas: [`docs/RELEASE_NOTES_v0.1.0-beta.2.md`](docs/RELEASE_NOTES_v0.1.0-beta.2.md).
+
+### Português (Brasil)
+- **Correção crítica — dados apagados pelo instalador**: atualizar ou desinstalar apagava a pasta `%LOCALAPPDATA%\GameOrbit` inteira (biblioteca, tempo de jogo, preferências, chave do SteamGridDB, "Iniciar minimizado"), porque o instalador gerado pelo jpackage remove a pasta de instalação, que é também a pasta de dados. O novo instalador impede essa remoção na própria desinstalação e na desinstalação da versão anterior durante a atualização.
+- **Programa separado dos dados**: o programa passa a ser instalado em `%LOCALAPPDATA%\Programs\GameOrbit`; os dados continuam em `%LOCALAPPDATA%\GameOrbit`. O instalador recusa uma pasta de instalação igual à de dados, dentro dela ou que a contenha. Os arquivos de programa que versões anteriores deixaram na pasta de dados (`GameOrbit.exe`, `app`, `runtime`) são removidos; nada mais é tocado. Se a versão anterior estiver aberta durante a atualização, a remoção termina na próxima vez que o GameOrbit instalado iniciar.
+- **Cópia de recuperação antes de atualizar**: antes de remover a versão anterior, o instalador copia os dados para `%LOCALAPPDATA%\GameOrbit-recovery` e confere a cópia (banco SQLite consistente, incluindo o WAL; chave do SteamGridDB copiada ainda protegida pelo DPAPI, nunca descriptografada; demais arquivos conferidos por SHA-256). Se a cópia ou a conferência falhar, a atualização é desfeita e a versão anterior continua instalada. São mantidas as 3 cópias mais recentes.
+- **Desinstalar mantém os dados**: reinstalar recupera biblioteca, tempo de jogo, preferências e chave.
+- **Migração do GameShelf**: os dados antigos do GameShelf não são mais importados de novo quando já houve uma migração (marcador, backup da migração ou cópia de recuperação); isso evitava que dados de 26/11 substituíssem os dados apagados. A pasta do GameShelf nunca é apagada.
+- **Iniciar com o Windows**: uma cópia portátil não substitui mais a entrada da versão instalada (nem o contrário); desative a opção na outra cópia primeiro. Ao atualizar, a entrada passa a apontar para a nova pasta do programa, mantendo a escolha feita no Gerenciador de Tarefas.
+
+### English (United States)
+- **Critical fix — installer erased user data**: updating or uninstalling erased the whole `%LOCALAPPDATA%\GameOrbit` folder (library, playtime, preferences, SteamGridDB key, "Start minimized"), because the jpackage installer removes its install folder, which is also the data folder. The new installer blocks that removal in its own uninstall and in the previous version's uninstall during an update.
+- **Program separated from data**: the program is now installed in `%LOCALAPPDATA%\Programs\GameOrbit`; data stays in `%LOCALAPPDATA%\GameOrbit`. The installer refuses an install folder that is the data folder, inside it or contains it. Program files that earlier versions left in the data folder (`GameOrbit.exe`, `app`, `runtime`) are removed; nothing else is touched. If the previous version is open during the update, the removal finishes the next time the installed GameOrbit starts.
+- **Recovery copy before updating**: before the previous version is removed, the installer copies the data to `%LOCALAPPDATA%\GameOrbit-recovery` and verifies it (consistent SQLite copy including the WAL; SteamGridDB key copied still DPAPI-sealed, never decrypted; other files checked by SHA-256). If the copy or its check fails, the update is rolled back and the previous version stays installed. The 3 newest copies are kept.
+- **Uninstalling keeps your data**: reinstalling brings back library, playtime, preferences and key.
+- **GameShelf migration**: old GameShelf data is no longer imported again when a migration already happened (marker, migration backup or recovery copy); this had replaced erased data with data from 11/26. The GameShelf folder is never deleted.
+- **Start with Windows**: a portable copy no longer takes over the installed app's entry (or vice versa); turn the option off in the other copy first. On update, the entry follows the new program folder and keeps the choice made in Task Manager.
+
 ## [0.1.0-beta.1] — 2026-12-03
 
 ### Português (Brasil)

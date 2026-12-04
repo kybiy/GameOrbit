@@ -28,7 +28,7 @@ final class DirectLaunchUninstall {
     private DirectLaunchUninstall() {}
 
     /** user32 MessageBoxW (W32APIOptions maps the name to the Unicode function). */
-    private interface Dialogs extends com.sun.jna.win32.StdCallLibrary {
+    interface Dialogs extends com.sun.jna.win32.StdCallLibrary {
         Dialogs INSTANCE = com.sun.jna.Native.load("user32", Dialogs.class, com.sun.jna.win32.W32APIOptions.DEFAULT_OPTIONS);
         int MessageBox(com.sun.jna.platform.win32.WinDef.HWND owner, String text, String caption, int type);
     }
@@ -76,7 +76,7 @@ final class DirectLaunchUninstall {
                 .anyMatch(n -> n.equalsIgnoreCase("Minecraft.exe"));
     }
 
-    private static Path pathAfter(List<String> args, String name, String fallback) {
+    static Path pathAfter(List<String> args, String name, String fallback) {
         int i = args.indexOf(name);
         String value = i >= 0 && i + 1 < args.size() ? args.get(i + 1) : fallback;
         if (value == null || value.isBlank()) return null;
