@@ -70,11 +70,36 @@ class I18nCompletenessTest {
         Set<String> used = new TreeSet<>();
         Matcher t = Pattern.compile("\\.t\\(\\s*\"([a-zA-Z0-9_.]+)\"").matcher(src);
         while (t.find()) used.add(t.group(1));
+        Matcher plural = Pattern.compile("\\.plural\\(\\s*\"([a-zA-Z0-9_.]+)\"").matcher(src);
+        while (plural.find()) {
+            used.add(plural.group(1) + ".one");
+            used.add(plural.group(1) + ".other");
+        }
         Matcher err = Pattern.compile("\"((?:error|griddb\\.err)\\.[a-zA-Z0-9_.]+)\"").matcher(src);
         while (err.find()) used.add(err.group(1));
         assertTrue(used.size() > 200, "scanner found " + used.size() + " keys");
         List<String> missing = used.stream().filter(k -> !en.containsKey(k) || !pt.containsKey(k)).toList();
         assertTrue(missing.isEmpty(), "Keys used in code but missing in a bundle: " + missing);
+    }
+
+    @Test
+    void countTextsHaveSingularAndPluralFormsInsteadOfParentheses() throws IOException {
+        List<String> problems = new ArrayList<>();
+        for (String bundle : List.of("messages.properties", "messages_en_US.properties", "messages_pt_BR.properties")) {
+            Properties p = load(bundle);
+            for (String key : p.stringPropertyNames()) {
+                String v = p.getProperty(key);
+                if (v.matches("(?s).*\\w\\((s|es)\\).*")) problems.add(bundle + " " + key + ": hand-made plural \"(s)\"");
+                String base = key.endsWith(".one") ? key.substring(0, key.length() - 4) : "";
+                if (key.endsWith(".one") && !p.containsKey(base + ".other") && !p.containsKey(base + ".many"))
+                    problems.add(bundle + " " + key + ": no .other form");
+                // A number glued to a plural noun must come from a .one/.other pair ("há %d dias" breaks for 1).
+                boolean pluralForm = key.endsWith(".other") || key.endsWith(".many") || key.endsWith("Many"); // older one/many pairs
+                if (!pluralForm && v.matches("(?is).*%(\\d\\$)?d (dias|days|horas|hours|minutos|minutes|segundos|seconds|jogos|games)\\b.*"))
+                    problems.add(bundle + " " + key + ": count followed by a plural noun without a singular form");
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
     @Test

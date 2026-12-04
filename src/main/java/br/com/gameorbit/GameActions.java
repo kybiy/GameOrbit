@@ -378,7 +378,7 @@ final class GameActions {
         Set<String> targetIds = new HashSet<>();
         missing.forEach(g -> targetIds.add(g.id()));
         app.art.clearMissesFor(targetIds);
-        app.statusManager.showLoading(() -> app.i18n.t("actions.art.fetchingMissing", missing.size()));
+        app.statusManager.showLoading(() -> app.i18n.plural("actions.art.fetchingMissing", missing.size(), missing.size()));
         app.work(() -> {
             int recovered = 0;
             for (Game g : missing) {
@@ -403,9 +403,9 @@ final class GameActions {
                 } else if (rateLimited) {
                     app.statusManager.showWarning(() -> app.i18n.t("settings.steamGridDb.status.rateLimited"));
                 } else if (foundCount > 0) {
-                    app.statusManager.showSuccess(() -> app.i18n.t("actions.art.missingResult", foundCount, missing.size()));
+                    app.statusManager.showSuccess(() -> app.i18n.plural("actions.art.missingResult", missing.size(), foundCount, missing.size()));
                 } else {
-                    app.statusManager.showTemporaryInfo(() -> app.i18n.t("actions.art.missingResult", foundCount, missing.size()));
+                    app.statusManager.showTemporaryInfo(() -> app.i18n.plural("actions.art.missingResult", missing.size(), foundCount, missing.size()));
                 }
             });
         });

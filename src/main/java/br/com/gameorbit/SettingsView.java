@@ -322,8 +322,10 @@ final class SettingsView {
                         app.i18n.formatBytes(s.bytes(Backups.Kind.ROUTINE))));
                 int critical = s.count(Backups.Kind.MIGRATION) + s.count(Backups.Kind.RECOVERY);
                 long criticalBytes = s.bytes(Backups.Kind.MIGRATION) + s.bytes(Backups.Kind.RECOVERY);
-                kept.setText(app.i18n.t("settings.backups.kept", critical, app.i18n.formatBytes(criticalBytes),
-                        s.count(Backups.Kind.OTHER), app.i18n.formatBytes(s.bytes(Backups.Kind.OTHER))));
+                int other = s.count(Backups.Kind.OTHER);
+                kept.setText(app.i18n.t("settings.backups.kept",
+                        app.i18n.plural("settings.backups.keptCritical", critical, critical, app.i18n.formatBytes(criticalBytes)),
+                        app.i18n.plural("settings.backups.keptOther", other, other, app.i18n.formatBytes(s.bytes(Backups.Kind.OTHER)))));
                 clean.setDisable(s.removable().isEmpty());
             });
         });
@@ -332,14 +334,16 @@ final class SettingsView {
             if (s == null || s.removable().isEmpty()) return;
             if (!app.actions.confirm(br.com.gameorbit.ui.GameOrbitDialog.Kind.WARNING, "warning",
                     app.i18n.t("settings.backups.clean"),
-                    app.i18n.t("settings.backups.cleanConfirm", s.removable().size(), app.i18n.formatBytes(s.removableBytes()), Backups.KEEP_ROUTINE),
+                    app.i18n.plural("settings.backups.cleanConfirm", s.removable().size(), s.removable().size(), app.i18n.formatBytes(s.removableBytes()), Backups.KEEP_ROUTINE),
                     app.i18n.t("settings.backups.cleanAction"), false)) return;
             clean.setDisable(true);
             app.work(() -> {
                 Backups.Cleanup r = app.library.pruneBackups();
                 javafx.application.Platform.runLater(() -> app.message(r.failed() == 0
-                        ? app.i18n.t("settings.backups.cleaned", r.removed(), app.i18n.formatBytes(r.bytes()))
-                        : app.i18n.t("settings.backups.cleanedPartial", r.removed(), r.failed())));
+                        ? app.i18n.plural("settings.backups.cleaned", r.removed(), r.removed(), app.i18n.formatBytes(r.bytes()))
+                        : app.i18n.t("settings.backups.cleanedPartial",
+                                app.i18n.plural("settings.backups.cleanedPartial.removed", r.removed(), r.removed()),
+                                app.i18n.plural("settings.backups.cleanedPartial.failed", r.failed(), r.failed()))));
                 refresh.run();
             });
         });

@@ -551,7 +551,7 @@ public final class DiagnosticsView extends ScrollPane {
         String summary = switch (p.detectorKind()) {
             case NOT_IMPLEMENTED -> i18n.t("diag.platforms.notImplemented");
             case EXPERIMENTAL -> p.launcherFound()
-                    ? i18n.t("diag.platforms.experimental", p.gamesCount())
+                    ? i18n.plural("diag.platforms.experimental", p.gamesCount(), p.gamesCount())
                     : i18n.t("diag.platforms.notInstalled");
             case IMPLEMENTED -> {
                 if (!p.launcherFound()) yield i18n.t("diag.platforms.notInstalled");
