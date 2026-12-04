@@ -9,34 +9,49 @@
   preferences, artwork, backups, a migration marker and a random test SteamGridDB key sealed with the
   runner user's DPAPI. Only digests are compared or printed.
 
+  "Candidate" is the installer under test (the release being prepared); "Next" is the same program with
+  a higher MSI version, for the same-folder upgrade and the downgrade check.
+
   Scenarios
     1  Installation folder inside the data folder is rejected; nothing is installed
     2  Clean install: program in %LOCALAPPDATA%\Programs\GameOrbit, identical to the app-image
     3  Control: the Beta 1 uninstall alone (old installer) must reproduce the original data loss
-    4  Beta 1 -> Beta 2 upgrade with a change held only in the WAL: data identical, verified recovery copy
-       with the WAL change, no Beta 1 program files left in the data folder, Start with Windows moved to
-       the new folder and still off in Task Manager
-    5  Beta 2 -> Beta 3-test upgrade in the same folder: data identical, program files all replaced
-    6  Downgrade (Beta 2 over Beta 3-test) is rejected; installed version and data unchanged
+    4  Beta 1 -> Candidate upgrade with a change held only in the WAL: data identical, verified recovery
+       copy with the WAL change, no Beta 1 program files left in the data folder, Start with Windows moved
+       to the new folder and still off in Task Manager
+    5  Candidate -> Next upgrade in the same folder: data identical, program files all replaced
+    6  Downgrade (Candidate over Next) is rejected; installed version and data unchanged
     7  Full uninstall keeps the data; reinstall finds preferences, credential and playtime
     8  Upgrade interrupted by a failing recovery copy: rolled back, Beta 1 still installed, data intact;
        the next attempt succeeds
     9  Upgrade while Beta 1 is running: either upgraded with data intact or refused with Beta 1 intact
    10  Database locked by another process: no verified copy, upgrade rolled back, data intact; retry works
    11  GameOrbit data lost with GameShelf migration evidence present: the app does not import GameShelf
+   12  (with -PreviousInstaller) Official previous release -> Candidate upgrade with a change held only in
+       the WAL: data, credential, playtime and Start with Windows (still off in Task Manager) kept, verified
+       recovery copy; then the previous release is refused as a downgrade
 
-.PARAMETER Beta1Installer  Official Beta 1 installer (.exe, jpackage MsiWrapper: arguments go to msiexec) or .msi
-.PARAMETER Beta2Installer  Installer built from this branch (MSI version 0.1.202)
-.PARAMETER Beta3Installer  Same program with a higher MSI version (0.1.203), for the same-folder upgrade
-.PARAMETER Beta2AppImage   The app-image both Beta 2 and Beta 3-test installers were built from
+.PARAMETER Beta1Installer      Official Beta 1 installer (.exe, jpackage MsiWrapper: arguments go to msiexec) or .msi
+.PARAMETER CandidateInstaller  Installer under test (MSI version -CandidateVersion)
+.PARAMETER NextInstaller       Same program with a higher MSI version (-NextVersion)
+.PARAMETER CandidateAppImage   The app-image both the Candidate and Next installers were built from
+.PARAMETER PreviousInstaller   Optional: official installer of the previous release (MSI version -PreviousVersion),
+                               already installed in %LOCALAPPDATA%\Programs\GameOrbit
 #>
 param(
     [Parameter(Mandatory)][string]$Beta1Installer,
-    [Parameter(Mandatory)][string]$Beta2Installer,
-    [Parameter(Mandatory)][string]$Beta3Installer,
-    [Parameter(Mandatory)][string]$Beta2AppImage,
-    [Parameter(Mandatory)][string]$OutDir
+    [Parameter(Mandatory)][string]$CandidateInstaller,
+    [Parameter(Mandatory)][string]$NextInstaller,
+    [Parameter(Mandatory)][string]$CandidateAppImage,
+    [Parameter(Mandatory)][string]$OutDir,
+    [Parameter(Mandatory)][string]$CandidateVersion,
+    [Parameter(Mandatory)][string]$NextVersion,
+    [string]$CandidateName = 'Candidate',
+    [string]$PreviousInstaller = '',
+    [string]$PreviousVersion = '',
+    [string]$PreviousName = 'previous release'
 )
+if ($PreviousInstaller -and -not $PreviousVersion) { throw "-PreviousVersion is required with -PreviousInstaller" }
 $ErrorActionPreference = "Stop"
 
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -180,7 +195,7 @@ function Scenario([string]$name, [scriptblock]$body) {
 Reset-Runner
 
 Scenario "1. Installation folder inside the data folder is rejected" {
-    $code = Invoke-Installer $Beta2Installer 'overlap' @("INSTALLDIR=`"$Data\`"")
+    $code = Invoke-Installer $CandidateInstaller 'overlap' @("INSTALLDIR=`"$Data\`"")
     Assert ($code -notin 0, 3010) "installing into the data folder was accepted"
     Assert (-not (Installed)) "a product was installed"
     Assert (-not (Test-Path (Join-Path $Data 'GameOrbit.exe'))) "program files were written to the data folder"
@@ -188,9 +203,9 @@ Scenario "1. Installation folder inside the data folder is rejected" {
 
 Scenario "2. Clean install" {
     Reset-Runner
-    Assert ((Invoke-Installer $Beta2Installer 'beta2-clean') -in 0, 3010) "install failed"
-    Assert ((Installed).Version -eq '0.1.202') "0.1.202 is not installed"
-    Assert-SameTree $Beta2AppImage $Programs
+    Assert ((Invoke-Installer $CandidateInstaller 'candidate-clean') -in 0, 3010) "install failed"
+    Assert ((Installed).Version -eq $CandidateVersion) "$CandidateVersion is not installed"
+    Assert-SameTree $CandidateAppImage $Programs
     Assert-NoProgramInData
     Assert (-not (Test-Path $Recovery)) "a recovery copy was made with no data"
 }
@@ -204,31 +219,31 @@ Scenario "3. Control: Beta 1 uninstall with the old installer reproduces the ori
     Assert $lost "the control did not reproduce the Beta 1 data loss: the test would not detect it"
 }
 
-Scenario "4. Beta 1 -> Beta 2 upgrade" {
+Scenario "4. Beta 1 -> $CandidateName upgrade" {
     Reset-Runner
     Install-Beta1WithData
-    $holder = Start-WalHolder $Beta2AppImage   # never the installed Beta 1 jars: that would lock its app folder
-    try { $code = Invoke-Installer $Beta2Installer 'beta1-to-beta2' } finally { if (-not $holder.HasExited) { $holder.Kill(); $holder.WaitForExit() } }
+    $holder = Start-WalHolder $CandidateAppImage   # never the installed Beta 1 jars: that would lock its app folder
+    try { $code = Invoke-Installer $CandidateInstaller 'beta1-to-candidate' } finally { if (-not $holder.HasExited) { $holder.Kill(); $holder.WaitForExit() } }
     Assert ($code -in 0, 3010) "upgrade failed ($code)"
     Assert-RecoveryCopies 1
     $now = @(Installed)
-    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.202') "installed after upgrade: $($now.Version -join ', ')"
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq $CandidateVersion) "installed after upgrade: $($now.Version -join ', ')"
     Fixture verify $Data $Programs
     Fixture verify-copy $Recovery $Programs
     Assert-NoProgramInData
-    Assert-SameTree $Beta2AppImage $Programs
-    Assert-RemoveFolderValuesSafe '0.1.202'
+    Assert-SameTree $CandidateAppImage $Programs
+    Assert-RemoveFolderValuesSafe $CandidateVersion
     $run = (Get-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
     Assert ($run -eq "`"$Programs\GameOrbit.exe`" --startup") "Run value after upgrade: $run"
     $approved = (Get-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
     Assert ($approved -and -not (Compare-Object $approved $Disabled)) "Task Manager's 'disabled' was not kept"
 }
 
-Scenario "5. Beta 2 -> Beta 3-test upgrade in the same folder" {
-    Assert ((Invoke-Installer $Beta3Installer 'beta2-to-beta3') -in 0, 3010) "upgrade failed"
+Scenario "5. $CandidateName -> next version (test build) in the same folder" {
+    Assert ((Invoke-Installer $NextInstaller 'candidate-to-next') -in 0, 3010) "upgrade failed"
     $now = @(Installed)
-    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.203') "installed after upgrade: $($now.Version -join ', ')"
-    Assert-SameTree $Beta2AppImage $Programs
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq $NextVersion) "installed after upgrade: $($now.Version -join ', ')"
+    Assert-SameTree $CandidateAppImage $Programs
     Fixture verify $Data $Programs
     Fixture verify-copy $Recovery $Programs
     $copies = @(Get-ChildItem $Recovery -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'recovery-manifest.properties') })
@@ -236,10 +251,10 @@ Scenario "5. Beta 2 -> Beta 3-test upgrade in the same folder" {
 }
 
 Scenario "6. Downgrade is rejected" {
-    $code = Invoke-Installer $Beta2Installer 'downgrade'
+    $code = Invoke-Installer $CandidateInstaller 'downgrade'
     Assert ($code -notin 0, 3010) "the downgrade was accepted"
     $now = @(Installed)
-    Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.203') "installed after downgrade attempt: $($now.Version -join ', ')"
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq $NextVersion) "installed after downgrade attempt: $($now.Version -join ', ')"
     Fixture verify $Data $Programs
 }
 
@@ -249,11 +264,11 @@ Scenario "7. Full uninstall keeps data; reinstall recovers it" {
     Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "program left after uninstall"
     Assert (Test-Path (Join-Path $Data 'library.db')) "the data folder was removed"
     Assert-RecoveryCopies 1
-    Fixture verify $Data $Beta2AppImage
-    Fixture verify-copy $Recovery $Beta2AppImage
-    Assert ((Invoke-Installer $Beta3Installer 'reinstall') -in 0, 3010) "reinstall failed"
-    Assert ((Installed).Version -eq '0.1.203') "not reinstalled"
-    Assert-SameTree $Beta2AppImage $Programs
+    Fixture verify $Data $CandidateAppImage
+    Fixture verify-copy $Recovery $CandidateAppImage
+    Assert ((Invoke-Installer $NextInstaller 'reinstall') -in 0, 3010) "reinstall failed"
+    Assert ((Installed).Version -eq $NextVersion) "not reinstalled"
+    Assert-SameTree $CandidateAppImage $Programs
     Fixture verify $Data $Programs
     Assert-RecoveryCopies 1
 }
@@ -262,15 +277,15 @@ Scenario "8. Interrupted upgrade (recovery copy fails) is rolled back" {
     Reset-Runner
     Install-Beta1WithData
     Set-Content -LiteralPath $Recovery -Value 'blocks the recovery folder'   # a file where the folder must go
-    $code = Invoke-Installer $Beta2Installer 'interrupted-upgrade'
+    $code = Invoke-Installer $CandidateInstaller 'interrupted-upgrade'
     Assert ($code -notin 0, 3010) "the upgrade succeeded without a recovery copy"
     $now = @(Installed)
     Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.201') "installed after the failed upgrade: $($now.Version -join ', ')"
     Assert (Test-Path (Join-Path $Data 'GameOrbit.exe')) "Beta 1 program missing after rollback"
-    Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "Beta 2 files left after rollback"
+    Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "$CandidateName files left after rollback"
     Fixture verify $Data $Data
     Remove-Item -LiteralPath $Recovery -Force
-    Assert ((Invoke-Installer $Beta2Installer 'retry-upgrade') -in 0, 3010) "the retried upgrade failed"
+    Assert ((Invoke-Installer $CandidateInstaller 'retry-upgrade') -in 0, 3010) "the retried upgrade failed"
     Fixture verify $Data $Programs
     Fixture verify-copy $Recovery $Programs
 }
@@ -282,14 +297,14 @@ Scenario "9. Upgrade while Beta 1 is running" {
     Start-Sleep -Seconds 30
     Assert (-not $app.HasExited) "Beta 1 did not keep running (exit $($app.ExitCode))"
     Fixture snapshot $Data $Data   # what the running app has written so far is the data to keep
-    $code = Invoke-Installer $Beta2Installer 'upgrade-while-running'
+    $code = Invoke-Installer $CandidateInstaller 'upgrade-while-running'
     Stop-GameOrbit
     $now = @(Installed)
     if ($code -in 0, 3010) {
-        Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.202') "installed after upgrade: $($now.Version -join ', ')"
+        Assert ($now.Count -eq 1 -and $now[0].Version -eq $CandidateVersion) "installed after upgrade: $($now.Version -join ', ')"
         Fixture verify $Data $Programs
         Fixture verify-copy $Recovery $Programs
-        Assert-SameTree $Beta2AppImage $Programs
+        Assert-SameTree $CandidateAppImage $Programs
         $left = @('GameOrbit.exe', 'app', 'runtime') | Where-Object { Test-Path -LiteralPath (Join-Path $Data $_) }
         $Results.Add([pscustomobject]@{ Scenario = '9a. (info) running Beta 1'; Result = 'INFO'; Detail = "upgrade exit $code; program files still in the data folder while it ran: $(if ($left) { $left -join ', ' } else { 'none' })" })
         # Files in use could not be removed by the installer; the installed app finishes it at its next start.
@@ -310,20 +325,20 @@ Scenario "10. Upgrade with the database locked by another process is rolled back
     Reset-Runner
     Install-Beta1WithData
     $lock = [IO.File]::Open((Join-Path $Data 'library.db'), 'Open', 'ReadWrite', 'None')
-    try { $code = Invoke-Installer $Beta2Installer 'upgrade-db-locked' } finally { $lock.Dispose() }
+    try { $code = Invoke-Installer $CandidateInstaller 'upgrade-db-locked' } finally { $lock.Dispose() }
     Assert ($code -notin 0, 3010) "the upgrade succeeded without a verified copy of a locked database"
     $now = @(Installed)
     Assert ($now.Count -eq 1 -and $now[0].Version -eq '0.1.201') "installed after the failed upgrade: $($now.Version -join ', ')"
-    Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "Beta 2 files left after rollback"
+    Assert (-not (Test-Path (Join-Path $Programs 'GameOrbit.exe'))) "$CandidateName files left after rollback"
     Assert (-not @(Get-ChildItem $Recovery -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'recovery-manifest.properties') })) "a copy was marked verified"
     Fixture verify $Data $Data
-    Assert ((Invoke-Installer $Beta2Installer 'retry-after-lock') -in 0, 3010) "retry after unlocking failed"
+    Assert ((Invoke-Installer $CandidateInstaller 'retry-after-lock') -in 0, 3010) "retry after unlocking failed"
     Fixture verify $Data $Programs
     Fixture verify-copy $Recovery $Programs
 }
 
 Scenario "11. Stale GameShelf data is not migrated over lost GameOrbit data" {
-    # State after scenario 10: Beta 2 installed, data and a verified recovery copy present.
+    # State after scenario 10: Candidate installed, data and a verified recovery copy present.
     Stop-GameOrbit
     $legacyExpected = Join-Path $OutDir 'legacy-expected.properties'
     Fixture seed $Legacy $Programs $legacyExpected
@@ -340,6 +355,42 @@ Scenario "11. Stale GameShelf data is not migrated over lost GameOrbit data" {
     Assert (-not (Test-Path (Join-Path $Data '.migrated-from-gameshelf'))) "a migration marker was written"
     Fixture verify $Legacy $Programs $legacyExpected   # GameShelf untouched
     Assert-RecoveryCopies 1
+}
+
+if ($PreviousInstaller) {
+    Scenario "12. $PreviousName (official) -> $CandidateName upgrade; downgrade back refused" {
+        Reset-Runner
+        Assert ((Invoke-Installer $PreviousInstaller 'previous-install') -in 0, 3010) "$PreviousName install failed"
+        Assert (@(Installed | Where-Object Version -eq $PreviousVersion).Count -eq 1) "$PreviousName ($PreviousVersion) is not installed"
+        Assert (Test-Path (Join-Path $Programs 'GameOrbit.exe')) "$PreviousName is not in %LOCALAPPDATA%\Programs\GameOrbit"
+        Assert-NoProgramInData
+        Fixture seed $Data $Programs
+        Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Programs\GameOrbit.exe`" --startup"
+        New-Item $ApprovedKey -Force -ErrorAction SilentlyContinue | Out-Null
+        Set-ItemProperty $ApprovedKey -Name GameOrbit -Value $Disabled -Type Binary   # turned off in Task Manager
+        $holder = Start-WalHolder $CandidateAppImage   # never the installed jars: that would lock its app folder
+        try { $code = Invoke-Installer $CandidateInstaller 'previous-to-candidate' } finally { if (-not $holder.HasExited) { $holder.Kill(); $holder.WaitForExit() } }
+        Assert ($code -in 0, 3010) "upgrade failed ($code)"
+        Assert-RecoveryCopies 1
+        $now = @(Installed)
+        Assert ($now.Count -eq 1 -and $now[0].Version -eq $CandidateVersion) "installed after upgrade: $($now.Version -join ', ')"
+        Fixture verify $Data $Programs
+        Fixture verify-copy $Recovery $Programs
+        Assert-NoProgramInData
+        Assert-SameTree $CandidateAppImage $Programs
+        Assert-RemoveFolderValuesSafe $CandidateVersion
+        $run = (Get-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
+        Assert ($run -eq "`"$Programs\GameOrbit.exe`" --startup") "Run value after upgrade: $run"
+        $approved = (Get-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
+        Assert ($approved -and -not (Compare-Object $approved $Disabled)) "Task Manager's 'disabled' was not kept"
+
+        $code = Invoke-Installer $PreviousInstaller 'downgrade-to-previous'
+        Assert ($code -notin 0, 3010) "the downgrade to $PreviousName was accepted"
+        $now = @(Installed)
+        Assert ($now.Count -eq 1 -and $now[0].Version -eq $CandidateVersion) "installed after the downgrade attempt: $($now.Version -join ', ')"
+        Assert-SameTree $CandidateAppImage $Programs
+        Fixture verify $Data $Programs
+    }
 }
 Reset-Runner
 

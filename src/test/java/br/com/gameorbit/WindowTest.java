@@ -764,7 +764,7 @@ final class WindowTest {
             String routine = fx(() -> ((Label) shown(window, "#backups-routine")).getText());
             assertTrue(routine.startsWith("Backups automáticos: 7 ("), routine);
             String kept = fx(() -> ((Label) shown(window, "#backups-kept")).getText());
-            assertTrue(kept.contains(": 0 backup(s)") && kept.contains(" e 1 outro(s)"), kept);
+            assertTrue(kept.contains(": 0 backups de") && kept.contains(" e 1 outro arquivo de banco "), kept);
             // The cleanup itself (after the confirmation dialog) is covered by BackupsTest.
         } finally {
             fx(() -> { window.stop(); window.stage.hide(); return null; });
@@ -1071,6 +1071,266 @@ final class WindowTest {
             var viewport = scroll.lookup(".viewport");
             assertTrue(viewport.localToScene(viewport.getLayoutBounds()).intersects(button.localToScene(button.getLayoutBounds())), title);
         }
+    }
+
+    /** Beta 3: Storage page with fake volumes and temporary game folders (no real drive is measured). */
+    @Test
+    void storagePageBarsListKeyboardThemesAndPause() throws Exception {
+        Path root = dir.toAbsolutePath().getRoot();
+        Path other = Path.of("Z:\\");
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(root, other); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return p.getRoot(); }
+            @Override public StoreInfo store(Path r) {
+                return r.equals(other) ? new StoreInfo("Arquivo", "NTFS", 1863L << 30, 1500L << 30, 4096)
+                        : new StoreInfo("Jogos", "NTFS", 931L << 30, 210L << 30, 4096);
+            }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) {
+                return r.equals(other) ? br.com.gameorbit.storage.StorageVolume.Media.HDD : br.com.gameorbit.storage.StorageVolume.Media.SSD;
+            }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) {
+                return r.equals(other) ? br.com.gameorbit.storage.StorageVolume.Bus.SATA : br.com.gameorbit.storage.StorageVolume.Bus.NVME;
+            }
+        };
+        // Fake manifests (sizes of the fixture, clearly not real games).
+        Path steamapps = dir.resolve("Lib/steamapps");
+        Path cyber = Files.createDirectories(steamapps.resolve("common/Cyberpunk 2077"));
+        Files.writeString(steamapps.resolve("appmanifest_1091500.acf"),
+                "\"AppState\" { \"appid\" \"1091500\" \"installdir\" \"Cyberpunk 2077\" \"StateFlags\" \"4\" \"SizeOnDisk\" \"" + (78L << 30) + "\" }");
+        Path epicManifests = Files.createDirectories(dir.resolve("Epic"));
+        Path fortnite = Files.createDirectories(dir.resolve("EpicGames/Fortnite"));
+        Files.writeString(epicManifests.resolve("f.item"), "{\"AppName\":\"Fortnite\",\"InstallLocation\":\""
+                + fortnite.toString().replace("\\", "\\\\") + "\",\"InstallSize\":" + (31L << 30) + "}");
+        Path lol = dir.resolve("Riot Games/League of Legends");
+        Files.createDirectories(lol);
+        Files.write(lol.resolve("game.bin"), new byte[300_000]);
+        Path mc = dir.resolve(".minecraft");
+        Files.createDirectories(mc.resolve("saves"));
+        Files.write(mc.resolve("saves/world.dat"), new byte[120_000]);
+
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        long old = Instant.now().minusSeconds(120L * 86400).getEpochSecond();
+        lib.add(new Game("steam:1091500", "Cyberpunk 2077", "Steam", cyber.toString(), "", "steam://rungameid/1091500", true, "", 0, false));
+        lib.add(new Game("epic:Fortnite", "Fortnite", "Epic Games", fortnite.toString(), "", "", true, "", 0, false));
+        lib.add(new Game("riot:league_of_legends", "League of Legends", "Riot Games", lol.toString(), "", "", true, "", 7200, false));
+        lib.add(new Game("riot:tft", "Teamfight Tactics", "Riot Games", lol.toString(), "", "", true, "", 0, false));
+        lib.add(new Game("xbox:minecraft_java", "Minecraft: Java Edition", "Xbox", mc.toString(), "", "", true, "", 0, false));
+        lib.add(new Game("local:gone", "Jogo removido do disco", "Local", dir.resolve("Gone").toString(), "", "", true, "", 3600, false));
+        lib.add(new Game("local:old", "Jogo antigo", "Local", "", "", "", false, "", 0, false));
+        lib.checkpoint(new Session("s1", "riot:league_of_legends", old - 3600, old, 3600), 0);
+
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        window.storageFactory = d -> {
+            var vs = new br.com.gameorbit.storage.VolumeService(probe);
+            return new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                    new br.com.gameorbit.storage.ManifestSizes(epicManifests), br.com.gameorbit.storage.DirectorySizer::nio,
+                    br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+        };
+        try {
+            fx(() -> {
+                window.stage.setWidth(1280);
+                window.stage.setHeight(820);
+                window.stage.show();
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> {
+                window.storage().awaitIdle(1, TimeUnit.MILLISECONDS);
+                ((StorageView) window.root.getCenter()).render();
+                return !window.storage().busy() && ((StorageView) window.root.getCenter()).listView().getItems().size() == 6;
+            })), "six installed games listed (uninstalled one excluded)");
+
+            fx(() -> {
+                StorageView view = (StorageView) window.root.getCenter();
+                snapshot(window.stage.getScene(), "storage-dark-pt");
+                var rows = view.listView().getItems();
+                var byId = new HashMap<String, StorageView.Row>();
+                for (var r : rows) byId.put(r.game().id(), r);
+                assertEquals(78L << 30, byId.get("steam:1091500").measurement().logicalBytes());
+                assertEquals(br.com.gameorbit.storage.StorageMeasurement.Source.EPIC_MANIFEST, byId.get("epic:Fortnite").measurement().source());
+                assertEquals("Pasta não encontrada", view.sizeText(byId.get("local:gone")), "unknown, never 0 B");
+                assertEquals("League of Legends", byId.get("riot:tft").sharedWith(), "TFT shares LoL's folder: counted once");
+                assertTrue(byId.get("riot:league_of_legends").insight().unplayed90());
+                assertFalse(byId.get("xbox:minecraft_java").insight().any(), "worlds are never suggested as removable");
+                assertEquals("steam:1091500", rows.getFirst().game().id(), "largest first");
+                assertTrue(window.root.lookupAll(".storage-legend-text").stream().anyMatch(n -> ((Label) n).getText().startsWith("Outros arquivos")));
+                assertTrue(window.root.lookupAll(".storage-volume").size() == 2, "all drives: one card per volume");
+                view.listView().scrollTo(rows.indexOf(byId.get("xbox:minecraft_java")));
+                window.root.applyCss();
+                window.root.layout();
+                var gamesText = window.root.lookupAll(".storage-chip-info").stream().map(n -> ((Label) n).getText()).toList();
+                assertTrue(gamesText.stream().anyMatch(t -> t.startsWith("Inclui seus mundos")), gamesText.toString());
+
+                // One drive, filters and search.
+                ToggleButton drive = (ToggleButton) window.root.lookupAll(".segment").stream()
+                        .filter(n -> n instanceof ToggleButton t && t.getText().startsWith(root.toString().substring(0, 2))).findFirst().orElseThrow();
+                drive.fire();
+                assertEquals(1, window.root.lookupAll(".storage-volume").size());
+                snapshot(window.stage.getScene(), "storage-drive-pt");
+                TextField search = (TextField) window.root.lookup(".storage-page .search-box .text-field");
+                search.setText("cyberpunk");
+                assertEquals(1, view.listView().getItems().size());
+                search.setText("");
+
+                // Keyboard: Enter opens details, back returns to Storage.
+                view.listView().requestFocus();
+                view.listView().getSelectionModel().select(0);
+                view.listView().fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "",
+                        javafx.scene.input.KeyCode.ENTER, false, false, false, false));
+                assertInstanceOf(ActivityView.class, window.root.getCenter());
+                window.back();
+                assertInstanceOf(StorageView.class, window.root.getCenter());
+                assertEquals(Page.STORAGE, window.page());
+
+                lib.settingValue("light", "true");
+                window.applyTheme();
+                snapshot(window.stage.getScene(), "storage-light-pt");
+                window.applyLanguage(LanguagePreference.EN_US);
+                assertInstanceOf(StorageView.class, window.root.getCenter(), "language switch keeps the page");
+                snapshot(window.stage.getScene(), "storage-light-en");
+                lib.settingValue("light", "false");
+                window.applyTheme();
+                window.stage.setWidth(760);
+                window.stage.setHeight(560);
+                snapshot(window.stage.getScene(), "storage-dark-en-narrow");
+                return null;
+            });
+
+            // Minimized: measurements pause; restored: they resume.
+            fx(() -> {
+                window.stage.setIconified(true);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> window.storage().paused())), "paused while minimized");
+            fx(() -> {
+                window.stage.setIconified(false);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> !window.storage().paused())), "resumed when restored");
+        } finally {
+            fx(() -> {
+                window.stage.hide();
+                return null;
+            });
+            window.storage().close();
+        }
+    }
+
+    /**
+     * Beta 3 regression: a real (fixture) process keeps being tracked and persisted while the Storage page
+     * is open with a walk in progress, while minimized and while in the tray. The walk pauses for the game
+     * without stopping the monitor, resumes afterwards, and the page shows the new last session at once.
+     */
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void playtimeKeepsCountingWithStoragePageScanningMinimizedAndInTray() throws Exception {
+        var executable = Files.copy(Path.of(System.getenv("SystemRoot"), "System32", "ping.exe"), dir.resolve("OrbitFixture.exe"));
+        Path props = dir.resolve("library.properties");
+        Library lib = new Library(props);
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("scanOnStart", "false");
+        lib.settingValue("offline", "true");
+        lib.settingValue("animations", "false");
+        Path big = Files.createDirectories(dir.resolve("Games/Big Game"));
+        lib.add(new Game("local:fixture", "Fixture", "Local", "", executable.toString(), "", true, "", 0, false));
+        lib.add(new Game("local:big", "Big Game", "Local", big.toString(), "", "", true, "", 0, false));
+        Path root = dir.toAbsolutePath().getRoot();
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(root); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return p.getRoot(); }
+            @Override public StoreInfo store(Path r) { return new StoreInfo("Jogos", "NTFS", 931L << 30, 210L << 30, 4096); }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) { return br.com.gameorbit.storage.StorageVolume.Media.SSD; }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) { return br.com.gameorbit.storage.StorageVolume.Bus.NVME; }
+        };
+        var listings = new java.util.concurrent.atomic.AtomicInteger();
+        var window = fx(() -> {
+            var app = new MainWindow(new Stage(), lib, dir);
+            app.storageFactory = d -> {
+                var vs = new br.com.gameorbit.storage.VolumeService(probe);
+                return new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                        new br.com.gameorbit.storage.ManifestSizes(dir.resolve("NoEpic")), br.com.gameorbit.storage.StorageTestHooks.endlessWalk(listings),
+                        br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+            };
+            app.show();
+            app.navigate(Page.STORAGE);
+            return app;
+        });
+        Process fixture = null;
+        try {
+            awaitCondition(() -> listings.get() > 3);
+            assertFalse(fx(() -> window.storage().paused()), "walking while visible and no game runs");
+
+            fixture = new ProcessBuilder(executable.toString(), "-t", "127.0.0.1").redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            awaitCondition(() -> window.tracker.sessions().containsKey("local:fixture"));
+            awaitCondition(() -> fx(() -> window.storage().paused()));
+            Thread.sleep(300); // the running walk stops at its next folder
+            int frozen = listings.get();
+            awaitCondition(() -> lib.get("local:fixture").seconds() >= 2);
+            assertEquals(frozen, listings.get(), "no folder is read while a game runs");
+            assertInstanceOf(StorageView.class, fx(() -> window.root.getCenter()), "counted with the Storage page open");
+
+            long beforeMinimize = lib.get("local:fixture").seconds();
+            fx(() -> { window.stage.setIconified(true); return null; });
+            awaitCondition(() -> lib.get("local:fixture").seconds() >= beforeMinimize + 2);
+
+            long beforeTray = lib.get("local:fixture").seconds();
+            fx(() -> { window.stage.hide(); return null; });
+            awaitCondition(() -> lib.get("local:fixture").seconds() >= beforeTray + 2);
+            assertEquals(Playtime.ScanStatus.COMPLETED, window.tracker.lastScanStatus(), "the monitor never failed");
+            assertTrue(fx(() -> window.storage().paused()));
+
+            fixture.destroyForcibly().waitFor();
+            awaitCondition(() -> window.tracker.sessions().isEmpty());
+            awaitCondition(() -> {
+                var restarted = new Library(props);
+                return restarted.history("local:fixture").size() == 1
+                        && restarted.get("local:fixture").seconds() == lib.get("local:fixture").seconds();
+            });
+            assertTrue(fx(() -> window.storage().paused()), "still hidden: walks stay paused after the game");
+
+            fx(() -> {
+                window.stage.show();
+                window.stage.setIconified(false);
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            awaitCondition(() -> fx(() -> !window.storage().paused()));
+            int resumedFrom = listings.get();
+            awaitCondition(() -> listings.get() > resumedFrom + 3);
+
+            // A second session while the page is visible: its "last session" refreshes without any other event.
+            fixture = new ProcessBuilder(executable.toString(), "-t", "127.0.0.1").redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            awaitCondition(() -> window.tracker.sessions().containsKey("local:fixture"));
+            long beforeSecond = lib.get("local:fixture").seconds();
+            awaitCondition(() -> lib.get("local:fixture").seconds() >= beforeSecond + 2);
+            fixture.destroyForcibly().waitFor();
+            awaitCondition(() -> window.tracker.sessions().isEmpty());
+            awaitCondition(() -> lib.history("local:fixture").size() == 2);
+            long lastEnd = lib.history("local:fixture").stream().mapToLong(Session::end).max().orElseThrow();
+            awaitCondition(() -> fx(() -> {
+                StorageView view = (StorageView) window.root.getCenter();
+                return view.listView().getItems().stream().filter(r -> r.game().id().equals("local:fixture")).anyMatch(r ->
+                        r.insight().lastPlayed() != null && r.insight().lastPlayed().getEpochSecond() == lastEnd);
+            }));
+        } finally {
+            if (fixture != null) fixture.destroyForcibly();
+            fx(() -> { window.stop(); window.stage.hide(); NetworkPolicy.offline(false); return null; });
+            window.storage().close();
+        }
+    }
+
+    private static boolean waitFor(Callable<Boolean> check) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < end) {
+            if (Boolean.TRUE.equals(check.call())) return true;
+            Thread.sleep(50);
+        }
+        return false;
     }
 
     private static void snapshot(Scene scene, String name) throws Exception {

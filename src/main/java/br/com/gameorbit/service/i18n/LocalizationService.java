@@ -103,6 +103,15 @@ public final class LocalizationService {
     }
 
     /**
+     * Count-dependent text: uses {@code key.one} when {@code count} is 1 and {@code key.other} otherwise
+     * (the rule of both pt-BR and en-US: "1 dia", "0 dias", "2 dias"), then formats it with {@code args}.
+     * The count itself is passed in {@code args} wherever the text shows it.
+     */
+    public String plural(String key, long count, Object... args) {
+        return t(key + (count == 1 ? ".one" : ".other"), args);
+    }
+
+    /**
      * Text to show the user for a failure: the translated message of the first
      * {@link br.com.gameorbit.UserMessageException} in the cause chain, otherwise the exception's
      * own message (technical, e.g. from the JDK), otherwise its class name.

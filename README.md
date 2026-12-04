@@ -5,7 +5,7 @@
 # GameOrbit
 
 > **Universal Game Library & Playtime Tracker** — *Your entire gaming universe.*  
-> **Status do projeto (Beta):** `v0.1.0-beta.2` — atualização corretiva da Beta: corrige a perda de dados do instalador das versões anteriores (programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópia de recuperação verificada antes de cada atualização); ainda em desenvolvimento ativo *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
+> **Status do projeto (Beta):** `v0.1.0-beta.3` — novo Gerenciador de Armazenamento (espaço dos jogos por unidade e plataforma, somente leitura), mantendo as proteções de dados da Beta 2 (programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópia de recuperação verificada antes de cada atualização); ainda em desenvolvimento ativo *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
 
 GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudante de TI.
 
@@ -52,7 +52,7 @@ Para gerar e abrir o pacote no mesmo sistema operacional da compilação, execut
 
 ```sh
 mvn clean package
-java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-beta.2.jar
+java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-beta.3.jar
 ```
 
 O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é usado nos testes. O Windows mantém os controles nativos de movimentação, redimensionamento e maximização da janela.
@@ -69,6 +69,12 @@ O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é
 - **Inicialização direta (experimental, desativada por padrão)** — só **Minecraft: Java Edition**, em **Configurações → Inicialização direta de jogos**. Ao ativar (com confirmação), o GameOrbit acrescenta `force-renderer-accessibility` à lista `additionalCEFOptions` do `%APPDATA%\.minecraft\launcher_settings.json`, preservando as demais opções. Com isso, o launcher oficial expõe seus botões pela acessibilidade do Windows (**MSAA**), e o GameOrbit aciona **uma única vez** a ação padrão do botão **Jogar** (`accDoDefaultAction`) — sem mover o mouse, simular teclas, injetar código ou forçar o foco. O sucesso só é anunciado quando o monitor vê o jogo; em qualquer dúvida (diálogo, atualização, login, botão indisponível, tempo esgotado) o launcher fica aberto e você clica em **Jogar** como antes. Desativar remove somente a opção do GameOrbit — e só se foi o GameOrbit que a adicionou; uma opção que já existia nunca é removida (se o launcher estiver aberto, a remoção é concluída depois que ele fecha). **Antes de desinstalar**, desative a opção com o launcher fechado; o desinstalador também tenta removê-la pela mesma regra. Nenhum texto do launcher, conta ou argumento é registrado. Riot Client e Loading Bay **não** têm automação. Detalhes: [docs/DIRECT_LAUNCH.md](docs/DIRECT_LAUNCH.md).
 - **Configurações** permite escolher idioma (`Sistema`, `Português (Brasil)` e `English (United States)`) sem reiniciar, tema claro/escuro, cor de destaque, dimensões das capas, animações, menu recolhido, busca inicial, comportamento de bandeja, tamanho do cache e canal de atualizações (`Estável` ou `Experimental`). Em janelas estreitas, o menu recolhe automaticamente até que você escolha uma preferência.
 - **Estatísticas** tem seletor de período (**Hoje**, **Últimos 3, 7 e 14 dias**, **Este mês** e **Todo o período**, o padrão), lembrado entre páginas e reinícios. Os jogos mais jogados aparecem em cards horizontais com imagem, plataforma, tempo no período, total acumulado, última atividade e barra relativa ao mais jogado; métricas, gráficos e horas por plataforma seguem o período. Os valores vêm das sessões registradas (divididas à meia-noite local, períodos simultâneos contados uma vez); horas antigas sem sessões detalhadas aparecem só em "Todo o período". O filtro nunca altera o histórico. O detalhe do jogo inclui sessão em andamento, últimos 7 e 30 dias e histórico com horário e duração.
+- **Armazenamento** (Beta 3, em desenvolvimento) mostra todos os jogos instalados em todas as unidades locais, de qualquer launcher:
+  - uma barra por unidade (plataformas, outros arquivos e espaço livre), em GiB;
+  - uma lista com busca, filtros e ordenação;
+  - sugestões apenas informativas (sem sessão registrada há 30/90 dias); horas ausentes nunca contam como "pouco jogado".
+
+  Steam e Epic usam o tamanho registrado pela plataforma; as outras pastas são medidas no disco em segundo plano, pausando com a janela minimizada, na bandeja ou durante um jogo. Tamanho desconhecido nunca aparece como 0. O GameOrbit não apaga, desinstala nem move jogos.
 - **Verificador de atualizações** consulta o GitHub Releases em segundo plano (sem token, respeitando limites da API) e exibe notas da versão, data, tamanho dos arquivos e botões seguros para download oficial.
 - **Diagnóstico** reúne informações do sistema, inspeção detalhada dos detectores de cada plataforma (incluindo Steam e Epic), monitoramento de processos, integridade não destrutiva do SQLite, consumo de JVM Heap / RAM / CPU, logs filtráveis com rotação e exportação sanitizada em TXT e JSON.
 
@@ -152,7 +158,13 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
 - **Plataformas previstas no menu**: algumas lojas exibidas na barra lateral (**GOG**, **Ubisoft Connect**, **EA App** e **Battle.net**) ainda não possuem detecção automática completa e dependem de cadastro manual ou pasta personalizada.
 - **Cliente intermediário da Riot**: o **League of Legends** pode exigir que o usuário clique em **Jogar** dentro do Riot Client após o lançamento pelo GameOrbit; a contagem de horas inicia assim que o processo do jogo entrar em execução.
 - **Inicialização direta do Minecraft (experimental)**: depende da estrutura atual do Minecraft Launcher e foi validada num launcher em português; mudanças no launcher podem fazê-la voltar ao clique manual em **Jogar** (nunca a outro botão).
-- **Estágio Beta**: o aplicativo está em fase Beta (`v0.1.0-beta.2`): funcionalidades principais completas, mas ainda sujeito a ajustes visuais, de detecção e de comportamento. Não é uma versão estável.
+- **Armazenamento (Beta 3)**:
+  - Tamanhos de Steam/Epic são os registrados pela plataforma (tamanho lógico); "outros arquivos" é uma estimativa quando há jogos sem tamanho.
+  - A pasta do Minecraft Java inclui mundos, mods e configurações.
+  - Jogos da Microsoft Store em `WindowsApps` costumam aparecer "Sem acesso".
+  - Rockstar só via Steam/Epic ou cadastro manual.
+  - Hard links só são deduplicados dentro da mesma pasta e no NTFS.
+- **Estágio Beta**: o aplicativo está em fase Beta (`v0.1.0-beta.3`): funcionalidades principais completas, mas ainda sujeito a ajustes visuais, de detecção e de comportamento. Não é uma versão estável.
 - **Assinatura digital no Windows**: o instalador e os executáveis não possuem assinatura digital (pedido à SignPath Foundation recusado; infraestrutura preparada e desativada; as atestações de proveniência do GitHub não substituem a assinatura nem evitam o SmartScreen — consulte [CODE_SIGNING.md](CODE_SIGNING.md)). Alertas de antivírus: [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
 - **Runtimes compartilhados e sistema operacional**: jogos em `javaw.exe` sem argumentos diferenciadores podem exigir executável monitorado exclusivo; a detecção automática de lojas e a integração de barra de título visam Windows 10 e 11.
 
@@ -173,10 +185,10 @@ Para gerar o instalador (`.exe`), a versão portátil (`.zip`) e o arquivo `SHA2
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
-Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-beta.2`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
+Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-beta.3`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-beta.2"
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-beta.3"
 ```
 
 Depois de gerar, confira a integridade com `.\scripts\verify-dist.ps1 -Dist dist -Version <versão>`. As releases oficiais são compiladas pelo workflow `Release build` do GitHub Actions a partir da tag; ele gera instalador, ZIP e `SHA256SUMS.txt` verificados e cria, no máximo, um **rascunho** de release, que só é publicado manualmente pelo mantenedor.
@@ -205,13 +217,19 @@ Este projeto está licenciado sob a [Licença MIT](LICENSE).
 - **UI & Visual Polish**: animated orbital Splash Screen with 3D depth, theme-integrated Windows 11 DWM title bar, modern JavaFX system tray menu, rounded confirmation dialogs, live `pt-BR`/`en-US` switching, and Light/Dark themes with custom accent color.
 - **Startup & Statistics**: optional "Start with Windows" (per-user Run entry, `--startup`, optional start minimized to the tray, removed on uninstall only when it belongs to that installation) and a Statistics period selector (Today, Last 3/7/14 days, This month, All time) with horizontal recent-activity cards computed from recorded sessions.
 - **Experimental direct launch (off by default, Minecraft: Java Edition only)**: when enabled in Settings, GameOrbit adds `force-renderer-accessibility` to `additionalCEFOptions` in the Minecraft Launcher's `launcher_settings.json` (other options are kept) and invokes the Play button's default action once through Windows accessibility (MSAA) — no mouse movement, simulated keys, code injection or focus changes. Success is reported only when the playtime monitor sees the game; otherwise you click Play yourself. Disabling removes only GameOrbit's option, and only if GameOrbit added it (a pre-existing option is never removed). **Before uninstalling**, disable it with the launcher closed; the uninstaller also tries to remove it under the same rule. No automation for Riot Client. **Marvel Rivals has partial launch support**: Loading Bay opens the game's launcher by itself; you approve the Windows administrator prompt and click Launch in the Marvel Rivals launcher (the status bar guides you and reports success only when the game starts). See [docs/DIRECT_LAUNCH.md](docs/DIRECT_LAUNCH.md).
+- **Storage page (Beta 3, in development)**: every installed game on every local drive, whatever the launcher:
+  - one bar per drive (platforms, other files, free space), in GiB;
+  - a searchable, filterable and sortable list;
+  - informational hints only (no recorded session for 30/90 days); missing hours never count as "little played".
+
+  Steam/Epic use the size the platform records; other folders are measured on disk in the background (paused while minimized, in the tray or while a game runs, never following links). Unknown sizes are never shown as 0. GameOrbit never deletes, uninstalls or moves games.
 - **Support matrix**: implemented features vs. automated tests vs. real-world validation in [docs/SUPPORT_MATRIX.md](docs/SUPPORT_MATRIX.md). Minecraft Java is recognized from the Java command line with any launcher/loader; sensitive arguments are discarded immediately (see [PRIVACY.md](PRIVACY.md)).
 - **Known Limitations**: Beta software, not yet stable (binaries are not signed: the SignPath Foundation application was rejected for insufficient public recognition, the signing step stays prepared and disabled; GitHub artifact attestations prove provenance but are not code signing and do not remove SmartScreen warnings — see [CODE_SIGNING.md](CODE_SIGNING.md) and [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)); League of Legends and Teamfight Tactics share the same game executable; some sidebar stores (GOG, Ubisoft Connect, EA App, Battle.net) do not have full auto-detection yet; Riot Client may require clicking Play; Roblox playtime counts only during experiences confirmed by the local client logs; some non-Steam covers may need manual selection or a personal SteamGridDB key.
 - **Build & Test**:
   ```sh
   mvn -B "-Dgameorbit.uiTest=true" clean verify   # 162 tests
-  .\build-windows.ps1 -ReleaseVersion 0.1.0-beta.2
-  .\scripts\verify-dist.ps1 -Dist dist -Version 0.1.0-beta.2
+  .\build-windows.ps1 -ReleaseVersion 0.1.0-beta.3
+  .\scripts\verify-dist.ps1 -Dist dist -Version 0.1.0-beta.3
   ```
 - **License & Policies**: [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [CODE_SIGNING.md](CODE_SIGNING.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
 

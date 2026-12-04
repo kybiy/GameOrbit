@@ -7,7 +7,7 @@
 ## 🇺🇸 English
 
 ### 1. Current Code Signing Status
-**GameOrbit binaries are not digitally signed.** This includes `v0.1.0-beta.2` and every earlier release. Windows SmartScreen may show a warning; verify downloads with `SHA256SUMS.txt` (see [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
+**GameOrbit binaries are not digitally signed.** This includes `v0.1.0-beta.3` and every earlier release. Windows SmartScreen may show a warning; verify downloads with `SHA256SUMS.txt` (see [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
 
 **SignPath Foundation: application rejected (2026-12).** SignPath declined the project because it does not yet have enough public recognition. No other signing provider was contacted and no certificate was purchased. The prepared signing step stays in the release workflow, **disabled** (`vars.SIGNPATH_ENABLED` unset), for a possible future application (see section 5). GitHub artifact attestations (section 6) prove where a file was built; they are **not** Authenticode signatures and do not remove SmartScreen warnings.
 
@@ -77,7 +77,7 @@ An attestation is not a code signature and does not make Windows trust the file;
 ## 🇧🇷 Português (Brasil)
 
 ### 1. Situação atual da assinatura digital
-**Os binários do GameOrbit não são assinados digitalmente**, incluindo a `v0.1.0-beta.2` e todas as anteriores. O SmartScreen do Windows pode exibir um aviso; confira os downloads com o `SHA256SUMS.txt` (veja [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
+**Os binários do GameOrbit não são assinados digitalmente**, incluindo a `v0.1.0-beta.3` e todas as anteriores. O SmartScreen do Windows pode exibir um aviso; confira os downloads com o `SHA256SUMS.txt` (veja [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md)).
 
 **SignPath Foundation: pedido recusado (2026-12).** A SignPath recusou o projeto por ainda não ter reconhecimento público suficiente. Nenhum outro provedor foi contatado e nenhum certificado foi comprado. A etapa de assinatura continua preparada no workflow de release, **desativada** (`vars.SIGNPATH_ENABLED` sem valor), para um eventual novo pedido (seção 5). As atestações de artefato do GitHub (seção 6) comprovam onde o arquivo foi gerado; **não** são assinatura Authenticode e não eliminam os avisos do SmartScreen.
 

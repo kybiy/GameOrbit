@@ -1,6 +1,6 @@
 # Arquitetura do GameOrbit
 
-> Estado: Beta 2 (2026-12-04), versão `0.1.0-beta.2` (correção da perda de dados do instalador: programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópias de recuperação em `%LOCALAPPDATA%\GameOrbit-recovery`; ver `InstallerRecovery` e `scripts/new-installer-resources.ps1`), incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
+> Estado: Beta 3 (2026-12-04), versão `0.1.0-beta.3` (Gerenciador de Armazenamento somente leitura, §6.2; mantém as proteções de dados da Beta 2: programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópias de recuperação em `%LOCALAPPDATA%\GameOrbit-recovery`; ver `InstallerRecovery` e `scripts/new-installer-resources.ps1`), incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
 > Ordem sugerida de leitura do código: [LEARNING_GUIDE.md](LEARNING_GUIDE.md).
 
 ## 1. Visão geral
@@ -51,6 +51,7 @@ flowchart LR
 | `br.com.gameorbit.service.i18n` | `LocalizationService` (ResourceBundles, formatação regional, tradução de erros). |
 | `br.com.gameorbit.service.update` | Verificador de atualizações, versões e canais. |
 | `br.com.gameorbit.directlaunch` | Inicialização direta experimental (desligada por padrão): `DirectLaunchService` (uma tentativa por vez, timeout, cancelamento, confirmação pelo monitor), `LauncherAutomation` (decisão sobre uma árvore de acessibilidade), `MinecraftLauncherAutomation`, ponte `AccessibilityBridge`/`WindowsMsaa`, `MinecraftLauncherSettings` (edição estrutural do JSON + registro de propriedade) e `DirectLaunchFlow` (fluxo de um clique sem JavaFX, término único). `br.com.gameorbit.DirectLaunchUninstall` é o passo `--cleanup-direct-launch` chamado pelo desinstalador (antes do JavaFX, em `Main`). Ver `docs/DIRECT_LAUNCH.md`. |
+| `br.com.gameorbit.storage` | Página Armazenamento (Beta 3, somente leitura): `VolumeService`/`VolumeProbe`/`WindowsStorageApi` (unidades, SSD/HDD, barramento), `InstallPathResolver` (só pastas registradas; recusa raízes e pastas amplas), `DirectorySizer` + `DirectoryLister` (percurso iterativo sem seguir links, hard links deduplicados no NTFS), `ManifestSizes` (Steam/Epic), `MeasurementCache` (TSV descartável), `MeasurementScheduler` (2 threads, 1 por volume, prioridade mínima), `StorageAggregator`, `StorageInsights` e a fachada `StorageService`. Ver §6.2. |
 | `src/main/resources` | `css/gameorbit.css` (temas), `i18n/messages*.properties` (textos), `catalog/` (catálogo de capas verificado). |
 
 O pacote raiz é plano de propósito: as classes do núcleo colaboram muito entre si e usam visibilidade de pacote para não expor detalhes. As subpastas `service` e `ui` só contêm código sem dependência das telas principais.
@@ -171,6 +172,28 @@ flowchart LR
 - **Fonte**: as sessões do SQLite (carregadas em `Library`; a sessão em andamento é o mesmo registro atualizado a cada checkpoint, então conta uma vez). Os totais acumulados só entram em "Todo o período", para incluir horas antigas sem sessões detalhadas, que nunca recebem uma data. Não há consulta SQL nova nem índice novo: as sessões já estão em memória desde a abertura.
 - **Corte**: cada sessão é limitada a [início do período, agora]; os dias são `LocalDate.atStartOfDay(zona)`, o que dá dias de 23/25 h no horário de verão. Total = união de todos os intervalos (simultâneos contam uma vez); por jogo = união dos intervalos daquele jogo.
 - **Interface**: os contêineres da página são criados uma vez. Uma atualização (troca de período, minuto do contador, fim de sessão) recalcula em memória (6 períodos sobre 40 000 sessões bem abaixo de 1,5 s no teste; normalmente milissegundos) e só toca na cena se algo visível mudou. Cards e imagens são reutilizados; com a janela na bandeja, nada é atualizado.
+
+### 6.2 Armazenamento (Beta 3)
+
+```mermaid
+flowchart LR
+    MW[MainWindow<br/>Page.STORAGE] --> SV[StorageView]
+    SV --> SS[StorageService]
+    SS --> VS[VolumeService<br/>unidades fixas/removíveis]
+    SS --> IR[InstallPathResolver<br/>pasta registrada do jogo]
+    SS --> MS[ManifestSizes<br/>Steam SizeOnDisk / Epic InstallSize]
+    SS --> MC[MeasurementCache<br/>storage-cache/measurements-v1.tsv]
+    SS --> SCH[MeasurementScheduler<br/>2 threads, 1 por volume]
+    SCH --> DS[DirectorySizer<br/>Win32 FileIdBothDirectoryInfo ou NIO]
+    SS --> AG[StorageAggregator<br/>barras por unidade, sem contar duas vezes]
+    SS --> IN[StorageInsights<br/>30/90 dias desde a última sessão registrada]
+```
+
+- **Somente leitura**: nada é apagado, movido ou desinstalado; o banco principal não muda (o cache é um TSV descartável, com gravação atômica, validade de 7 dias e invalidação pelo carimbo do manifesto).
+- **Fonte do tamanho**: manifesto do Steam/Epic quando existe (tamanho lógico), senão percurso da pasta. Sem tamanho → "desconhecido" (`logicalBytes = -1`), nunca 0. Pasta negada ou incompleta → `INACCESSIBLE`/`PARTIAL`.
+- **Percurso**: iterativo, nunca segue junções/links simbólicos (bit de substituto de nome no reparse tag; no NIO, diretório `isOther`). Hard links contados uma vez por id de arquivo (só NTFS, dentro da pasta do jogo). O fallback NIO não deduplica hard links (o Windows não dá `fileKey`).
+- **Barras**: pastas compartilhadas ou aninhadas contam uma vez; "Outros arquivos" = usado − jogos, limitado a 0..100% e marcado como estimativa quando há tamanho lógico de manifesto; Roblox fica separado; Minecraft Java aparece como dados do usuário (mundos/mods), sem dicas de liberar espaço.
+- **Jogo e janela**: o agendador pausa (cancela e reenfileira) com a janela minimizada/na bandeja ou enquanto um jogo monitorado está aberto (`MainWindow.updateStoragePause`).
 
 ## 7. Persistência SQLite
 

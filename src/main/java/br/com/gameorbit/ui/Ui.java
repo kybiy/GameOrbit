@@ -57,7 +57,8 @@ public final class Ui {
             case "memory" -> "M3 7 H21 V17 H3 Z M7 10 V14 M11 10 V14 M15 10 V14 M19 17 V19 M5 17 V19";
             case "database" -> "M12 3 C7 3 4 4.8 4 7 V17 C4 19.2 7 21 12 21 C17 21 20 19.2 20 17 V7 C20 4.8 17 3 12 3 M4 7 C4 9.2 7 11 12 11 C17 11 20 9.2 20 7 M4 12 C4 14.2 7 16 12 16 C17 16 20 14.2 20 12";
             case "power" -> "M12 3 V11 M7.4 6.1 A7.5 7.5 0 1 0 16.6 6.1";
-            case "window" -> "M4 5 H20 V19 H4 Z M4 9.5 H20";
+            case "storage" -> "M3 14 L5.5 5 H18.5 L21 14 V19 H3 Z M3 14 H21 M16.5 16.5 h.5 M18.5 16.5 h.5";
+            case "window" ->"M4 5 H20 V19 H4 Z M4 9.5 H20";
             default -> "M4 7 L12 3 L20 7 L12 11 Z M4 12 L12 16 L20 12 M4 17 L12 21 L20 17";
         };
         SVGPath shape=new SVGPath(); shape.setContent(path); shape.getStyleClass().add("glyph");

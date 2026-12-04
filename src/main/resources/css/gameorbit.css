@@ -248,3 +248,38 @@
 .activity-share > .track { -fx-background-color: -orbit-field; -fx-background-radius: 3; -fx-background-insets: 0; }
 .activity-share > .bar { -fx-background-color: -orbit-accent; -fx-background-radius: 3; -fx-background-insets: 0; -fx-padding: 3; }
 .activity-card:hover .activity-share > .track { -fx-background-color: -orbit-line; }
+/* Beta 3: Storage page. Segment fills are mid-tones with at least 3:1 contrast (WCAG non-text) on the
+   panel of both themes (checked in StorageTest); the legend and labels carry the same information as
+   text, and "other files" is striped so it does not depend on colour. */
+.storage-page { -fx-background-color: -orbit-bg; }
+.storage-volume { -fx-spacing: 8; }
+.storage-drive-name { -fx-font-size: 15px; -fx-font-weight: bold; }
+.storage-note { -fx-font-size: 12px; }
+.storage-bar { -fx-background-color: -orbit-field; -fx-background-radius: 7; -fx-padding: 2; -fx-border-color: -orbit-line; -fx-border-radius: 7; }
+.storage-seg { -fx-background-radius: 5; -fx-min-height: 20; }
+.storage-seg-code { -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: white; }
+.storage-swatch { -fx-min-width: 26; -fx-pref-width: 26; -fx-max-width: 26; -fx-min-height: 18; -fx-pref-height: 18; -fx-max-height: 18; }
+.storage-legend-text { -fx-font-size: 12px; }
+.storage-seg-steam { -fx-background-color: #2a75bb; }
+.storage-seg-epicgames { -fx-background-color: #8a5bcc; }
+.storage-seg-riotgames { -fx-background-color: #d2434f; }
+.storage-seg-xbox { -fx-background-color: #23864b; }
+.storage-seg-loadingbay { -fx-background-color: #9a6c08; }
+.storage-seg-roblox { -fx-background-color: #bc551b; }
+.storage-seg-local { -fx-background-color: #19847f; }
+.storage-seg-gog, .storage-seg-ubisoftconnect, .storage-seg-eaapp, .storage-seg-battlenet, .storage-seg-rockstargames, .storage-seg-unknown { -fx-background-color: #66708a; }
+.storage-seg-other { -fx-background-color: linear-gradient(from 0px 0px to 8px 8px, repeat, #6c7284 0%, #6c7284 50%, #858b9c 50%, #858b9c 100%); }
+.storage-seg-free { -fx-background-color: transparent; -fx-border-color: -orbit-muted; -fx-border-style: dashed; -fx-border-radius: 5; }
+.storage-list { -fx-background-color: transparent; }
+.storage-list .list-cell { -fx-background-color: transparent; -fx-padding: 0; -fx-border-color: transparent transparent -orbit-line transparent; }
+.storage-list .list-cell:hover { -fx-background-color: -orbit-field; }
+.storage-list .list-cell:selected { -fx-background-color: derive(-orbit-field, 8%); -fx-border-color: transparent transparent transparent -orbit-accent; -fx-border-width: 0 0 0 3; }
+.root.light .storage-list .list-cell:selected { -fx-background-color: derive(-orbit-field, -6%); }
+.storage-list:focused .list-cell:focused { -fx-border-color: -orbit-accent; -fx-border-width: 1; }
+.storage-row-mark { -fx-font-size: 10px; -fx-font-weight: bold; -fx-text-fill: white; -fx-alignment: center; -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 30; -fx-pref-height: 30; -fx-background-radius: 8; }
+.storage-row-name { -fx-font-size: 14px; -fx-font-weight: bold; }
+.storage-row-size { -fx-font-size: 15px; -fx-font-weight: bold; }
+.storage-chip, .storage-chip-info { -fx-background-radius: 10; -fx-padding: 1 8; -fx-font-size: 11px; }
+.storage-chip { -fx-background-color: -orbit-warning-soft; -fx-text-fill: #f4c15d; }
+.storage-chip-info { -fx-background-color: -orbit-field; -fx-text-fill: -orbit-ink; }
+.root.light .storage-chip { -fx-text-fill: #7a5100; }

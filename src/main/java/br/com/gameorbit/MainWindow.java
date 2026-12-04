@@ -62,9 +62,15 @@ public final class MainWindow {
 
     private ActivityView activity;
     private DiagnosticsView diagnosticsView;
+    private StorageView storageView;
+    private br.com.gameorbit.storage.StorageService storage;
+    private final Path dataDir;
+    /** Creates the Storage page's service on first use; replaceable so tests never measure real folders. */
+    java.util.function.Function<Path, br.com.gameorbit.storage.StorageService> storageFactory =
+            br.com.gameorbit.storage.StorageService::system;
     private Page page = Page.ALL_GAMES;
     private String gameId;
-    private Set<String> playing = Set.of(); // monitor thread
+    private volatile Set<String> playing = Set.of(); // written by the monitor thread, read for the storage pause
     private volatile boolean visualsVisible;
     private volatile boolean monitorOk = true;
     private boolean scanning, closing, checkingUpdates;
@@ -86,6 +92,7 @@ public final class MainWindow {
     br.com.gameorbit.directlaunch.MinecraftLauncherSettings minecraftLauncherSettings;
     MainWindow(Stage stage, Library library, Path data) {
         showRequest=data.resolve("show-window.request");
+        dataDir = data;
         minecraftLauncherSettings = br.com.gameorbit.directlaunch.MinecraftLauncherSettings.forDataDir(
                 br.com.gameorbit.directlaunch.MinecraftLauncherSettings.defaultFile(), data, MainWindow::minecraftLauncherRunning);
         this.stage = stage;
@@ -165,6 +172,7 @@ public final class MainWindow {
         visualsVisible = stage.isShowing() && !stage.isIconified();
         art.background(!visualsVisible);
         if (diagnosticsView != null) diagnosticsView.setLive(visualsVisible);
+        updateStoragePause();
         if (visualsVisible) {
             monitorLabel.setText(i18n.t(monitorOk ? "monitor.active" : "monitor.unavailable"));
             refreshVisibleCenter();
@@ -174,6 +182,7 @@ public final class MainWindow {
     private void refreshVisibleCenter() {
         if (root.getCenter() == shelf) shelf.refresh();
         else if (activity != null) activity.update();
+        else if (storageView != null && root.getCenter() == storageView) storageView.render();
         else if (diagnosticsView != null && root.getCenter() == diagnosticsView) diagnosticsView.refreshLiveMonitoring();
     }
 
@@ -341,6 +350,11 @@ public final class MainWindow {
             ActivityView target = activity;
             root.setCenter(activity);
             Platform.runLater(() -> target.setVvalue(v));
+        } else if (page.kind() == Page.Kind.STORAGE && storageView != null) {
+            String volume = storageView.selectedVolume();
+            storageView.dispose();
+            storageView = new StorageView(this, storage(), volume);
+            root.setCenter(storageView);
         } else if (page.kind() == Page.Kind.DIAGNOSTICS && diagnosticsView != null) {
             double v = diagnosticsView.getVvalue();
             diagnosticsView.dispose();
@@ -364,7 +378,7 @@ public final class MainWindow {
             scanStatus = i18n.t("status.updateFailed", lastScanError);
         } else if (lastDetectedCount >= 0) {
             scanStatus = lastScanWarnings.isEmpty()
-                    ? i18n.t("status.updated", lastDetectedCount)
+                    ? i18n.plural("status.updated", lastDetectedCount, lastDetectedCount)
                     : String.join("  ·  ", lastScanWarnings);
         } else {
             scanStatus = i18n.t("status.localLibrary");
@@ -468,6 +482,7 @@ public final class MainWindow {
             diagnosticsView.dispose();
             diagnosticsView = null;
         }
+        disposeStorageView();
         Button prev = navigation.get(page);
         if (prev != null) prev.getStyleClass().remove("selected");
         page = name;
@@ -486,10 +501,49 @@ public final class MainWindow {
                 activity = new ActivityView(this, null);
                 root.setCenter(activity);
             }
+            case STORAGE -> {
+                storageView = new StorageView(this, storage(), "");
+                root.setCenter(storageView);
+            }
             default -> {
                 root.setCenter(shelf);
                 shelf.open(name);
             }
+        }
+    }
+
+    /** The Storage page's service, created on first use (nothing is measured before the page opens). */
+    br.com.gameorbit.storage.StorageService storage() {
+        if (storage == null) {
+            storage = storageFactory.apply(dataDir);
+            storage.logger((level, text) -> {
+                if (level.equals("warn")) logger.warn("Storage", text);
+                else logger.info("Storage", text);
+            });
+            updateStoragePause();
+        }
+        return storage;
+    }
+
+    /**
+     * Folder walks run only while the window is visible and no game is being played: a walk reads many
+     * files and must never compete with a running game for the disk.
+     */
+    private void updateStoragePause() {
+        var s = storage;
+        if (s == null) return;
+        try {
+            s.setPaused(!visualsVisible || !playing.isEmpty());
+        } catch (RuntimeException e) {
+            // Called from the monitor thread: a storage failure must never stop playtime monitoring.
+            logger.warn("Storage", "pause update failed: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void disposeStorageView() {
+        if (storageView != null) {
+            storageView.dispose();
+            storageView = null;
         }
     }
 
@@ -515,6 +569,7 @@ public final class MainWindow {
     }
 
     private void showDetails(Game g) {
+        disposeStorageView();
         gameId = g.id();
         activity = new ActivityView(this, g);
         root.setCenter(activity);
@@ -577,6 +632,7 @@ public final class MainWindow {
         nav(links, Page.FAVORITES, "heart", () -> i18n.t("nav.favorites"), false);
         nav(links, Page.RECENT, "clock", () -> i18n.t("nav.recent"), false);
         nav(links, Page.STATS, "chart", () -> i18n.t("nav.stats"), false);
+        nav(links, Page.STORAGE, "storage", () -> i18n.t("nav.storage"), false);
 
         group(links, "nav.section.platforms");
         for (String p : PLATFORMS) {
@@ -727,6 +783,7 @@ public final class MainWindow {
                 try { library.save(); } catch (java.io.IOException e) { report(e); }
             }
             playing = active;
+            updateStoragePause();
         }
         var launchers = tracker.activeLauncherPlatforms();
         if (visualsVisible && (healthChanged || changed || !active.isEmpty() || !launchers.isEmpty()))
@@ -737,6 +794,8 @@ public final class MainWindow {
                 if (!changed && active.isEmpty()) return;
                 if (activity != null) activity.tick(changed);
                 if (root.getCenter() == shelf) shelf.monitorTick(active);
+                // A session started or ended: the Storage page's "last session" must not stay stale.
+                else if (changed && storageView != null && root.getCenter() == storageView) storageView.render();
             });
     }
 
@@ -854,6 +913,8 @@ public final class MainWindow {
         closing = true;
         statusManager.dispose();
         if (diagnosticsView != null) diagnosticsView.dispose();
+        disposeStorageView();
+        if (storage != null) storage.close();
         tray.close();
         art.close();
         monitor.shutdownNow();

@@ -1,7 +1,7 @@
 ﻿{
     "total":  {
-                  "line":  74.7,
-                  "branch":  58
+                  "line":  76.1,
+                  "branch":  60.2
               },
     "components":  {
                        "Backups":  {
@@ -61,8 +61,8 @@
                                                          "branch":  89.9
                                                      },
                        "Playtime":  {
-                                        "line":  90.4,
-                                        "branch":  79.9
+                                        "line":  90.9,
+                                        "branch":  80.9
                                     },
                        "ProcessMatcher":  {
                                               "line":  84.3,
