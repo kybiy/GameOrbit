@@ -123,8 +123,13 @@ public final class Artwork implements AutoCloseable {
         return load(g, kind, local, width, show, null);
     }
 
-    /** Like {@link #load(Game, Kind, String, int, Consumer)}, and {@code onMiss} runs (on the FX thread) when no image exists. */
-    Runnable load(Game g, Kind kind, String local, int width, Consumer<Image> show, Runnable onMiss) {
+    /**
+     * Like {@link #load(Game, Kind, String, int, Consumer)}, and {@code onMiss} runs (on the FX thread) when no image exists.
+     * Public for the Deals page, which shows small official Steam images of catalog games (same cache, limits and offline rule).
+     *
+     * @return cancels this viewer (the download stops when no viewer is left)
+     */
+    public Runnable load(Game g, Kind kind, String local, int width, Consumer<Image> show, Runnable onMiss) {
         if (closed) return () -> {};
         String custom = local == null ? "" : local.strip();
         String key = g.id() + "/" + kind + "/" + width + "/" + custom;

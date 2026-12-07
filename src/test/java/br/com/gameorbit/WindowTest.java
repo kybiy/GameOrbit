@@ -36,8 +36,7 @@ final class WindowTest {
 
     @BeforeAll
     static void initFx() {
-        Platform.startup(() -> {});
-        Platform.setImplicitExit(false);
+        FxToolkit.start();
     }
 
     @AfterAll

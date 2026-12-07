@@ -27,6 +27,8 @@ public final class GameOrbitApp extends Application {
     private boolean startupFinished;
     private LocalizationService startupI18n;
     private StartupRegistration.Launch launch = StartupRegistration.Launch.of(List.of(), false);
+    /** True when this process runs with an isolated test data folder ({@link #isolatedDataDirectory}). */
+    static volatile boolean isolated;
 
     @Override
     public void init() {
@@ -53,10 +55,15 @@ public final class GameOrbitApp extends Application {
             try {
                 progress(splash, 0.15);
                 String base = System.getenv("LOCALAPPDATA");
-                Path legacyDir = base == null
+                Path normal = dataDirectory(base, System.getProperty("user.home"));
+                Path test = isolatedDataDirectory(System.getProperty("gameorbit.dataDir"), System.getenv("GAMEORBIT_DATA_DIR"), normal);
+                isolated = test != null;
+                // An isolated test copy never migrates the GameShelf folder (the path below never exists).
+                Path legacyDir = isolated ? test.resolve(".no-legacy-migration")
+                        : base == null
                         ? Path.of(System.getProperty("user.home"), ".gameshelf")
                         : Path.of(base, "GameShelf");
-                directory = dataDirectory(base, System.getProperty("user.home"));
+                directory = isolated ? test : normal;
 
                 progress(splash, 0.35);
                 // Lock first: only the instance that owns the GameOrbit folder may migrate legacy data.
@@ -71,7 +78,7 @@ public final class GameOrbitApp extends Application {
                     return;
                 }
 
-                if (base != null) {
+                if (base != null && !isolated) {
                     try {
                         InstallerRecovery.finishLeftoverRemoval(Path.of(base),
                                 StartupRegistration.packagedExecutable(System.getProperty("jpackage.app-path")).orElse(null));
@@ -98,7 +105,9 @@ public final class GameOrbitApp extends Application {
                     tryFinishStartup(stage, splash);
                 });
             } catch (Exception e) {
-                String error = e instanceof GameDatabase.UnsupportedSchemaException future
+                String error = e instanceof IsolatedDataException bad
+                        ? startupI18n.t("startup.isolatedInvalid", bad.getMessage())
+                        : e instanceof GameDatabase.UnsupportedSchemaException future
                         ? startupI18n.t("startup.schemaTooNew", Integer.toString(future.found))
                         : startupI18n.t("startup.openError", startupI18n.describe(e));
                 Platform.runLater(() -> {
@@ -170,6 +179,38 @@ public final class GameOrbitApp extends Application {
      */
     static Path dataDirectory(String localAppData, String userHome) {
         return localAppData == null ? Path.of(userHome, ".gameorbit") : Path.of(localAppData, "GameOrbit");
+    }
+
+    /** The value of GAMEORBIT_DATA_DIR (or -Dgameorbit.dataDir) cannot be used; startup stops instead of using the real data. */
+    static final class IsolatedDataException extends Exception {
+        IsolatedDataException(String value) {
+            super(value);
+        }
+    }
+
+    /**
+     * Isolated test mode, for manual testing of unreleased builds: {@code -Dgameorbit.dataDir} or the
+     * {@code GAMEORBIT_DATA_DIR} environment variable names an absolute folder used instead of the data folder.
+     * Such a copy keeps library, sessions, settings, credentials, caches and logs there, never migrates
+     * GameShelf data, never removes installer leftovers and never reads or writes the Windows startup entry.
+     *
+     * @return the isolated folder, or null when neither is set
+     * @throws IsolatedDataException when the value is relative, invalid or names the normal data folder
+     */
+    static Path isolatedDataDirectory(String property, String env, Path normal) throws IsolatedDataException {
+        String raw = property != null && !property.isBlank() ? property : env;
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            Path p = Path.of(raw.strip());
+            if (!p.isAbsolute()) throw new IsolatedDataException(raw.strip());
+            p = p.normalize();
+            if (normal != null && p.toString().equalsIgnoreCase(normal.toAbsolutePath().normalize().toString())) {
+                throw new IsolatedDataException(raw.strip());
+            }
+            return p;
+        } catch (InvalidPathException e) {
+            throw new IsolatedDataException(raw.strip());
+        }
     }
 
     private static void progress(SplashScreen splash, double value) {

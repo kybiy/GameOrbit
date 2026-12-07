@@ -4,6 +4,24 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
+### Português (Brasil)
+- **Promoções (experimental)**: nova página abaixo de Armazenamento.
+  - Mostra preços atuais em reais nas lojas oficiais, o menor preço histórico (com indicador quando o preço atual é o menor) e jogos de PC temporariamente grátis, com data de fim quando informada.
+  - Tem busca, filtros (tudo, preços, grátis agora, menores preços históricos), faixas de preço e ordenação por preço ou nome. A lista é virtualizada.
+  - Lê um feed local do GameOrbit Deals, configurável e preparado para um endereço HTTPS. Mantém a última cópia válida e avisa quando os dados estão desatualizados.
+  - Não mostra loja, preço original ou desconto que a fonte não informa. "Já foi grátis" nunca é apresentado como grátis agora, e sorteios, testes temporários e jogos gratuitos para jogar têm rótulos distintos.
+  - Créditos ao GG.deals e ao GamerPower, com os links originais.
+  - Nada é carregado antes de abrir a página.
+
+### English (United States)
+- **Deals (experimental)**: new page below Storage.
+  - Shows current official-store prices in Brazilian reais, the historical low (with a marker when the current price is the low) and temporarily free PC games, with the end date when known.
+  - Includes search, filters (all, prices, free now, historical lows), price ranges and sorting by price or title, in a virtualized list.
+  - Reads a configurable local GameOrbit Deals feed, ready for an HTTPS address. It keeps the last valid copy and warns when the data is out of date.
+  - Store, original price and discount are never invented. A past free price is never shown as free now, and giveaways, temporary trials and free-to-play games are labelled differently.
+  - GG.deals and GamerPower are credited with their original links.
+  - Nothing loads before the page opens.
+
 ## [0.1.0-beta.3] — 2026-12-04
 
 Gerenciador de Armazenamento. / Storage Manager. Notas: [`docs/RELEASE_NOTES_v0.1.0-beta.3.md`](docs/RELEASE_NOTES_v0.1.0-beta.3.md). Progresso / progress: [`docs/dev/BETA3_PROGRESS.md`](docs/dev/BETA3_PROGRESS.md).

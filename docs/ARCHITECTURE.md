@@ -52,6 +52,7 @@ flowchart LR
 | `br.com.gameorbit.service.update` | Verificador de atualizações, versões e canais. |
 | `br.com.gameorbit.directlaunch` | Inicialização direta experimental (desligada por padrão): `DirectLaunchService` (uma tentativa por vez, timeout, cancelamento, confirmação pelo monitor), `LauncherAutomation` (decisão sobre uma árvore de acessibilidade), `MinecraftLauncherAutomation`, ponte `AccessibilityBridge`/`WindowsMsaa`, `MinecraftLauncherSettings` (edição estrutural do JSON + registro de propriedade) e `DirectLaunchFlow` (fluxo de um clique sem JavaFX, término único). `br.com.gameorbit.DirectLaunchUninstall` é o passo `--cleanup-direct-launch` chamado pelo desinstalador (antes do JavaFX, em `Main`). Ver `docs/DIRECT_LAUNCH.md`. |
 | `br.com.gameorbit.storage` | Página Armazenamento (Beta 3, somente leitura): `VolumeService`/`VolumeProbe`/`WindowsStorageApi` (unidades, SSD/HDD, barramento), `InstallPathResolver` (só pastas registradas; recusa raízes e pastas amplas), `DirectorySizer` + `DirectoryLister` (percurso iterativo sem seguir links, hard links deduplicados no NTFS), `ManifestSizes` (Steam/Epic), `MeasurementCache` (TSV descartável), `MeasurementScheduler` (2 threads, 1 por volume, prioridade mínima), `StorageAggregator`, `StorageInsights` e a fachada `StorageService`. Ver §6.2. |
+| `br.com.gameorbit.deals` | Promoções (Beta 4, experimental): `FeedParser` (esquema 1.x, só BRL/br, ≤ 2 MB, UTF-8 estrito, deduplicação), `DealsFeed` (modelo), `SafeLinks` (HTTPS em hosts permitidos), `FeedSource` (arquivo local ou HTTPS sem redirecionamento, ETag), `FeedCache` (última cópia válida em `<dados>\deals`), `DealsService` (carga assíncrona, estados, intervalo mínimo de 15 min) e `DealsQuery` (busca, filtros, ordenação, BRL). A tela é `DealsView`; miniaturas em `ui/DealImages`. Ver §6.3. |
 | `src/main/resources` | `css/gameorbit.css` (temas), `i18n/messages*.properties` (textos), `catalog/` (catálogo de capas verificado). |
 
 O pacote raiz é plano de propósito: as classes do núcleo colaboram muito entre si e usam visibilidade de pacote para não expor detalhes. As subpastas `service` e `ui` só contêm código sem dependência das telas principais.
@@ -195,6 +196,35 @@ flowchart LR
 - **Barras**: pastas compartilhadas ou aninhadas contam uma vez; "Outros arquivos" = usado − jogos, limitado a 0..100% e marcado como estimativa quando há tamanho lógico de manifesto; Roblox fica separado; Minecraft Java aparece como dados do usuário (mundos/mods), sem dicas de liberar espaço.
 - **Jogo e janela**: o agendador pausa (cancela e reenfileira) com a janela minimizada/na bandeja ou enquanto um jogo monitorado está aberto (`MainWindow.updateStoragePause`).
 
+### 6.3 Promoções (Beta 4, experimental)
+
+```mermaid
+flowchart LR
+    MW[MainWindow<br/>Page.DEALS] --> DV[DealsView]
+    DV --> DS[DealsService<br/>1 thread sob demanda]
+    DS --> SRC[FeedSource<br/>arquivo local ou HTTPS]
+    DS --> FP[FeedParser<br/>esquema 1.x, BRL]
+    DS --> FC[FeedCache<br/>deals/feed-v1.json]
+    DV --> DQ[DealsQuery<br/>busca, filtros, ordem]
+    DV --> ART[Artwork<br/>capas Steam]
+    DV --> DI[DealImages<br/>miniaturas GamerPower]
+```
+
+- **Fonte**: lê um feed JSON gerado pelo projeto separado GameOrbit Deals. O endereço vem da configuração `deals.feed` (página Promoções → Fonte do feed), aceitando um caminho de arquivo ou um endereço `https://`. Para desenvolvimento, pode vir da propriedade `-Dgameorbit.deals.feed` ou da variável `GAMEORBIT_DEALS_FEED`. Nenhum caminho fica fixo no código, e o app nunca contata o GG.deals nem conhece chave de API.
+- **Carga**: nada existe antes de abrir a página (sem thread, cache ou requisição). Ao abrir, uma única thread daemon de prioridade mínima lê o feed; uma nova leitura automática só acontece depois de 15 min, e o botão Atualizar força a leitura. Não há timer nem notificações.
+- **Validação**:
+  - Exige esquema `1.x`, região `br` e moeda BRL, no máximo 2 MB e UTF-8 estrito; campos desconhecidos são ignorados.
+  - Preços só entram com status OK e o menor preço atual em lojas oficiais. Preços de lojas de keys são descartados.
+  - Entradas duplicadas são removidas por id, AppID e título + loja.
+  - Links só são aceitos em HTTPS nos hosts gg.deals e gamerpower.com. Imagens só vêm do GamerPower.
+- **Estados**: OK, CACHED (falha → última cópia válida, com aviso de desatualizado), ERROR, NOT_CONFIGURED. Dados também ficam marcados como desatualizados depois do `staleAfter` do feed. Sorteios cujo fim já passou somem; sem data de fim, continuam listados como "não informada".
+- **Honestidade dos dados**:
+  - Não há loja, preço original nem desconto, porque a fonte não informa.
+  - O menor preço histórico igual a zero aparece como "já foi grátis" e nunca como grátis agora.
+  - Grátis para resgatar, teste temporário e gratuito para jogar têm rótulos distintos.
+- **Atribuição**: o rodapé mostra os créditos ao GG.deals e ao GamerPower com os links originais; cada linha mostra "via ...".
+- **Testes**: usam somente feeds sintéticos (`src/test/resources/deals/`). Dados reais dos provedores não entram em fixtures nem no pacote enquanto a redistribuição não for autorizada.
+
 ## 7. Persistência SQLite
 
 - Tabelas `game`, `session`, `setting`. Esquema versionado por `PRAGMA user_version`.
@@ -217,6 +247,8 @@ flowchart LR
 | GitHub Releases | `UpdateService` | `per_page=10`, ≤ 3 páginas, corpo ≤ 2 MB lido em streaming, timeouts 5/8/15 s, hosts oficiais, ETag. |
 | Steam CDN/Store | `ui/Artwork`, `ui/ArtworkHttp` | Só HTTPS em hosts permitidos (também após redirecionamento), ≤ 12 MB, imagem validada antes de decodificar. |
 | SteamGridDB | `GridDb` | Só com chave do usuário; ≤ 1 MB por resposta; erros traduzidos. |
+| Feed do GameOrbit Deals (experimental) | `deals/FeedSource`, `DealsService` | Só quando a página Promoções abre (≥ 15 min entre leituras automáticas) ou em Atualizar; endereço configurado pelo usuário, só HTTPS, sem redirecionamento, ≤ 2 MB, timeouts 5/15 s, ETag. |
+| GamerPower (miniaturas) | `ui/DealImages` | Só `www.gamerpower.com`, HTTPS, sem redirecionamento, ≤ 1 MB por imagem, cache em disco ≤ 16 MB. |
 
 `NetworkPolicy` bloqueia novas consultas no modo offline.
 

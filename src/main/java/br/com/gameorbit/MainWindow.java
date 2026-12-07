@@ -68,6 +68,11 @@ public final class MainWindow {
     /** Creates the Storage page's service on first use; replaceable so tests never measure real folders. */
     java.util.function.Function<Path, br.com.gameorbit.storage.StorageService> storageFactory =
             br.com.gameorbit.storage.StorageService::system;
+    private DealsView dealsView;
+    private br.com.gameorbit.deals.DealsService deals;
+    private DealImages dealImages;
+    /** Setting with the Deals feed location (local file or https URL); empty = not configured. */
+    static final String DEALS_FEED = "deals.feed";
     private Page page = Page.ALL_GAMES;
     private String gameId;
     private volatile Set<String> playing = Set.of(); // written by the monitor thread, read for the storage pause
@@ -83,7 +88,8 @@ public final class MainWindow {
     private final Path showRequest;
     private boolean revealed;
     /** Windows startup entry; package-private and replaceable so tests never touch the real Run key. */
-    StartupRegistration startup = StartupRegistration.forCurrentProcess();
+    /** Isolated test copies ({@link GameOrbitApp#isolated}) never read or write the Windows startup entry. */
+    StartupRegistration startup = GameOrbitApp.isolated ? StartupRegistration.disabled() : StartupRegistration.forCurrentProcess();
     /** Clock of the Statistics page (local time zone); replaceable in tests. */
     java.time.Clock clock = java.time.Clock.systemDefaultZone();
     /** Experimental direct launch (setting "directLaunch.minecraft", off by default); replaceable in tests. */
@@ -124,7 +130,7 @@ public final class MainWindow {
         root.getStyleClass().add("main-shell");
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/css/gameorbit.css")).toExternalForm());
         stage.setScene(scene);
-        stage.setTitle(i18n.t("app.name"));
+        stage.setTitle(GameOrbitApp.isolated ? i18n.t("app.isolated.title", i18n.t("app.name")) : i18n.t("app.name"));
 
         var icon = DesktopTray.logo();
         var fxIcon = new WritableImage(48, 48);
@@ -171,6 +177,7 @@ public final class MainWindow {
     private void visibilityChanged() {
         visualsVisible = stage.isShowing() && !stage.isIconified();
         art.background(!visualsVisible);
+        if (!visualsVisible && dealImages != null) dealImages.clearMemory();
         if (diagnosticsView != null) diagnosticsView.setLive(visualsVisible);
         updateStoragePause();
         if (visualsVisible) {
@@ -183,6 +190,7 @@ public final class MainWindow {
         if (root.getCenter() == shelf) shelf.refresh();
         else if (activity != null) activity.update();
         else if (storageView != null && root.getCenter() == storageView) storageView.render();
+        else if (dealsView != null && root.getCenter() == dealsView) dealsView.render(); // drops giveaways that ended meanwhile
         else if (diagnosticsView != null && root.getCenter() == diagnosticsView) diagnosticsView.refreshLiveMonitoring();
     }
 
@@ -355,6 +363,11 @@ public final class MainWindow {
             storageView.dispose();
             storageView = new StorageView(this, storage(), volume);
             root.setCenter(storageView);
+        } else if (page.kind() == Page.Kind.DEALS && dealsView != null) {
+            var criteria = dealsView.criteria();
+            dealsView.dispose();
+            dealsView = new DealsView(this, deals(), dealImages(), criteria);
+            root.setCenter(dealsView);
         } else if (page.kind() == Page.Kind.DIAGNOSTICS && diagnosticsView != null) {
             double v = diagnosticsView.getVvalue();
             diagnosticsView.dispose();
@@ -483,6 +496,7 @@ public final class MainWindow {
             diagnosticsView = null;
         }
         disposeStorageView();
+        disposeDealsView();
         Button prev = navigation.get(page);
         if (prev != null) prev.getStyleClass().remove("selected");
         page = name;
@@ -504,6 +518,10 @@ public final class MainWindow {
             case STORAGE -> {
                 storageView = new StorageView(this, storage(), "");
                 root.setCenter(storageView);
+            }
+            case DEALS -> {
+                dealsView = new DealsView(this, deals(), dealImages(), br.com.gameorbit.deals.DealsQuery.Criteria.DEFAULT);
+                root.setCenter(dealsView);
             }
             default -> {
                 root.setCenter(shelf);
@@ -547,6 +565,60 @@ public final class MainWindow {
         }
     }
 
+    /**
+     * The Deals service, created when the page first opens: before that no thread, cache read or request
+     * exists. There is no timer; data refreshes only when the page opens (at most every 15 min) or on "Refresh".
+     */
+    br.com.gameorbit.deals.DealsService deals() {
+        if (deals == null) {
+            deals = br.com.gameorbit.deals.DealsService.inDataDir(dataDir, this::dealsFeedSource, Platform::runLater);
+            deals.logger((level, text) -> {
+                if (level.equals("warn")) logger.warn("Deals", text);
+                else logger.info("Deals", text);
+            });
+        }
+        return deals;
+    }
+
+    /** The open Deals page, or null (tests). */
+    DealsView dealsView() {
+        return dealsView;
+    }
+
+    /** True when the Deals service exists (only after the page was opened). */
+    boolean dealsStarted() {
+        return deals != null && deals.started();
+    }
+
+    DealImages dealImages() {
+        if (dealImages == null) dealImages = new DealImages(dataDir, job -> deals().background(job));
+        return dealImages;
+    }
+
+    /**
+     * Where the feed comes from: the {@code gameorbit.deals.feed} system property or the
+     * {@code GAMEORBIT_DEALS_FEED} environment variable (development), otherwise the user's setting.
+     */
+    String dealsFeedSource() {
+        String override = dealsFeedOverride();
+        return override != null ? override : library.setting(DEALS_FEED, "").strip();
+    }
+
+    /** The development override, or null when the setting applies. */
+    static String dealsFeedOverride() {
+        String p = System.getProperty("gameorbit.deals.feed");
+        if (p != null && !p.isBlank()) return p.strip();
+        String e = System.getenv("GAMEORBIT_DEALS_FEED");
+        return e != null && !e.isBlank() ? e.strip() : null;
+    }
+
+    private void disposeDealsView() {
+        if (dealsView != null) {
+            dealsView.dispose();
+            dealsView = null;
+        }
+    }
+
     private DiagnosticsView buildDiagnosticsView() {
         return new DiagnosticsView(
                 stage,
@@ -570,6 +642,7 @@ public final class MainWindow {
 
     private void showDetails(Game g) {
         disposeStorageView();
+        disposeDealsView();
         gameId = g.id();
         activity = new ActivityView(this, g);
         root.setCenter(activity);
@@ -633,6 +706,7 @@ public final class MainWindow {
         nav(links, Page.RECENT, "clock", () -> i18n.t("nav.recent"), false);
         nav(links, Page.STATS, "chart", () -> i18n.t("nav.stats"), false);
         nav(links, Page.STORAGE, "storage", () -> i18n.t("nav.storage"), false);
+        nav(links, Page.DEALS, "tag", () -> i18n.t("nav.deals"), false);
 
         group(links, "nav.section.platforms");
         for (String p : PLATFORMS) {
@@ -915,6 +989,8 @@ public final class MainWindow {
         if (diagnosticsView != null) diagnosticsView.dispose();
         disposeStorageView();
         if (storage != null) storage.close();
+        disposeDealsView();
+        if (deals != null) deals.close();
         tray.close();
         art.close();
         monitor.shutdownNow();
