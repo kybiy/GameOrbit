@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="GameOrbit">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#24294a"/>
+      <stop offset="100%" stop-color="#141628"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#929cff"/>
+      <stop offset="100%" stop-color="#c7d2fe"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#bg)" stroke="#929cff" stroke-opacity="0.35" stroke-width="2.5"/>
+  <path d="M87 43 A30 30 0 1 0 92 78 V64 H66" fill="none" stroke="#f0f1f7" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="rotate(-26 64 64)">
+    <path d="M12 64 A52 21 0 0 0 116 64" fill="none" stroke="url(#ring)" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="114.8" cy="68.6" r="6.5" fill="#c7d2fe"/>
+  </g>
+</svg>

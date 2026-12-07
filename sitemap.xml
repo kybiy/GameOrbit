@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://kybiy.github.io/GameOrbit/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kybiy.github.io/GameOrbit/"/>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://kybiy.github.io/GameOrbit/en/"/>
+  </url>
+  <url>
+    <loc>https://kybiy.github.io/GameOrbit/en/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kybiy.github.io/GameOrbit/"/>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://kybiy.github.io/GameOrbit/en/"/>
+  </url>
+  <url>
+    <loc>https://kybiy.github.io/GameOrbit/privacidade.html</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kybiy.github.io/GameOrbit/privacidade.html"/>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://kybiy.github.io/GameOrbit/en/privacy.html"/>
+  </url>
+  <url>
+    <loc>https://kybiy.github.io/GameOrbit/en/privacy.html</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kybiy.github.io/GameOrbit/privacidade.html"/>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://kybiy.github.io/GameOrbit/en/privacy.html"/>
+  </url>
+  <url>
+    <loc>https://kybiy.github.io/GameOrbit/termos.html</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kybiy.github.io/GameOrbit/termos.html"/>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://kybiy.github.io/GameOrbit/en/terms.html"/>
+  </url>
+  <url>
+    <loc>https://kybiy.github.io/GameOrbit/en/terms.html</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://kybiy.github.io/GameOrbit/termos.html"/>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://kybiy.github.io/GameOrbit/en/terms.html"/>
+  </url>
+</urlset>

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en-US" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GameOrbit — Universal game library and playtime tracker for Windows</title>
+  <meta name="description" content="GameOrbit brings games from Steam, Epic Games, Riot Games, Xbox, Loading Bay, Roblox, Minecraft and local games into a single Windows library with automatic playtime tracking. Free, open source, MIT license. Beta release.">
+  <link rel="canonical" href="https://kybiy.github.io/GameOrbit/en/">
+  <link rel="alternate" hreflang="pt-BR" href="https://kybiy.github.io/GameOrbit/" data-local="../">
+  <link rel="alternate" hreflang="en-US" href="https://kybiy.github.io/GameOrbit/en/" data-local="./">
+  <link rel="alternate" hreflang="x-default" href="https://kybiy.github.io/GameOrbit/">
+  <meta name="theme-color" content="#11141c">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" href="../assets/img/logo.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GameOrbit">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="pt_BR">
+  <meta property="og:title" content="GameOrbit — Your entire gaming universe">
+  <meta property="og:description" content="A Windows game library that brings several platforms together and records your playtime locally. Free and open source (MIT). Beta release.">
+  <meta property="og:url" content="https://kybiy.github.io/GameOrbit/en/">
+  <meta property="og:image" content="https://kybiy.github.io/GameOrbit/assets/img/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="GameOrbit library with 24 games and their covers, from several platforms">
+  <meta name="twitter:card" content="summary_large_image">
+  <script src="../assets/js/boot.js"></script>
+  <link rel="stylesheet" href="../assets/css/site.css">
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+
+<header class="site-header">
+  <nav class="nav wrap" aria-label="Main">
+    <a class="brand" href="./#home">
+      <img src="../assets/img/logo.svg" alt="" width="34" height="34">
+      <span>GameOrbit</span>
+    </a>
+    <ul class="nav-menu" id="nav-menu">
+      <li><a href="./#home">Home</a></li>
+      <li><a href="./#features">Features</a></li>
+      <li><a href="./#platforms">Platforms</a></li>
+      <li><a href="./#downloads">Downloads</a></li>
+      <li><a href="./#about">About</a></li>
+      <!-- Future: <li><a href="deals.html">Deals</a></li> (see README.md) -->
+      <li><a href="https://github.com/kybiy/GameOrbit" rel="noopener">GitHub</a></li>
+    </ul>
+    <div class="nav-tools">
+      <a class="lang-btn" href="../" hreflang="pt-BR" lang="pt-BR" data-set-lang="pt" title="Ler em português">
+        <span aria-hidden="true">PT</span><span class="visually-hidden">Português (Brasil)</span>
+      </a>
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch to light theme">
+        <svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-controls="nav-menu" aria-expanded="false" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </nav>
+</header>
+
+<main id="content">
+
+<!-- ===== Home ===== -->
+<section class="hero" id="home" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="hero-logo"><span class="orbit-ring" aria-hidden="true"></span><img src="../assets/img/logo.svg" alt="GameOrbit logo" width="88" height="88"></div>
+      <h1 id="hero-title">GameOrbit</h1>
+      <p class="slogan">Your entire gaming universe.</p>
+      <p class="lead">GameOrbit brings games from several platforms — Steam, Epic Games, Riot Games, Xbox, Loading Bay, Roblox, Minecraft and games you add yourself — into a single Windows desktop app, and automatically records how long you play, on your own computer.</p>
+      <div class="hero-meta">
+        <span class="badge badge-accent">Version <span data-release-version>v0.1.0-beta.3</span></span>
+        <span class="badge badge-warn" data-release-status>Pre-release (Beta)</span>
+        <span class="badge">Free and open source</span>
+        <span class="badge">MIT license</span>
+      </div>
+      <div class="btn-row">
+        <a class="btn btn-primary" data-asset="installer" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/GameOrbit-0.1.0-beta.3-win-x64.exe">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          Download for Windows
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/kybiy/GameOrbit" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.6 22.4c.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.5 11.5 0 0 0 12 .5z"/></svg>
+          View on GitHub
+        </a>
+      </div>
+      <p class="hero-note">Windows 10 and 11 (x64) · Java runtime included · Beta release, still in active development and not considered stable.</p>
+    </div>
+    <figure class="hero-shot" style="margin:0">
+      <img src="../assets/img/screens/library-dark-pt-1000.jpg" srcset="../assets/img/screens/library-dark-pt-1000.jpg 1000w, ../assets/img/screens/library-dark-pt.jpg 2000w" sizes="(max-width: 900px) 100vw, 640px" width="1000" height="506" fetchpriority="high"
+           alt="GameOrbit library in the dark theme with 24 games from Steam, Epic Games, Riot Games, Loading Bay, Xbox and local games, each with its cover">
+      <figcaption>My library — 24 games from six sources in one grid, with covers and playtime. Real app screenshot (Portuguese UI).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ===== Features ===== -->
+<section class="section section-alt" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">Features</span>
+      <h2 id="features-title">What is already implemented</h2>
+      <p>Based on the project documentation for Beta 3. Experimental and limited features are marked as such.</p>
+    </div>
+    <div class="grid grid-3">
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Universal game library</h3>
+        <ul>
+          <li>Automatic detection of installed games, across multiple SSDs and HDDs.</li>
+          <li>Several platforms in one library, as a grid or list, with search, filters and sorting.</li>
+          <li>Favorites and recently played games.</li>
+          <li>Automatic covers and banners, or your own (PNG/JPEG); optional SteamGridDB with a personal key.</li>
+          <li>Launch games straight from the library.</li>
+        </ul>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>Universal playtime tracking</h3>
+        <ul>
+          <li>Automatic, local playtime recording — even when a game is started outside GameOrbit.</li>
+          <li>Session history with start time and duration.</li>
+          <li>Statistics by period: today, last 3, 7 and 14 days, this month and all time.</li>
+          <li>Works with every supported platform and with manually added games.</li>
+        </ul>
+        <p class="note">Sessions are recorded while GameOrbit is running (including from the tray). Playtime history from other platforms is not imported.</p>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 14h18M7 17h.01"/></svg></span>Universal Storage Manager</h3>
+        <ul>
+          <li>Every local drive (SSDs and HDDs), one bar per drive.</li>
+          <li>Space used by each gaming platform on each drive.</li>
+          <li>Size of every installed game.</li>
+          <li>Search, filters and sorting.</li>
+          <li>Background scanning, paused while you play, with cached measurements.</li>
+        </ul>
+        <p class="note">Informational only: GameOrbit does not delete, uninstall or move games. New in Beta 3 and still in development.</p>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></svg></span>Game launching</h3>
+        <ul>
+          <li><strong>Minecraft: Java Edition</strong> — <em>experimental</em> direct launch, off by default.</li>
+          <li><strong>Marvel Rivals</strong> — <em>partial</em> launch through Loading Bay: you approve the Windows administrator prompt and click “Launch”.</li>
+          <li>Other platforms — conventional launch through the official client or protocol (Steam, Epic, Riot Client, Xbox, Roblox, shortcuts).</li>
+        </ul>
+        <p class="note">League of Legends may require you to click “Play” in the Riot Client. There is no Riot Client automation.</p>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>Data protection</h3>
+        <ul>
+          <li>Data stays on your computer, in <code>%LOCALAPPDATA%\GameOrbit</code>.</li>
+          <li>SQLite database with a versioned schema and a backup before every migration.</li>
+          <li>Optional SteamGridDB key protected by Windows DPAPI.</li>
+          <li>Backups, CSV export and validated restore.</li>
+          <li>Installer makes and verifies a recovery copy before every update; the update is rolled back if the copy fails.</li>
+        </ul>
+        <p class="note">No telemetry, analytics or project server. Details in the <a href="https://github.com/kybiy/GameOrbit/blob/main/PRIVACY.md" rel="noopener">app privacy policy</a>.</p>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>And also</h3>
+        <ul>
+          <li>Portuguese and English interface, switchable without restarting.</li>
+          <li>Dark and light themes, accent colour and cover size.</li>
+          <li>Optional start with Windows and start minimized to the tray.</li>
+          <li>Update checker using GitHub Releases, and an offline mode.</li>
+          <li>Diagnostics panel with sanitized export.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Screenshots ===== -->
+<section class="section" id="screenshots" aria-labelledby="shots-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">Screenshots</span>
+      <h2 id="shots-title">See the app</h2>
+      <p>Real screenshots of GameOrbit in use, with game covers and the playtime recorded by the app itself (Portuguese interface). Select an image to enlarge it.</p>
+    </div>
+    <ul class="gallery">
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/library-dark-pt.jpg"><img src="../assets/img/screens/library-dark-pt-1000.jpg" width="1000" height="506" loading="lazy" decoding="async" alt="My library with 24 games detected from Steam, Epic Games, Riot Games, Loading Bay, Xbox and local games, each with its cover"><span><strong>My library</strong><small>24 games from six different sources, in one grid</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/favorites-dark-pt.jpg"><img src="../assets/img/screens/favorites-dark-pt-thumb.jpg" width="800" height="349" loading="lazy" decoding="async" alt="Favorites page with seven marked games, real covers and playtime"><span><strong>Favorites</strong><small>Your favorite games from every platform, in one place</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/stats-dark-pt.jpg"><img src="../assets/img/screens/stats-dark-pt-thumb.jpg" width="800" height="500" loading="lazy" decoding="async" alt="Statistics page for all time: total playtime, sessions, most played games with relative bars and a last-7-days chart"><span><strong>Statistics</strong><small>Playtime, sessions and most played games by period</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/recent-dark-pt.jpg"><img src="../assets/img/screens/recent-dark-pt-thumb.jpg" width="800" height="349" loading="lazy" decoding="async" alt="Recent page with the latest games opened, from Roblox to Grand Theft Auto V"><span><strong>Recent</strong><small>The latest games you opened, with each one's total playtime</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/settings-dark-pt.jpg"><img src="../assets/img/screens/settings-dark-pt-thumb.jpg" width="800" height="500" loading="lazy" decoding="async" alt="Settings: language, theme, accent colour, start with Windows, offline mode, experimental direct launch and update channel"><span><strong>Settings</strong><small>Appearance, start with Windows and updates</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/storage-dark-pt.png"><img src="../assets/img/screens/storage-dark-pt-thumb.jpg" width="800" height="491" loading="lazy" decoding="async" alt="Storage Manager in the dark theme: space used per platform on drives C:, D: and E:, and the list of 24 installed games with each one's size (Portuguese interface)"><span><strong>Storage Manager</strong><small>Space by drive and platform, games by size</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/storage-light-pt.png"><img src="../assets/img/screens/storage-light-pt-thumb.jpg" width="800" height="495" loading="lazy" decoding="async" alt="The same Storage Manager in the light theme (Portuguese interface)"><span><strong>Light theme</strong><small>The same page in the light theme</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="../assets/img/screens/splash.png"><img src="../assets/img/screens/splash.png" width="488" height="352" loading="lazy" decoding="async" alt="GameOrbit splash screen with the orbital logo"><span><strong>Splash screen</strong><small>Orbital animation at startup</small></span></button></li>
+    </ul>
+    <p class="gallery-note">All screenshots come from real use of the app (Portuguese interface). In the Storage ones, the games' installation paths have been hidden.</p>
+  </div>
+</section>
+
+<dialog class="lightbox" id="lightbox" aria-label="Screenshot viewer">
+  <div class="lightbox-bar">
+    <p data-caption></p>
+    <button class="icon-btn" type="button" data-prev aria-label="Previous screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <button class="icon-btn" type="button" data-next aria-label="Next screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="icon-btn" type="button" data-close aria-label="Close viewer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <img src="data:," alt="">
+</dialog>
+
+<!-- ===== Platforms ===== -->
+<section class="section section-alt" id="platforms" aria-labelledby="platforms-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">Platforms</span>
+      <h2 id="platforms-title">Supported platforms</h2>
+      <p>Status from the Beta 3 <a href="https://github.com/kybiy/GameOrbit/blob/main/docs/SUPPORT_MATRIX.md" rel="noopener">support matrix</a>. GameOrbit is independent and has no partnership, sponsorship or affiliation with any of these companies.</p>
+    </div>
+    <p class="legend reveal">
+      <span><span class="badge badge-ok">Verified</span> real-world test recorded by the maintainer</span>
+      <span><span class="badge badge-accent">Implemented</span> covered by automated tests</span>
+      <span><span class="badge badge-warn">Experimental / limited</span> works with restrictions</span>
+    </p>
+    <ul class="platforms">
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-steam" aria-hidden="true">ST</span><h3>Steam</h3></div>
+        <div class="badges"><span class="badge badge-accent">Implemented</span></div>
+        <p>Detects libraries on several drives, launches through the Steam client and tracks the game by its install folder.</p>
+      </li>
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-epic" aria-hidden="true">EP</span><h3>Epic Games</h3></div>
+        <div class="badges"><span class="badge badge-accent">Implemented</span></div>
+        <p>Reads local manifests, launches through Epic's official protocol and tracks the game executable.</p>
+      </li>
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-riot" aria-hidden="true">RI</span><h3>Riot Games</h3></div>
+        <div class="badges"><span class="badge badge-ok">Verified: League of Legends</span><span class="badge badge-warn">Limited</span></div>
+        <p>League of Legends, Teamfight Tactics, VALORANT, 2XKO and Legends of Runeterra. Launches through the Riot Client, which may ask you to click “Play”. LoL and TFT share one executable, so their playtime is not yet separated.</p>
+      </li>
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-xbox" aria-hidden="true">XB</span><h3>Xbox / Microsoft Store</h3></div>
+        <div class="badges"><span class="badge badge-accent">Implemented</span></div>
+        <p>Games in <code>XboxGames</code> and Store packages. Protected folders (<code>WindowsApps</code>) may show no size in Storage.</p>
+      </li>
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-lb" aria-hidden="true">LB</span><h3>Loading Bay</h3></div>
+        <div class="badges"><span class="badge badge-accent">Implemented</span><span class="badge badge-warn">Marvel Rivals: partial launch</span></div>
+        <p>Detects games such as Marvel Rivals, Once Human and Identity V. For Marvel Rivals you approve the administrator prompt and click “Launch”.</p>
+      </li>
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-roblox" aria-hidden="true">RB</span><h3>Roblox</h3></div>
+        <div class="badges"><span class="badge badge-ok">Verified</span></div>
+        <p>Launches the desktop app. Playtime counts only during an experience confirmed by the client's local logs.</p>
+      </li>
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-mc" aria-hidden="true">MC</span><h3>Minecraft</h3></div>
+        <div class="badges"><span class="badge badge-ok">Verified: Java playtime</span><span class="badge badge-warn">Experimental direct launch</span></div>
+        <p>Java Edition with the official launcher, CurseForge and loaders (Forge, NeoForge, Fabric, Quilt); Bedrock through the Microsoft Store.</p>
+      </li>
+      <li class="card platform reveal">
+        <div class="platform-head"><span class="mark mark-local" aria-hidden="true">+</span><h3>Local games</h3></div>
+        <div class="badges"><span class="badge badge-ok">Verified</span></div>
+        <p>Add any Windows executable or shortcut. GOG, EA App, Ubisoft Connect and Battle.net have no automatic detection yet and work as manual games.</p>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===== Downloads ===== -->
+<section class="section" id="downloads" aria-labelledby="downloads-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">Downloads</span>
+      <h2 id="downloads-title">Download GameOrbit</h2>
+      <p>Every file comes straight from the project's official GitHub Releases. This website does not host copies of the installers.</p>
+    </div>
+
+    <article class="card release-card reveal" aria-labelledby="release-title">
+      <div class="release-top">
+        <h3 id="release-title">GameOrbit <span data-release-version>v0.1.0-beta.3</span></h3>
+        <span class="badge badge-warn" data-release-status>Pre-release (Beta)</span>
+        <span class="release-date" data-release-date>Published on December 4, 2026</span>
+      </div>
+      <div class="downloads">
+        <a class="dl dl-primary" data-asset="installer" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/GameOrbit-0.1.0-beta.3-win-x64.exe">
+          <strong>Windows installer (.exe)</strong>
+          <span data-asset-meta>GameOrbit-0.1.0-beta.3-win-x64.exe · 60.6 MB</span>
+          <span>Recommended. Per-user install, no administrator needed.</span>
+        </a>
+        <a class="dl" data-asset="portable" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/GameOrbit-0.1.0-beta.3-portable-win-x64.zip">
+          <strong>Portable version (.zip)</strong>
+          <span data-asset-meta>GameOrbit-0.1.0-beta.3-portable-win-x64.zip · 59.1 MB</span>
+          <span>Extract it and run <code>GameOrbit.exe</code>, no installation.</span>
+        </a>
+      </div>
+      <div class="release-links">
+        <a data-asset="sums" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/SHA256SUMS.txt"><span>SHA256SUMS.txt</span> <span data-asset-meta class="visually-hidden"></span></a>
+        <a data-release-notes href="https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-beta.3" rel="noopener">Release notes</a>
+        <a href="https://github.com/kybiy/GameOrbit/releases" rel="noopener">All releases</a>
+        <a href="https://github.com/kybiy/GameOrbit/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+      </div>
+      <p class="release-status" id="release-status" role="status" aria-live="polite"></p>
+      <div class="callout">
+        <p><strong>Beta release:</strong> the core features are complete, but the app is still subject to changes and is not considered stable. Requires Windows 10 or 11 (x64); the Java runtime is included.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ===== Installation ===== -->
+<section class="section section-alt" id="installation" aria-labelledby="install-title">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="eyebrow">Installation</span>
+      <h2 id="install-title">Install, update and verify</h2>
+    </div>
+    <div class="grid grid-2">
+      <article class="card reveal">
+        <h3>Installer or portable?</h3>
+        <div class="table-wrap">
+          <table class="compare">
+            <thead><tr><th scope="col"></th><th scope="col">Installer (.exe)</th><th scope="col">Portable (.zip)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Setup</th><td>Per user, no administrator</td><td>Extract and run</td></tr>
+              <tr><th scope="row">Shortcuts</th><td>Start menu, optional desktop shortcut and uninstaller</td><td>None</td></tr>
+              <tr><th scope="row">Your data</th><td colspan="2"><code>%LOCALAPPDATA%\GameOrbit</code>, kept across updates</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3 style="margin-top:1.5rem">Install or update</h3>
+        <ol class="steps">
+          <li>Download the installer above (or from GitHub Releases).</li>
+          <li>Check the file's SHA-256 (see next panel).</li>
+          <li>Run the installer. To update, simply install the new version over the old one: before updating, the installer makes and verifies a recovery copy of your data.</li>
+          <li>GameOrbit itself tells you about new versions (Betas appear on the <em>Experimental</em> channel) and opens the official download in your browser.</li>
+        </ol>
+      </article>
+      <article class="card reveal">
+        <h3>Verify the download</h3>
+        <p>Compare the hash with the matching line of the same release's <code>SHA256SUMS.txt</code>. If it differs, <strong>do not run</strong> the file.</p>
+        <pre><code>Get-FileHash .\GameOrbit-0.1.0-beta.3-win-x64.exe -Algorithm SHA256</code></pre>
+        <p style="margin-top:1rem">Releases also carry <strong>GitHub artifact attestations</strong>, which prove the file was built by the official workflow from the repository. With the GitHub CLI:</p>
+        <pre><code>gh attestation verify GameOrbit-0.1.0-beta.3-win-x64.exe -R kybiy/GameOrbit</code></pre>
+        <h3 style="margin-top:1.5rem">Code signing and SmartScreen</h3>
+        <p>The executables are <strong>not digitally signed (Authenticode)</strong>: the SignPath Foundation application was rejected because the project does not yet have enough public recognition. Attestations prove where a build came from, but they <strong>do not replace</strong> a signature and do not prevent SmartScreen warnings.</p>
+        <p>Windows Defender SmartScreen may therefore show a warning the first time. After checking the hash, if you want to continue, click <strong>More info</strong> and then <strong>Run anyway</strong>. Do not disable Microsoft Defender, SmartScreen or other Windows protections.</p>
+        <p style="margin:0"><a href="https://github.com/kybiy/GameOrbit/blob/main/CODE_SIGNING.md" rel="noopener">Code signing</a> · <a href="https://github.com/kybiy/GameOrbit/blob/main/docs/ANTIVIRUS.md" rel="noopener">Antivirus and false positives</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===== About ===== -->
+<section class="section" id="about" aria-labelledby="about-title">
+  <div class="wrap about-grid">
+    <div class="reveal">
+      <span class="eyebrow">About</span>
+      <h2 id="about-title">An independent, open project</h2>
+      <ul class="facts">
+        <li>Independent, free and open-source project.</li>
+        <li>Built with Java 21, JavaFX and SQLite.</li>
+        <li>Created by an IT student — <a href="https://github.com/kybiy" rel="noopener">@kybiy</a> on GitHub.</li>
+        <li>Distributed under the MIT license.</li>
+        <li>No accounts, ads or telemetry.</li>
+      </ul>
+      <p>GameOrbit (formerly GameShelf) was created to bring the games installed by different launchers together in one place and show how much time you spend with each — while keeping everything on your computer.</p>
+      <div class="star-box">
+        <a class="btn btn-ghost" href="https://github.com/kybiy/GameOrbit" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></svg>
+          Star on GitHub
+        </a>
+        <span>Like it? A star helps the project get noticed.</span>
+      </div>
+    </div>
+    <div class="card reveal">
+      <h3>Project links</h3>
+      <ul class="link-list">
+        <li><a href="https://github.com/kybiy/GameOrbit" rel="noopener">Repository <span>source code</span></a></li>
+        <li><a href="https://github.com/kybiy/GameOrbit/issues" rel="noopener">Issues <span>bugs and ideas</span></a></li>
+        <li><a href="https://github.com/kybiy/GameOrbit/releases" rel="noopener">Release history <span>releases</span></a></li>
+        <li><a href="https://github.com/kybiy/GameOrbit/blob/main/CONTRIBUTING.md" rel="noopener">Contributing <span>CONTRIBUTING.md</span></a></li>
+        <li><a href="https://github.com/kybiy/GameOrbit/blob/main/SECURITY.md" rel="noopener">Security <span>SECURITY.md</span></a></li>
+        <li><a href="https://github.com/kybiy/GameOrbit/blob/main/LICENSE" rel="noopener">License <span>MIT</span></a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./#home"><img src="../assets/img/logo.svg" alt="" width="34" height="34"><span>GameOrbit</span></a>
+        <p style="margin-top:.75rem">Your entire gaming universe. Free software under the MIT license · © <span data-year>2026</span> kybiy.</p>
+      </div>
+      <div>
+        <h2>Website</h2>
+        <ul>
+          <li><a href="./#downloads">Downloads</a></li>
+          <li><a href="./#installation">Installation guide</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+          <li><a href="terms.html">Terms of use</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/kybiy/GameOrbit" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/kybiy/GameOrbit/issues" rel="noopener">Issues</a></li>
+          <li><a href="https://github.com/kybiy/GameOrbit/blob/main/LICENSE" rel="noopener">MIT License</a></li>
+          <li><a href="../" hreflang="pt-BR" lang="pt-BR" data-set-lang="pt">Português</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="disclaimer">
+      <p>GameOrbit is an independent project and is not affiliated with, associated with, sponsored or endorsed by Valve, Epic Games, Riot Games, Microsoft/Xbox, Loading Bay/NetEase, Roblox, Mojang or any other platform mentioned. Game and platform names are trademarks of their respective owners and are used only to describe compatibility.</p>
+      <p>GameOrbit isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/js/site.js" defer></script>
+</body>
+</html>
