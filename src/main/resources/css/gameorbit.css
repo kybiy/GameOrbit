@@ -96,6 +96,8 @@
 .empty-panel { -fx-padding: 24; }
 .cover-heart, .running-badge { -fx-background-radius: 14; -fx-padding: 3 7; -fx-background-color: #222537; -fx-text-fill: #e0d6ff; }
 .running-badge { -fx-background-color: #163a2f; -fx-text-fill: #9ce3bd; -fx-font-size: 11px; }
+.state-badge { -fx-background-radius: 14; -fx-padding: 3 7; -fx-background-color: rgba(17, 20, 28, 0.88); -fx-text-fill: #e6e8f0; -fx-font-size: 11px; }
+.isolated-banner { -fx-background-color: #f2b705; -fx-text-fill: #1b1400; -fx-font-weight: bold; -fx-font-size: 12px; -fx-padding: 5 14; -fx-alignment: center-left; }
 .live, .monitor-label { -fx-text-fill: -orbit-green; }
 .accent-text { -fx-text-fill: -orbit-accent; }
 .footer { -fx-background-color: -orbit-side; -fx-border-color: -orbit-line transparent transparent transparent; -fx-padding: 7 18; }

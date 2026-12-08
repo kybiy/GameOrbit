@@ -127,12 +127,15 @@ flowchart TB
     R --> XB[XboxStoreDetector]
     ST & EP & RB & RI & LB & XB --> PS[PlatformScan<br/>jogos, avisos, saúde]
     PS --> RES[Detector.Result]
-    RES --> M[Library.merge]
+    RES --> M[Library.reconcile<br/>merge + disponibilidade]
+    W[InstallWatch<br/>unidades e pastas de launchers, a cada 5 s] -. mudança estável .-> S
 ```
 
 - Cada `PlatformDetector` só **lê**: manifestos (`ManifestParser`, limite de 8 MB e de profundidade), Registro (`WindowsRegistry`, `reg query` com timeout), pastas e a lista de pacotes da Store (PowerShell `Get-AppxPackage`, timeout de 8 s, cache de 60 s).
 - **Falhas centralizadas**: uma exceção de um detector vira aviso (`"Epic: ..."`) em `DetectionRunner` e a plataforma fica "não saudável". Falhas menores que antes eram engolidas viram entradas em `DetectionIssues` (deduplicadas, sanitizadas) e aparecem no Diagnóstico.
 - **Saúde importa**: `Library.merge` só marca um jogo como desinstalado se a plataforma dele estava saudável e o disco está conectado. Isso evita "sumir" com jogos de um HD desconectado.
+- **Disponibilidade (Beta 4)**: o campo `installed` gravado continua significando "instalação confirmada pela última vez". O estado atual (`InstallState`: instalado, indisponível, desinstalado, não verificado) é calculado em `InstallAvailability`, fora da thread do JavaFX, e nunca é gravado: unidade da pasta/executável não montada, ou pasta confirmada ausente sob uma biblioteca que a varredura não alcançou → indisponível; plataforma que falhou ou jogo incerto → não verificado (continua entre os instalados). Jogo manual criado de um atalho `.lnk` vale pelo alvo (`WindowsShortcut`, `IShellLinkW` só leitura, sem `Resolve`: caminho, argumentos e, sem caminho, o nome de análise do shell). Link de launcher nunca é prova sozinho: URI, app da Store ou executável de launcher (`steam.exe -applaunch`, `explorer.exe shell:AppsFolder\…`, `RiotClientServices.exe --launch-product=…`) assume o estado do jogo detectado que abre (`LauncherLink`); se o launcher foi lido por completo e não lista o jogo → desinstalado; sem correspondência → não verificado. A biblioteca (padrão: só disponíveis), a Atividade, o botão Jogar e o Armazenamento (`Library.availabilityView`) usam o mesmo estado. Pasta do jogo ausente com a pasta-mãe legível (`InstallAvailability.removedSinceScan`) → desinstalado até a próxima varredura confirmar. `Library.listed`: a interface mostra jogos disponíveis e, dos ausentes, só os jogados (`Library.played`: segundos gravados ou sessão com duração); os demais ficam só ocultos, com registro, favorito e capa intactos.
+- **Reconciliação**: na abertura (só unidades, antes da varredura), em cada varredura, e quando `InstallWatch` vê uma mudança estável (4 s) nas letras de unidade montadas ou na data de modificação de `steamapps`, `libraryfolders.vdf`, manifestos do Epic ou metadados da Riot — no máximo uma varredura automática por minuto, sem varredura recursiva e sem tocar unidades ausentes.
 - O ID de cada jogo (`steam:620`, `epic:<app>`, `riot:league_of_legends`, `xbox:minecraft_java`...) nunca muda: é ele que liga horas e sessões ao jogo.
 
 ## 6. Monitoramento e contagem de horas
@@ -262,6 +265,7 @@ flowchart LR
 | Chave do SteamGridDB | `Credential` | DPAPI (`Crypt32Util`) |
 | Barra de título escura | `WindowsCaption` | DWM |
 | Abrir jogos por protocolo | `Launcher` | `ShellExecuteW` |
+| Alvo de atalho `.lnk` de jogo manual (só leitura) | `WindowsShortcut` | `IShellLinkW` + `IPersistFile.Load(STGM_READ)` + `GetPath` (sem `Resolve`) |
 | Botão Jogar do Minecraft Launcher (experimental, opt-in) | `directlaunch.WindowsMsaa` | `oleacc.AccessibleObjectFromWindow` + `IAccessible.accDoDefaultAction` (MSAA público) |
 
 Nenhuma chamada lê memória de outros processos, injeta código ou interfere em anti-cheat.

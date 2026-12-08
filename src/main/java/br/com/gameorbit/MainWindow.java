@@ -78,7 +78,10 @@ public final class MainWindow {
     private volatile Set<String> playing = Set.of(); // written by the monitor thread, read for the storage pause
     private volatile boolean visualsVisible;
     private volatile boolean monitorOk = true;
-    private boolean scanning, closing, checkingUpdates;
+    private volatile boolean scanning;
+    private boolean closing, checkingUpdates;
+    /** Drive and launcher-folder changes that start a reconciliation (replaced in tests). */
+    InstallWatch installWatch = InstallWatch.system();
     private String scanStatus;
     private int lastDetectedCount = -1;
     private List<String> lastScanWarnings = List.of();
@@ -128,6 +131,13 @@ public final class MainWindow {
 
         Scene scene = new Scene(root);
         root.getStyleClass().add("main-shell");
+        if (GameOrbitApp.isolated) {
+            // Unmistakable in screenshots: the system title bar alone is easy to miss.
+            Label banner = label(i18n.t("app.isolated.banner", AppVersion.CURRENT, data.toString()), "isolated-banner");
+            banner.setMaxWidth(Double.MAX_VALUE);
+            banner.setId("isolated-banner");
+            root.setTop(banner);
+        }
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/css/gameorbit.css")).toExternalForm());
         stage.setScene(scene);
         stage.setTitle(GameOrbitApp.isolated ? i18n.t("app.isolated.title", i18n.t("app.name")) : i18n.t("app.name"));
@@ -232,8 +242,14 @@ public final class MainWindow {
                 report(e);
             }
             notifyCredentialStatus();
+            pollInstallWatch();
         }, 5, 5, TimeUnit.SECONDS);
         notifyCredentialStatus();
+        // Drives first (no launcher scan): games on a disconnected drive leave the installed list at once.
+        work(() -> {
+            library.refreshAvailability();
+            Platform.runLater(this::availabilityChanged);
+        });
         if (flag("scanOnStart", true)) scan();
         else statusManager.showTemporaryInfo(() -> scanStatus);
 
@@ -893,6 +909,31 @@ public final class MainWindow {
         return List.copyOf(dirs);
     }
 
+    /** Monitor thread, every 5 s: a settled drive or launcher-folder change starts one reconciliation. */
+    private void pollInstallWatch() {
+        try {
+            if (!scanning && !closing && installWatch.poll(System.currentTimeMillis())) {
+                logger.info("Detector", "Drives or launcher folders changed: reconciling the library");
+                Platform.runLater(this::scan);
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Detector", "Drive watch: " + e.getMessage());
+        }
+    }
+
+    /** JavaFX thread: views that show installation state follow a new availability snapshot. */
+    void availabilityChanged() {
+        shelf.refresh();
+        if (activity != null) activity.update();
+        if (storageView != null && root.getCenter() == storageView) storageView.refresh(false);
+    }
+
+    private String availabilitySummary() {
+        var counts = library.stateCounts();
+        int unavailable = counts.getOrDefault(InstallState.UNAVAILABLE, 0), unknown = counts.getOrDefault(InstallState.UNKNOWN, 0);
+        return unavailable == 0 && unknown == 0 ? "" : " (" + unavailable + " unavailable, " + unknown + " unverified)";
+    }
+
     void scan() {
         if (scanning || closing) return;
         scanning = true;
@@ -902,12 +943,14 @@ public final class MainWindow {
         work(() -> {
             try {
                 Detector.Result result = Detector.scan(customDirs);
-                library.merge(result);
+                library.reconcile(result);
                 library.save();
+                installWatch.watch(InstallWatch.launcherFolders(library.snapshot(), SteamDetector.steamRoots(customDirs)));
                 lastDetectedCount = result.games().size();
                 lastScanWarnings = result.warnings();
                 lastScanError = null;
-                logger.info("Detector", "Library scan finished: " + lastDetectedCount + " detected");
+                logger.info("Detector", "Library scan finished: " + lastDetectedCount + " detected"
+                        + availabilitySummary());
                 for (String w : lastScanWarnings) logger.warn("Detector", w);
                 br.com.gameorbit.service.diagnostics.DiagnosticsService.logNewDetectionIssues(logger);
             } catch (Exception e) {

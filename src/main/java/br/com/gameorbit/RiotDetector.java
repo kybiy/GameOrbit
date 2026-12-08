@@ -89,7 +89,10 @@ public final class RiotDetector implements PlatformDetector {
                             String rawInstallPath = extractYamlScalar(content, "product_install_full_path");
                             String shortcutName = extractYamlScalar(content, "shortcut_name");
                             Path installDir = rawInstallPath.isBlank() ? null : Path.of(rawInstallPath).toAbsolutePath().normalize();
-                            if ((installDir == null || !Files.isDirectory(installDir)) && product.equals("teamfighttactics")) {
+                            // TFT may live inside League's installation (older layout, product_dependency). A
+                            // standalone TFT folder on a drive that is not mounted is unreachable, not League's.
+                            boolean ownDriveMissing = installDir != null && !isDriveRootAvailable(installDir);
+                            if ((installDir == null || !Files.isDirectory(installDir)) && !ownDriveMissing && product.equals("teamfighttactics")) {
                                 String dep = extractYamlScalar(content, "product_dependency");
                                 if (!dep.isBlank()) {
                                     Path depYaml = metadataDir.resolve(dep).resolve(dep + ".product_settings.yaml");

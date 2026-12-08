@@ -12,6 +12,14 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - Não mostra loja, preço original ou desconto que a fonte não informa. "Já foi grátis" nunca é apresentado como grátis agora, e sorteios, testes temporários e jogos gratuitos para jogar têm rótulos distintos.
   - Créditos ao GG.deals e ao GamerPower, com os links originais.
   - Nada é carregado antes de abrir a página.
+- **Correção — jogos de unidade removida**: jogos instalados em um SSD/HD removido ou desconectado não aparecem mais como instalados na biblioteca, na contagem, na Atividade nem no Armazenamento, e o botão Jogar fica desativado para eles. Horas, sessões, favoritos e capas são mantidos, e o jogo volta sozinho quando a unidade é reconectada ou o jogo é reinstalado (inclusive em outra letra ou pasta, sem duplicar).
+  - Novo filtro de instalação na biblioteca: Instalados (padrão), Indisponíveis, Desinstalados e Qualquer instalação.
+  - A biblioteca é reconciliada ao abrir, ao atualizar e quando uma unidade é conectada/desconectada ou um jogo é instalado/removido no Steam, Epic ou Riot (verificação leve, sem varrer discos).
+  - Falha de leitura de um launcher ou acesso negado nunca é tratado como desinstalação. Jogos adicionados por atalho (.lnk) são verificados pelo destino do atalho; um atalho de launcher (Steam, Epic, Riot, Store) segue o estado do jogo que abre e nunca prova a instalação sozinho; atalhos nunca são alterados.
+  - Jogos desinstalados ou indisponíveis que nunca foram jogados deixam de aparecer na biblioteca e nos filtros; os que têm tempo de jogo registrado (mesmo uma sessão de poucos segundos) continuam nos filtros Indisponíveis/Desinstalados e nas Estatísticas. Nada é apagado: o registro, o favorito e a capa voltam quando o jogo é reinstalado ou a unidade reconectada.
+  - Uma pasta de jogo removida desde a última varredura (a pasta da biblioteca existe, a do jogo não) já conta como desinstalada na biblioteca e no Armazenamento, sem "Pasta não encontrada"; erro de acesso nunca conta.
+  - Teamfight Tactics instalado à parte em uma unidade ausente não é mais associado à pasta do League of Legends.
+  - O build de teste isolado mostra uma faixa amarela "BUILD DE TESTE" com a pasta de dados em uso.
 
 ### English (United States)
 - **Deals (experimental)**: new page below Storage.
@@ -21,6 +29,14 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - Store, original price and discount are never invented. A past free price is never shown as free now, and giveaways, temporary trials and free-to-play games are labelled differently.
   - GG.deals and GamerPower are credited with their original links.
   - Nothing loads before the page opens.
+- **Fix — games on a removed drive**: games installed on an SSD/HDD that was removed or disconnected no longer appear as installed in the library, the game count, Activity or Storage, and Play is disabled for them. Hours, sessions, favorites and artwork are kept, and the game returns on its own when the drive is reconnected or the game is reinstalled (also on another drive letter or folder, without duplicates).
+  - New installation filter in the library: Installed (default), Unavailable, Uninstalled and Any installation.
+  - The library is reconciled on startup, on refresh and when a drive is connected/disconnected or a game is installed/removed in Steam, Epic or Riot (a light check, no disk scanning).
+  - A launcher read failure or denied access is never treated as an uninstall. Games added from a shortcut (.lnk) are checked through the shortcut's target; a launcher shortcut (Steam, Epic, Riot, Store) follows the state of the game it opens and is never proof of an installation by itself; shortcuts are never changed.
+  - Uninstalled or unavailable games that were never played no longer appear in the library or its filters; those with recorded playtime (even a session of a few seconds) stay in the Unavailable/Uninstalled filters and in Statistics. Nothing is deleted: the record, favorite and artwork return when the game is reinstalled or the drive reconnected.
+  - A game folder removed since the last scan (the library folder exists, the game's does not) already counts as uninstalled in the library and Storage, without "Folder not found"; an access error never counts.
+  - A standalone Teamfight Tactics installation on a missing drive is no longer mapped onto League of Legends' folder.
+  - The isolated test build shows a yellow "TEST BUILD" banner with the data folder in use.
 
 ## [0.1.0-beta.3] — 2026-12-04
 
