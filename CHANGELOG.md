@@ -20,6 +20,13 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - Uma pasta de jogo removida desde a última varredura (a pasta da biblioteca existe, a do jogo não) já conta como desinstalada na biblioteca e no Armazenamento, sem "Pasta não encontrada"; erro de acesso nunca conta.
   - Teamfight Tactics instalado à parte em uma unidade ausente não é mais associado à pasta do League of Legends.
   - O build de teste isolado mostra uma faixa amarela "BUILD DE TESTE" com a pasta de dados em uso.
+- **Correção — tradução e formatação**:
+  - O build portátil agora inclui os dados de idioma do Java. Antes, dias da semana e meses apareciam em inglês nas Estatísticas e nas datas, e números usavam ponto decimal.
+  - Datas, horas, dias, meses e números não dependem mais do formato regional do Windows. Preços em reais seguem sempre o padrão R$ 1.299,90, nos dois idiomas, inclusive nas faixas de preço das Promoções.
+  - Trocar de idioma atualiza na hora a barra da biblioteca: busca, "Buscar capas ausentes", "Adicionar jogo", filtros de plataforma, instalação e ordenação, contagem, caminho e dicas. Também atualiza o status "Preparando biblioteca…".
+  - Na janela mínima, os botões da biblioteca mostram só o ícone, com dica, em vez de texto cortado.
+  - Nos Diagnósticos, o tempo médio usa o separador decimal do idioma, e o modo offline aparece como Sim/Não.
+  - A frase da tela de abertura segue o idioma escolhido. O idioma automático segue o idioma de exibição do Windows.
 
 ### English (United States)
 - **Deals (experimental)**: new page below Storage.
@@ -37,6 +44,13 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - A game folder removed since the last scan (the library folder exists, the game's does not) already counts as uninstalled in the library and Storage, without "Folder not found"; an access error never counts.
   - A standalone Teamfight Tactics installation on a missing drive is no longer mapped onto League of Legends' folder.
   - The isolated test build shows a yellow "TEST BUILD" banner with the data folder in use.
+- **Fix — translation and formatting**:
+  - The portable build now ships Java's locale data. Before, weekdays and months in Statistics and dates showed in English, and numbers used a decimal point.
+  - Dates, times, weekdays, months and numbers no longer depend on Windows' regional format. Brazilian real prices always read R$ 1.299,90 in both languages, including the Deals price ranges.
+  - Switching languages updates the library toolbar right away: search, "Fetch missing covers", "Add game", the platform, installation and sort filters, the count, the breadcrumb and the tooltips. It also updates the "Preparing library…" status.
+  - At the minimum window size, the library buttons show only their icon, with a tooltip, instead of cut-off text.
+  - In Diagnostics, the mean time uses the language's decimal separator, and offline mode shows as Yes/No.
+  - The splash screen slogan follows the chosen language. Automatic language follows Windows' display language.
 
 ## [0.1.0-beta.3] — 2026-12-04
 

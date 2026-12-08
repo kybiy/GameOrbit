@@ -154,10 +154,16 @@ if (-not $FromAppImage) {
     $RuntimeDir = Join-Path $RepoRoot "target\runtime"
     if (Test-Path $RuntimeDir) { Remove-Item $RuntimeDir -Recurse -Force }
     Write-Host "`n[2/5] Gerando runtime Java otimizado via jlink..." -ForegroundColor Yellow
-    $Modules = "java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.ec,jdk.management,jdk.unsupported"
-    & jlink --add-modules $Modules --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output $RuntimeDir
+    # jdk.localedata: without it the runtime has only English locale data (pt-BR month/weekday names,
+    # decimal comma). Only the two interface languages are kept.
+    $Modules = "java.base,java.desktop,java.logging,java.management,java.naming,java.net.http,java.sql,java.xml,jdk.crypto.ec,jdk.localedata,jdk.management,jdk.unsupported"
+    & jlink --add-modules $Modules --include-locales=en,pt --strip-debug --no-header-files --no-man-pages --compress=zip-6 --output $RuntimeDir
     if ($LASTEXITCODE -ne 0) {
         Fail "Falha ao executar jlink (código $LASTEXITCODE)."
+    }
+    $RuntimeRelease = Get-Content (Join-Path $RuntimeDir "release") -Raw
+    if ($RuntimeRelease -notmatch '\bjdk\.localedata\b') {
+        Fail "Runtime sem jdk.localedata: datas e números em português sairiam em inglês."
     }
 }
 

@@ -94,6 +94,11 @@ public final class SplashScreen {
     private boolean closing;
 
     public SplashScreen(Image windowIcon) {
+        this(windowIcon, "Your entire gaming universe.");
+    }
+
+    /** @param slogan the tagline in the interface language ({@code app.slogan}) */
+    public SplashScreen(Image windowIcon, String slogan) {
         boolean transparent = Platform.isSupported(ConditionalFeature.TRANSPARENT_WINDOW);
         this.stage = new Stage(transparent ? StageStyle.TRANSPARENT : StageStyle.UNDECORATED);
         this.stage.setTitle("GameOrbit Splash");
@@ -152,7 +157,7 @@ public final class SplashScreen {
         this.titleLabel.setScaleY(0.96);
         VBox.setMargin(this.titleLabel, new Insets(14, 0, 0, 0));
 
-        this.sloganLabel = new Label("Your entire gaming universe.");
+        this.sloganLabel = new Label(slogan == null ? "" : slogan);
         this.sloganLabel.setStyle(
                 "-fx-font-family: \"Segoe UI\"; -fx-font-size: 13px; -fx-text-fill: #a6adbf;");
         this.sloganLabel.setOpacity(0);

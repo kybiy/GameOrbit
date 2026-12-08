@@ -47,6 +47,9 @@ final class LibraryView extends VBox {
     private boolean pendingWave = true;
 
     private boolean listMode, updatingFilters;
+    private HBox head;
+    /** Width of the two text buttons with their labels, measured while they show them (-1: not yet). */
+    private double fullButtonsWidth = -1;
     private int columns;
     private double cardWidth;
 
@@ -58,7 +61,9 @@ final class LibraryView extends VBox {
         missingArt = button(app.i18n.t("actions.art.fetchMissing"), "refresh", "quiet", app.actions::fetchMissingCovers);
         scan = tool(app.i18n.t("library.scan.tooltip"), "refresh", app::scan);
         add = button(app.i18n.t("library.add"), "add", "primary", () -> app.actions.add(null));
-        HBox head = row(9, heading, spring(), missingArt, scan, add);
+        head = row(9, heading, spring(), missingArt, scan, add);
+        // Narrow windows (or longer translations): the two text buttons become icons before the title is cut.
+        head.widthProperty().addListener((o, a, b) -> fitHeader());
 
         search.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -138,9 +143,43 @@ final class LibraryView extends VBox {
         }
     }
 
+    /** Icon-only header buttons when the title and both labels do not fit; labels again when they do. */
+    void fitHeader() {
+        if (head == null || head.getWidth() <= 0) return;
+        boolean compact = add.getContentDisplay() == ContentDisplay.GRAPHIC_ONLY;
+        if (!compact) {
+            double measured = missingArt.prefWidth(-1) + add.prefWidth(-1);
+            if (measured <= 0) return; // not skinned yet
+            fullButtonsWidth = measured;
+        }
+        if (fullButtonsWidth < 0) return;
+        Insets in = head.getInsets();
+        double need = heading.prefWidth(-1) + fullButtonsWidth + scan.prefWidth(-1) + head.getSpacing() * 4 + in.getLeft() + in.getRight();
+        boolean shouldCompact = need > head.getWidth();
+        if (shouldCompact != compact) {
+            ContentDisplay d = shouldCompact ? ContentDisplay.GRAPHIC_ONLY : ContentDisplay.LEFT;
+            missingArt.setContentDisplay(d);
+            add.setContentDisplay(d);
+        }
+    }
+
+    boolean compactHeader() {
+        return add.getContentDisplay() == ContentDisplay.GRAPHIC_ONLY;
+    }
+
     private void applyStaticTexts() {
         search.setPromptText(app.i18n.t("library.search.placeholder"));
         search.setAccessibleText(app.i18n.t("library.search.accessible"));
+        // New labels: measure them again with text shown (the language may be longer or shorter).
+        missingArt.setContentDisplay(ContentDisplay.LEFT);
+        add.setContentDisplay(ContentDisplay.LEFT);
+        fullButtonsWidth = -1;
+        missingArt.setTooltip(new Tooltip(app.i18n.t("actions.art.fetchMissing")));
+        add.setTooltip(new Tooltip(app.i18n.t("library.add")));
+        if (head != null) javafx.application.Platform.runLater(() -> {
+            head.applyCss();
+            fitHeader();
+        });
         missingArt.setText(app.i18n.t("actions.art.fetchMissing"));
         scan.setTooltip(new Tooltip(app.i18n.t("library.scan.tooltip")));
         scan.setAccessibleText(app.i18n.t("library.scan.tooltip"));

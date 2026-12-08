@@ -41,7 +41,8 @@ public final class GameOrbitApp extends Application {
         List<String> args = getParameters().getRaw();
         // Automatic start at Windows sign-in (--startup): no splash, and a second instance stays silent.
         boolean automatic = StartupRegistration.isStartupLaunch(args);
-        SplashScreen splash = automatic ? null : new SplashScreen(toFxIcon(DesktopTray.logo()));
+        // System language first; the saved preference replaces the slogan as soon as the library is open.
+        SplashScreen splash = automatic ? null : new SplashScreen(toFxIcon(DesktopTray.logo()), startupI18n.t("app.slogan"));
         if (splash != null) {
             splash.showAndPlay(() -> {
                 animationDone = true;
@@ -97,6 +98,10 @@ public final class GameOrbitApp extends Application {
                 Runtime.getRuntime().addShutdownHook(saveHook);
                 LanguagePreference pref = LanguagePreference.fromCode(library.setting("language", "system"));
                 startupI18n.setPreference(pref);
+                if (splash != null) {
+                    String slogan = startupI18n.t("app.slogan");
+                    Platform.runLater(() -> splash.sloganLabel().setText(slogan));
+                }
                 launch = StartupRegistration.Launch.of(args, Boolean.parseBoolean(library.setting("startup.minimized", "false")));
 
                 progress(splash, 0.80);

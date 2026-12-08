@@ -4,7 +4,6 @@ import br.com.gameorbit.deals.DealsFeed.Giveaway;
 import br.com.gameorbit.deals.DealsFeed.PriceDeal;
 
 import java.math.BigDecimal;
-import java.text.NumberFormat;
 import java.time.Instant;
 import java.util.*;
 
@@ -53,6 +52,14 @@ public final class DealsQuery {
 
         public boolean contains(BigDecimal price) {
             return (above == null || price.compareTo(above) > 0) && (upTo == null || price.compareTo(upTo) <= 0);
+        }
+
+        /** The range's limits in Brazilian currency, in the order its label shows them ("De %s a %s"). */
+        public Object[] labelArguments() {
+            List<Object> args = new ArrayList<>(2);
+            if (above != null) args.add(brl(above));
+            if (upTo != null && upTo.signum() > 0) args.add(brl(upTo));
+            return args.toArray();
         }
     }
 
@@ -103,11 +110,7 @@ public final class DealsQuery {
      * the prices are Brazilian. Two decimals, half-up.
      */
     public static String brl(BigDecimal amount) {
-        NumberFormat f = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"));
-        f.setCurrency(Currency.getInstance("BRL"));
-        f.setMinimumFractionDigits(2);
-        f.setMaximumFractionDigits(2);
-        f.setRoundingMode(java.math.RoundingMode.HALF_UP);
-        return f.format(amount);
+        // Explicit separators: the runtime's pt-BR locale data is not needed (nor trusted to be present).
+        return br.com.gameorbit.service.i18n.LocalizationService.formatBrl(amount);
     }
 }

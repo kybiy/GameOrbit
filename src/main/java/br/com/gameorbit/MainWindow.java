@@ -123,7 +123,7 @@ public final class MainWindow {
         this.diagnosticsService = new DiagnosticsService(library, tracker, art, logger, PLATFORMS);
         this.diagnosticsService.setCustomSearchDirs(this::customSearchDirs);
         this.statusManager = new StatusMessageManager(i18n, () -> flag("animations", true));
-        this.statusManager.showInfo(i18n.t("status.preparing"));
+        this.statusManager.showInfo(() -> i18n.t("status.preparing")); // re-translated on a language switch
         this.monitorLabel = label(i18n.t("monitor.active"), "monitor-label");
         this.scanStatus = i18n.t("status.localLibrary");
         this.actions = new GameActions(this);
@@ -354,6 +354,9 @@ public final class MainWindow {
         monitorLabel.setText(i18n.t(monitorOk ? "monitor.active" : "monitor.unavailable"));
         refreshScanStatusText();
         statusManager.refreshLanguage();
+        // The library view is kept between pages: re-translate it even when another page is shown, or its
+        // toolbar, filters and tiles would keep the previous language until a restart.
+        if (root.getCenter() != shelf) shelf.refreshLanguage();
 
         if (gameId != null) {
             Game g = library.get(gameId);

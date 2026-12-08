@@ -27,7 +27,6 @@ import javafx.stage.FileChooser;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 import static br.com.gameorbit.ui.Ui.*;
@@ -175,7 +174,9 @@ final class DealsView extends BorderPane {
         box.setTooltip(new Tooltip(i18n.t(nameKey)));
         box.setConverter(new javafx.util.StringConverter<>() {
             @Override public String toString(T v) {
-                return v == null ? "" : i18n.t(enumKey(prefix, v));
+                if (v == null) return "";
+                // Price ranges show their limits through the BRL formatter: "Até R$ 25,00".
+                return v instanceof DealsQuery.PriceRange r ? i18n.t(enumKey(prefix, v), r.labelArguments()) : i18n.t(enumKey(prefix, v));
             }
 
             @Override public T fromString(String s) {
@@ -384,8 +385,7 @@ final class DealsView extends BorderPane {
 
     String endText(Giveaway g) {
         if (g.endsAt() == null) return i18n.t("deals.ends.unknown");
-        String pattern = i18n.locale().getLanguage().equals("pt") ? "dd MMM yyyy, HH:mm" : "MMM d, yyyy, h:mm a";
-        return i18n.t("deals.ends.at", DateTimeFormatter.ofPattern(pattern, i18n.locale()).format(g.endsAt()));
+        return i18n.t("deals.ends.at", i18n.formatDateTime(g.endsAt()));
     }
 
     String sourceName(String attribution) {
