@@ -274,9 +274,12 @@ final class DealsLogicTest {
         assertFalse(fx.service().started(), "no thread before the page opens");
         assertEquals(0, fx.created().get());
         assertTrue(fx.service().load(false));
-        assertEquals(1, fx.created().get());
+        assertEquals(0, fx.created().get(), "no feed configured: no worker thread, even with the page open");
+        assertFalse(fx.service().started());
         assertEquals(Status.NOT_CONFIGURED, fx.service().state().status());
         assertEquals(Problem.NONE, fx.service().state().problem());
+        assertFalse(fx.service().state().loading());
+        assertFalse(Files.exists(dir.resolve("deals")), "nothing written without a feed");
         fx.source()[0] = "ftp://example.org/feed.json";
         fx.service().load(true);
         assertEquals(Status.NOT_CONFIGURED, fx.service().state().status());

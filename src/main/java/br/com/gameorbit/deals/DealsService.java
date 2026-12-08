@@ -146,6 +146,15 @@ public final class DealsService implements AutoCloseable {
         boolean sameSource = configured.equals(loadedSource);
         if (!manual && sameSource && lastAttempt != null && s.status() != Status.ERROR
                 && Duration.between(lastAttempt, now).compareTo(MIN_AUTOMATIC_INTERVAL) < 0) return false;
+        if (configured.isBlank()) {
+            // Nothing configured: answered here, without starting the worker thread or touching the disk.
+            synchronized (this) {
+                if (closed) return false;
+            }
+            lastAttempt = now;
+            publish(refresh(configured));
+            return true;
+        }
         ExecutorService ex;
         synchronized (this) {
             if (closed) return false;
