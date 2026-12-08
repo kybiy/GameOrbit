@@ -90,8 +90,13 @@ if ($folderProps.Count -gt 0) {
     if (-not ($seq['GameOrbitKeepDataInOldUninstall'] -lt $seq['RemoveExistingProducts'])) { $problems += "GameOrbitKeepDataInOldUninstall não roda antes de RemoveExistingProducts" }
 }
 "Linhas WixRemoveFolderEx: $($folderProps -join ', ')"
+# Files in use: without MSIRMSHUTDOWN=1, Restart Manager cannot close a running GameOrbit (the jpackage
+# launcher has no window) and every upgrade while it is open asks for a Windows restart.
+$rmShutdown = @(Query "SELECT Value FROM Property WHERE Property='MSIRMSHUTDOWN'" 1)
+"MSIRMSHUTDOWN: $(if ($rmShutdown) { $rmShutdown -join ',' } else { '(ausente)' })"
+if (($rmShutdown -join ',') -ne '1') { $problems += "MSIRMSHUTDOWN ausente ou diferente de 1 (atualizar com o GameOrbit aberto exigiria reiniciar o Windows)" }
 "Sequência: AppSearch=$($seq['AppSearch']) KeepDataInThisUninstall=$($seq['GameOrbitKeepDataInThisUninstall']) KeepDataInOldUninstall=$($seq['GameOrbitKeepDataInOldUninstall']) RemoveExistingProducts=$($seq['RemoveExistingProducts']) WixRemoveFoldersEx=$($seq['WixRemoveFoldersEx'])"
 [void][Runtime.InteropServices.Marshal]::ReleaseComObject($db)
-if ($problems) { throw "Dados do usuário NÃO protegidos: $($problems -join '; ')" }
+if ($problems) { throw "Instalador reprovado (dados do usuário ou arquivos em uso): $($problems -join '; ')" }
 "Tabelas conferidas: nenhuma linha WixRemoveFolderEx pode apagar a pasta de dados, programa fora dela, cópia verificada antes de remover a versão anterior (não substitui o teste real de instalação)."
 "`nMSI: $msi (não instalado)"

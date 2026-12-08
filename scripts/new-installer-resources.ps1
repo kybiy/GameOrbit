@@ -82,7 +82,20 @@ $removeFolderProperty = 'RM_RF48431AECBD69377EA800D62616352F20'
 $programsDirId = 'dir3b50371ef2d03bb0b1971278ecbab3a3'
 $runKey = 'Software\Microsoft\Windows\CurrentVersion\Run'
 $approvedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+# Files in use (Beta 2 -> Beta 3 restart request): a running GameOrbit is two processes, the jpackage
+# launcher (no window; Restart Manager type "unknown") and its child JVM (the window). Restart Manager
+# refuses to close an "unknown" app unless forced (ERROR_FAIL_NOACTION_REBOOT), so every upgrade or
+# uninstall while GameOrbit was open, for example in the tray after "Start with Windows", ended in
+# "restart required" (Windows Installer events 1025/1310/1038 reason 1; RM event 10005).
+# MSIRMSHUTDOWN=1 lets Restart Manager force that step: the JVM gets the regular end-of-session request
+# first and exits on its own (exit code 143, shutdown hooks run: the library is saved, SQLite is closed),
+# and the launcher stub, which only waits for it, ends with it. An application that still holds a file
+# keeps the restart request: nothing is suppressed. With the full UI, the files-in-use dialog still asks
+# before closing; "do not close" still means a restart.
 $declarations = @"
+
+    <!-- GameOrbit: let Restart Manager close a running GameOrbit (see scripts/new-installer-resources.ps1). -->
+    <Property Id="MSIRMSHUTDOWN" Value="1" />
 
     <!-- GameOrbit: "Start with Windows" cleanup (see scripts/new-installer-resources.ps1). -->
     <Property Id="GAMEORBIT_RUN_VALUE">

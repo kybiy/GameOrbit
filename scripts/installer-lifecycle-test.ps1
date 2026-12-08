@@ -27,9 +27,15 @@
     9  Upgrade while Beta 1 is running: either upgraded with data intact or refused with Beta 1 intact
    10  Database locked by another process: no verified copy, upgrade rolled back, data intact; retry works
    11  GameOrbit data lost with GameShelf migration evidence present: the app does not import GameShelf
-   12  (with -PreviousInstaller) Official previous release -> Candidate upgrade with a change held only in
-       the WAL: data, credential, playtime and Start with Windows (still off in Task Manager) kept, verified
-       recovery copy; then the previous release is refused as a downgrade
+   12  (with -OlderInstaller / -PreviousInstaller) Official earlier release -> Candidate upgrade with a change
+       held only in the WAL: data, credential, playtime and Start with Windows (still off in Task Manager)
+       kept, verified recovery copy; then that release is refused as a downgrade (12a older, 12b previous)
+   13  (with -PreviousInstaller) Upgrade while the previous release runs as after "Start with Windows":
+       Restart Manager closes it (MSIRMSHUTDOWN=1), exit 0 and no restart, every file replaced, data kept
+   14  Upgrade while the Candidate runs: exit 0, no restart, data kept (reopened by Restart Manager: info)
+   15  A restart that is genuinely required (a file held by a SYSTEM process during the uninstall) is not
+       suppressed: either Restart Manager closed the holder (exit 0) or exit 3010 with the pending file
+       operation registered; data kept either way
 
 .PARAMETER Beta1Installer      Official Beta 1 installer (.exe, jpackage MsiWrapper: arguments go to msiexec) or .msi
 .PARAMETER CandidateInstaller  Installer under test (MSI version -CandidateVersion)
@@ -37,6 +43,7 @@
 .PARAMETER CandidateAppImage   The app-image both the Candidate and Next installers were built from
 .PARAMETER PreviousInstaller   Optional: official installer of the previous release (MSI version -PreviousVersion),
                                already installed in %LOCALAPPDATA%\Programs\GameOrbit
+.PARAMETER OlderInstaller      Optional: official installer of an earlier release in that folder (-OlderVersion)
 #>
 param(
     [Parameter(Mandatory)][string]$Beta1Installer,
@@ -49,9 +56,13 @@ param(
     [string]$CandidateName = 'Candidate',
     [string]$PreviousInstaller = '',
     [string]$PreviousVersion = '',
-    [string]$PreviousName = 'previous release'
+    [string]$PreviousName = 'previous release',
+    [string]$OlderInstaller = '',
+    [string]$OlderVersion = '',
+    [string]$OlderName = 'older release'
 )
 if ($PreviousInstaller -and -not $PreviousVersion) { throw "-PreviousVersion is required with -PreviousInstaller" }
+if ($OlderInstaller -and -not $OlderVersion) { throw "-OlderVersion is required with -OlderInstaller" }
 $ErrorActionPreference = "Stop"
 
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -170,6 +181,45 @@ function Start-WalHolder([string]$appDir) {
 function Assert-RecoveryCopies([int]$min) {
     $copies = @(Get-ChildItem $Recovery -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'recovery-manifest.properties') })
     Assert ($copies.Count -ge $min -and $copies.Count -le 3) "verified recovery copies: $($copies.Count) (expected $min..3)"
+}
+
+# Files Windows will replace or delete at the next restart (HKLM Session Manager), only those in $root.
+function Get-PendingRenames([string]$root, [string[]]$except = @()) {
+    $ops = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations
+    return @($ops | Where-Object { $_ -and $_.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Where-Object { $_ -notin $except })
+}
+
+function Get-RunningFrom([string]$folder) {
+    return @(Get-CimInstance Win32_Process -Filter "Name='GameOrbit.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($folder, 'OrdinalIgnoreCase') })
+}
+
+# Installs an official release in %LOCALAPPDATA%\Programs\GameOrbit with synthetic data and Start with
+# Windows on but turned off in Task Manager.
+function Install-OfficialWithData([string]$installer, [string]$version, [string]$name) {
+    Assert ((Invoke-Installer $installer "$($name -replace '\W', '')-install") -in 0, 3010) "$name install failed"
+    Assert (@(Installed | Where-Object Version -eq $version).Count -eq 1) "$name ($version) is not installed"
+    Assert (Test-Path (Join-Path $Programs 'GameOrbit.exe')) "$name is not in %LOCALAPPDATA%\Programs\GameOrbit"
+    Assert-NoProgramInData
+    Fixture seed $Data $Programs
+    Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Programs\GameOrbit.exe`" --startup"
+    New-Item $ApprovedKey -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty $ApprovedKey -Name GameOrbit -Value $Disabled -Type Binary   # turned off in Task Manager
+}
+
+function Assert-StartupKept() {
+    $run = (Get-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
+    Assert ($run -eq "`"$Programs\GameOrbit.exe`" --startup") "Run value after upgrade: $run"
+    $approved = (Get-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
+    Assert ($approved -and -not (Compare-Object $approved $Disabled)) "Task Manager's 'disabled' was not kept"
+}
+
+# Starts the installed GameOrbit as "Start with Windows" does and lets it settle.
+function Start-InstalledApp([int]$seconds) {
+    $app = Start-Process (Join-Path $Programs 'GameOrbit.exe') -ArgumentList '--startup' -PassThru
+    Start-Sleep -Seconds $seconds
+    Assert (-not $app.HasExited) "GameOrbit did not keep running (exit $($app.ExitCode))"
+    Assert ((Get-RunningFrom $Programs).Count -ge 1) "no GameOrbit process from $Programs"
+    Fixture snapshot $Data $Programs   # what the running app has written so far is the data to keep
 }
 
 function Install-Beta1WithData() {
@@ -357,19 +407,12 @@ Scenario "11. Stale GameShelf data is not migrated over lost GameOrbit data" {
     Assert-RecoveryCopies 1
 }
 
-if ($PreviousInstaller) {
-    Scenario "12. $PreviousName (official) -> $CandidateName upgrade; downgrade back refused" {
+function Test-OfficialUpgrade([string]$label, [string]$installer, [string]$version, [string]$name) {
+    Scenario "$label. $name (official) -> $CandidateName upgrade; downgrade back refused" {
         Reset-Runner
-        Assert ((Invoke-Installer $PreviousInstaller 'previous-install') -in 0, 3010) "$PreviousName install failed"
-        Assert (@(Installed | Where-Object Version -eq $PreviousVersion).Count -eq 1) "$PreviousName ($PreviousVersion) is not installed"
-        Assert (Test-Path (Join-Path $Programs 'GameOrbit.exe')) "$PreviousName is not in %LOCALAPPDATA%\Programs\GameOrbit"
-        Assert-NoProgramInData
-        Fixture seed $Data $Programs
-        Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Programs\GameOrbit.exe`" --startup"
-        New-Item $ApprovedKey -Force -ErrorAction SilentlyContinue | Out-Null
-        Set-ItemProperty $ApprovedKey -Name GameOrbit -Value $Disabled -Type Binary   # turned off in Task Manager
+        Install-OfficialWithData $installer $version $name
         $holder = Start-WalHolder $CandidateAppImage   # never the installed jars: that would lock its app folder
-        try { $code = Invoke-Installer $CandidateInstaller 'previous-to-candidate' } finally { if (-not $holder.HasExited) { $holder.Kill(); $holder.WaitForExit() } }
+        try { $code = Invoke-Installer $CandidateInstaller "$($name -replace '\W', '')-to-candidate" } finally { if (-not $holder.HasExited) { $holder.Kill(); $holder.WaitForExit() } }
         Assert ($code -in 0, 3010) "upgrade failed ($code)"
         Assert-RecoveryCopies 1
         $now = @(Installed)
@@ -379,17 +422,107 @@ if ($PreviousInstaller) {
         Assert-NoProgramInData
         Assert-SameTree $CandidateAppImage $Programs
         Assert-RemoveFolderValuesSafe $CandidateVersion
-        $run = (Get-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
-        Assert ($run -eq "`"$Programs\GameOrbit.exe`" --startup") "Run value after upgrade: $run"
-        $approved = (Get-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue).GameOrbit
-        Assert ($approved -and -not (Compare-Object $approved $Disabled)) "Task Manager's 'disabled' was not kept"
+        Assert-StartupKept
 
-        $code = Invoke-Installer $PreviousInstaller 'downgrade-to-previous'
-        Assert ($code -notin 0, 3010) "the downgrade to $PreviousName was accepted"
+        $code = Invoke-Installer $installer "downgrade-to-$($name -replace '\W', '')"
+        Assert ($code -notin 0, 3010) "the downgrade to $name was accepted"
         $now = @(Installed)
         Assert ($now.Count -eq 1 -and $now[0].Version -eq $CandidateVersion) "installed after the downgrade attempt: $($now.Version -join ', ')"
         Assert-SameTree $CandidateAppImage $Programs
         Fixture verify $Data $Programs
+    }
+}
+if ($OlderInstaller) { Test-OfficialUpgrade '12a' $OlderInstaller $OlderVersion $OlderName }
+if ($PreviousInstaller) { Test-OfficialUpgrade '12b' $PreviousInstaller $PreviousVersion $PreviousName }
+
+# Beta 2 -> Beta 3 on a real computer asked for a Windows restart: GameOrbit was open in the tray, its
+# jpackage launcher has no window and Restart Manager would not close it. MSIRMSHUTDOWN=1 must make it exit 0.
+if ($PreviousInstaller) {
+    Scenario "13. Upgrade while $PreviousName runs (started as by Start with Windows)" {
+        Reset-Runner
+        Install-OfficialWithData $PreviousInstaller $PreviousVersion $PreviousName
+        $baseline = Get-PendingRenames $Programs
+        Start-InstalledApp 30
+        $code = Invoke-Installer $CandidateInstaller 'previous-running-to-candidate'
+        $pending = Get-PendingRenames $Programs $baseline
+        $after = Get-RunningFrom $Programs
+        Stop-GameOrbit
+        Assert ($code -eq 0) "exit $code (3010 = restart required: the running $PreviousName was not closed)"
+        Assert ($pending.Count -eq 0) "file operations left for the next restart: $($pending -join ', ')"
+        $now = @(Installed)
+        Assert ($now.Count -eq 1 -and $now[0].Version -eq $CandidateVersion) "installed after upgrade: $($now.Version -join ', ')"
+        Assert-SameTree $CandidateAppImage $Programs
+        Fixture verify $Data $Programs
+        Fixture verify-copy $Recovery $Programs
+        Assert-RecoveryCopies 1
+        Assert-StartupKept
+        $Results.Add([pscustomobject]@{ Scenario = "13a. (info) $PreviousName after the upgrade"; Result = 'INFO'; Detail = "GameOrbit processes from the install folder right after the upgrade: $($after.Count) ($PreviousName did not register for restart; Beta 4 and later do)" })
+    }
+}
+
+Scenario "14. Upgrade while $CandidateName runs" {
+    Reset-Runner
+    Assert ((Invoke-Installer $CandidateInstaller 'candidate-for-running') -in 0, 3010) "install failed"
+    Fixture seed $Data $Programs
+    Start-InstalledApp 70   # Windows reopens only an application that ran for at least 60 seconds
+    $before = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
+    $baseline = Get-PendingRenames $Programs
+    $code = Invoke-Installer $NextInstaller 'candidate-running-to-next'
+    $pending = Get-PendingRenames $Programs $baseline
+    Start-Sleep -Seconds 15
+    $after = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
+    Stop-GameOrbit
+    Assert ($code -eq 0) "exit $code (3010 = restart required while $CandidateName was running)"
+    Assert ($pending.Count -eq 0) "file operations left for the next restart: $($pending -join ', ')"
+    $now = @(Installed)
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq $NextVersion) "installed after upgrade: $($now.Version -join ', ')"
+    Assert-SameTree $CandidateAppImage $Programs
+    Fixture verify $Data $Programs
+    $reopened = @($after | Where-Object { $_ -notin $before })
+    $state = if ($after.Count -and -not (Compare-Object $before $after)) { 'kept running (no file it used had to be replaced)' }
+             elseif ($reopened) { "closed and reopened by Restart Manager ($($reopened.Count) new processes)" } else { 'closed, not reopened' }
+    $Results.Add([pscustomobject]@{ Scenario = "14a. (info) running $CandidateName"; Result = 'INFO'; Detail = $state })
+}
+
+# A process Restart Manager may not close (SYSTEM, session 0) holds a program file while GameOrbit is
+# uninstalled. Either it was closed anyway (exit 0, nothing pending) or the restart is requested (3010)
+# with the file operation registered. Exit 0 with a file operation left for a restart would be a
+# suppressed restart and fails.
+Scenario "15. A genuinely required restart is reported, not suppressed" {
+    Reset-Runner
+    Assert ((Invoke-Installer $CandidateInstaller 'candidate-for-held-file') -in 0, 3010) "install failed"
+    Fixture seed $Data $Programs
+    $jar = (Get-ChildItem (Join-Path $Programs 'app') -Filter '*.jar' | Select-Object -First 1).FullName
+    $hold = "`$f = [IO.File]::Open('$($jar -replace "'", "''")', 'Open', 'Read', 'Read'); Start-Sleep -Seconds 900"
+    $task = 'GameOrbitLifecycleHeldFile'
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -EncodedCommand $([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hold)))"
+    Register-ScheduledTask -TaskName $task -Action $action -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) -Force | Out-Null
+    try {
+        Start-ScheduledTask -TaskName $task
+        $held = $false
+        for ($i = 0; $i -lt 60 -and -not $held; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { $s = [IO.File]::Open($jar, 'Open', 'ReadWrite', 'ReadWrite'); $s.Dispose() } catch { $held = $true }
+        }
+        Assert $held "the SYSTEM process did not open $jar"
+        $baseline = Get-PendingRenames $Programs
+        $log = Join-Path $OutDir 'uninstall-held-file.log'
+        $p = Start-Process msiexec.exe -ArgumentList @('/x', (Installed)[0].Code, '/qn', '/norestart', '/l*v', "`"$log`"") -PassThru
+        if (-not $p.WaitForExit(900000)) { $p.Kill(); throw "uninstall did not finish" }
+        $code = $p.ExitCode
+        $pending = Get-PendingRenames $Programs $baseline
+        $stillHeld = (Get-ScheduledTask -TaskName $task).State -eq 'Running'
+        Write-Host "  uninstall with a held file -> exit $code; holder running: $stillHeld; pending: $($pending.Count)"
+        Assert ($code -in 0, 3010) "uninstall failed ($code)"
+        Assert (-not (Installed)) "still installed"
+        if ($code -eq 0) { Assert ($pending.Count -eq 0) "exit 0 with file operations left for the next restart (suppressed restart): $($pending -join ', ')" }
+        else { Assert ($pending.Count -gt 0) "exit 3010 without a pending file operation in $Programs" }
+        Assert (Test-Path (Join-Path $Data 'library.db')) "the data folder was removed"
+        Fixture verify $Data $CandidateAppImage
+        $Results.Add([pscustomobject]@{ Scenario = '15a. (info) held file'; Result = 'INFO'; Detail = "exit $code; holder still running: $stillHeld; file operations pending for the restart: $($pending.Count)" })
+    } finally {
+        Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
     }
 }
 Reset-Runner
