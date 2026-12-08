@@ -1,6 +1,6 @@
 # Arquitetura do GameOrbit
 
-> Estado: Beta 3 (2026-12-04), versão `0.1.0-beta.3` (Gerenciador de Armazenamento somente leitura, §6.2; mantém as proteções de dados da Beta 2: programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópias de recuperação em `%LOCALAPPDATA%\GameOrbit-recovery`; ver `InstallerRecovery` e `scripts/new-installer-resources.ps1`), incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
+> Estado: Beta 4 (2026-12-08), versão `0.1.0-beta.4` (Promoções experimental, §6.3; reconciliação da instalação com as unidades conectadas; formatação de datas, números e BRL independente da JVM, com `jdk.localedata` no runtime; o instalador deixa o Restart Manager fechar um GameOrbit aberto — `MSIRMSHUTDOWN=1` — e `UpdateRestart` o reabre; Gerenciador de Armazenamento somente leitura da Beta 3, §6.2; mantém as proteções de dados da Beta 2: programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópias de recuperação em `%LOCALAPPDATA%\GameOrbit-recovery`; ver `InstallerRecovery` e `scripts/new-installer-resources.ps1`), incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
 > Ordem sugerida de leitura do código: [LEARNING_GUIDE.md](LEARNING_GUIDE.md).
 
 ## 1. Visão geral

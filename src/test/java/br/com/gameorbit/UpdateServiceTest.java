@@ -164,6 +164,45 @@ final class UpdateServiceTest {
     }
 
     @Test
+    void beta3IsOfferedBeta4OnTheExperimentalChannelOnlyAndBeta4IsCurrent() {
+        assertEquals("0.1.0-beta.4", br.com.gameorbit.service.update.AppVersion.CURRENT);
+        assertTrue(VersionComparator.compare("0.1.0-beta.4", "0.1.0-beta.3") > 0);
+        String base = "https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.4/";
+        String payload = """
+                [{
+                  "tag_name": "v0.1.0-beta.4",
+                  "name": "GameOrbit v0.1.0-beta.4",
+                  "prerelease": true,
+                  "draft": false,
+                  "html_url": "https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-beta.4",
+                  "assets": [
+                    {"name": "GameOrbit-0.1.0-beta.4-win-x64.exe", "size": 1000, "browser_download_url": "%1$sGameOrbit-0.1.0-beta.4-win-x64.exe"},
+                    {"name": "GameOrbit-0.1.0-beta.4-portable-win-x64.zip", "size": 1000, "browser_download_url": "%1$sGameOrbit-0.1.0-beta.4-portable-win-x64.zip"},
+                    {"name": "SHA256SUMS.txt", "size": 200, "browser_download_url": "%1$sSHA256SUMS.txt"}
+                  ]
+                }, {
+                  "tag_name": "v0.1.0-beta.3",
+                  "name": "GameOrbit v0.1.0-beta.3",
+                  "prerelease": true,
+                  "draft": false,
+                  "html_url": "https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-beta.3",
+                  "assets": []
+                }]
+                """.formatted(base);
+        Clock fixed = Clock.fixed(Instant.parse("2026-12-08T12:00:00Z"), ZoneOffset.UTC);
+        UpdateService beta3 = new UpdateService("0.1.0-beta.3", (url, etag) -> new UpdateService.TransportResponse(200, payload, ""), fixed);
+        var experimental = beta3.check(UpdateChannel.EXPERIMENTAL, "", true);
+        assertEquals(UpdateService.Status.UPDATE_AVAILABLE, experimental.status());
+        assertEquals("0.1.0-beta.4", experimental.update().orElseThrow().version());
+        var installer = experimental.update().orElseThrow().preferredInstaller().orElseThrow();
+        assertEquals("GameOrbit-0.1.0-beta.4-win-x64.exe", installer.name());
+        assertEquals(UpdateService.Status.UP_TO_DATE, beta3.check(UpdateChannel.STABLE, "", true).status(), "a pre-release is never offered on stable");
+        UpdateService beta4 = new UpdateService(br.com.gameorbit.service.update.AppVersion.CURRENT, (url, etag) -> new UpdateService.TransportResponse(200, payload, ""), fixed);
+        assertEquals(UpdateService.Status.UP_TO_DATE, beta4.check(UpdateChannel.EXPERIMENTAL, "", true).status());
+        assertEquals(UpdateService.Status.UP_TO_DATE, beta4.check(UpdateChannel.STABLE, "", true).status());
+    }
+
+    @Test
     void respectsIgnoredVersionOnAutoCheckAndPersistsPreferences() throws Exception {
         Clock fixed = Clock.fixed(Instant.parse("2026-11-27T12:00:00Z"), ZoneOffset.UTC);
         UpdateService service = new UpdateService("0.1.0-alpha.1",

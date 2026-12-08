@@ -5,7 +5,7 @@
 # GameOrbit
 
 > **Universal Game Library & Playtime Tracker** — *Your entire gaming universe.*  
-> **Status do projeto (Beta):** `v0.1.0-beta.3` — novo Gerenciador de Armazenamento (espaço dos jogos por unidade e plataforma, somente leitura), mantendo as proteções de dados da Beta 2 (programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópia de recuperação verificada antes de cada atualização); ainda em desenvolvimento ativo *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
+> **Status do projeto (Beta):** `v0.1.0-beta.4` — biblioteca sempre de acordo com as unidades conectadas (jogos de SSD/HD removido deixam de aparecer como instalados, sem perder horas nem sessões), página Promoções experimental (sem feed público configurado), datas, números e preços em reais no padrão brasileiro e troca de idioma sem reiniciar; mantém o Gerenciador de Armazenamento da Beta 3 e as proteções de dados da Beta 2 (programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópia de recuperação verificada antes de cada atualização); ainda em desenvolvimento ativo *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
 
 GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudante de TI.
 
@@ -52,7 +52,7 @@ Para gerar e abrir o pacote no mesmo sistema operacional da compilação, execut
 
 ```sh
 mvn clean package
-java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-beta.3.jar
+java -Xms16m -XX:+UseSerialGC -jar target/gameorbit-0.1.0-beta.4.jar
 ```
 
 O aplicativo usa JavaFX Controls 21.0.8 e SQLite JDBC 3.49.1.0. JUnit Jupiter é usado nos testes. O Windows mantém os controles nativos de movimentação, redimensionamento e maximização da janela.
@@ -164,7 +164,7 @@ Para continuar o desenvolvimento, atualize a branch com `git pull --ff-only`, re
   - Jogos da Microsoft Store em `WindowsApps` costumam aparecer "Sem acesso".
   - Rockstar só via Steam/Epic ou cadastro manual.
   - Hard links só são deduplicados dentro da mesma pasta e no NTFS.
-- **Estágio Beta**: o aplicativo está em fase Beta (`v0.1.0-beta.3`): funcionalidades principais completas, mas ainda sujeito a ajustes visuais, de detecção e de comportamento. Não é uma versão estável.
+- **Estágio Beta**: o aplicativo está em fase Beta (`v0.1.0-beta.4`): funcionalidades principais completas, mas ainda sujeito a ajustes visuais, de detecção e de comportamento. Não é uma versão estável.
 - **Assinatura digital no Windows**: o instalador e os executáveis não possuem assinatura digital (pedido à SignPath Foundation recusado; infraestrutura preparada e desativada; as atestações de proveniência do GitHub não substituem a assinatura nem evitam o SmartScreen — consulte [CODE_SIGNING.md](CODE_SIGNING.md)). Alertas de antivírus: [docs/ANTIVIRUS.md](docs/ANTIVIRUS.md).
 - **Runtimes compartilhados e sistema operacional**: jogos em `javaw.exe` sem argumentos diferenciadores podem exigir executável monitorado exclusivo; a detecção automática de lojas e a integração de barra de título visam Windows 10 e 11.
 
@@ -185,10 +185,10 @@ Para gerar o instalador (`.exe`), a versão portátil (`.zip`) e o arquivo `SHA2
 powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
-Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-beta.3`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
+Para gerar uma versão com sufixo de pré-lançamento (como `0.1.0-beta.4`), informe `-ReleaseVersion` (use `-PortableOnly` caso não tenha o WiX Toolset instalado):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-beta.3"
+powershell -ExecutionPolicy Bypass -File .\build-windows.ps1 -ReleaseVersion "0.1.0-beta.4"
 ```
 
 Depois de gerar, confira a integridade com `.\scripts\verify-dist.ps1 -Dist dist -Version <versão>`. As releases oficiais são compiladas pelo workflow `Release build` do GitHub Actions a partir da tag; ele gera instalador, ZIP e `SHA256SUMS.txt` verificados e cria, no máximo, um **rascunho** de release, que só é publicado manualmente pelo mantenedor.
@@ -228,8 +228,8 @@ Este projeto está licenciado sob a [Licença MIT](LICENSE).
 - **Build & Test**:
   ```sh
   mvn -B "-Dgameorbit.uiTest=true" clean verify   # 162 tests
-  .\build-windows.ps1 -ReleaseVersion 0.1.0-beta.3
-  .\scripts\verify-dist.ps1 -Dist dist -Version 0.1.0-beta.3
+  .\build-windows.ps1 -ReleaseVersion 0.1.0-beta.4
+  .\scripts\verify-dist.ps1 -Dist dist -Version 0.1.0-beta.4
   ```
 - **License & Policies**: [MIT License](LICENSE). See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [CODE_SIGNING.md](CODE_SIGNING.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
 

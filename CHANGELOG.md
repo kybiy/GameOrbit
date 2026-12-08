@@ -4,6 +4,10 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] — 2026-12-08
+
+Pré-lançamento. Instalador MSI `0.1.204`, mesmo Upgrade UUID. / Pre-release. MSI `0.1.204`, same Upgrade UUID.
+
 ### Português (Brasil)
 - **Promoções (experimental)**: nova página abaixo de Armazenamento.
   - Mostra preços atuais em reais nas lojas oficiais, o menor preço histórico (com indicador quando o preço atual é o menor) e jogos de PC temporariamente grátis, com data de fim quando informada.
@@ -12,6 +16,7 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - Não mostra loja, preço original ou desconto que a fonte não informa. "Já foi grátis" nunca é apresentado como grátis agora, e sorteios, testes temporários e jogos gratuitos para jogar têm rótulos distintos.
   - Créditos ao GG.deals e ao GamerPower, com os links originais.
   - Nada é carregado antes de abrir a página.
+  - Nenhum feed público vem configurado: as ofertas automáticas ainda não estão disponíveis, e sem feed a página só explica como configurar um.
 - **Correção — jogos de unidade removida**: jogos instalados em um SSD/HD removido ou desconectado não aparecem mais como instalados na biblioteca, na contagem, na Atividade nem no Armazenamento, e o botão Jogar fica desativado para eles. Horas, sessões, favoritos e capas são mantidos, e o jogo volta sozinho quando a unidade é reconectada ou o jogo é reinstalado (inclusive em outra letra ou pasta, sem duplicar).
   - Novo filtro de instalação na biblioteca: Instalados (padrão), Indisponíveis, Desinstalados e Qualquer instalação.
   - A biblioteca é reconciliada ao abrir, ao atualizar e quando uma unidade é conectada/desconectada ou um jogo é instalado/removido no Steam, Epic ou Riot (verificação leve, sem varrer discos).
@@ -27,6 +32,7 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - Na janela mínima, os botões da biblioteca mostram só o ícone, com dica, em vez de texto cortado.
   - Nos Diagnósticos, o tempo médio usa o separador decimal do idioma, e o modo offline aparece como Sim/Não.
   - A frase da tela de abertura segue o idioma escolhido. O idioma automático segue o idioma de exibição do Windows.
+- **Correção — atualizar com o GameOrbit aberto pedia para reiniciar o Windows**: o instalador agora fecha o GameOrbit aberto (inclusive na bandeja) pelo Gerenciador de Reinicialização do Windows. O aplicativo salva e fecha sozinho, e a atualização termina sem reiniciar. A partir desta versão, o Windows reabre o GameOrbit depois de atualizações futuras. Um reinício realmente necessário continua sendo pedido.
 
 ### English (United States)
 - **Deals (experimental)**: new page below Storage.
@@ -36,6 +42,7 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - Store, original price and discount are never invented. A past free price is never shown as free now, and giveaways, temporary trials and free-to-play games are labelled differently.
   - GG.deals and GamerPower are credited with their original links.
   - Nothing loads before the page opens.
+  - No public feed is configured: automatic offers are not available yet, and without a feed the page only explains how to set one up.
 - **Fix — games on a removed drive**: games installed on an SSD/HDD that was removed or disconnected no longer appear as installed in the library, the game count, Activity or Storage, and Play is disabled for them. Hours, sessions, favorites and artwork are kept, and the game returns on its own when the drive is reconnected or the game is reinstalled (also on another drive letter or folder, without duplicates).
   - New installation filter in the library: Installed (default), Unavailable, Uninstalled and Any installation.
   - The library is reconciled on startup, on refresh and when a drive is connected/disconnected or a game is installed/removed in Steam, Epic or Riot (a light check, no disk scanning).
@@ -51,6 +58,7 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
   - At the minimum window size, the library buttons show only their icon, with a tooltip, instead of cut-off text.
   - In Diagnostics, the mean time uses the language's decimal separator, and offline mode shows as Yes/No.
   - The splash screen slogan follows the chosen language. Automatic language follows Windows' display language.
+- **Fix — updating while GameOrbit was open asked for a Windows restart**: the installer now closes a running GameOrbit (also in the tray) through Windows Restart Manager. The app saves and closes on its own, and the update finishes without a restart. From this version on, Windows reopens GameOrbit after future updates. A restart that is genuinely needed is still requested.
 
 ## [0.1.0-beta.3] — 2026-12-04
 
