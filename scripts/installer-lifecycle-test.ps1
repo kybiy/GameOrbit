@@ -544,8 +544,14 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     $expected = [math]::Floor(($installStart - $gameStart) / 1000)
     Assert ($seconds -ge $expected - 12) "tracked playtime $seconds s, expected about $expected s before the installer closed GameOrbit"
     # The installer's recovery copy was taken after the snapshot, while the game was still being tracked.
-    $vc = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-copy-except $Recovery $Expected $running 2>$null
-    Assert ($LASTEXITCODE -eq 0) "the installer's recovery copy differs: $vc"
+    $vc = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-copy-except $Recovery $Expected $running 2>&1 |
+        ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^WARNING:' }
+    $vcCode = $LASTEXITCODE
+    Get-ChildItem $Recovery -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $m = Join-Path $_.FullName 'recovery-manifest.properties'
+        Write-Host "    recovery copy $($_.Name): $(if (Test-Path $m) { (Select-String -Path $m -Pattern '^status=').Line } else { 'no manifest' })"
+    }
+    Assert ($vcCode -eq 0) "the installer's recovery copy differs: $(($vc | Select-Object -Last 6) -join ' | ')"
     Assert-StartupKept
     $shutdown = @($newLines | Select-String 'Shutdown requested by Windows: final checkpoint saved')
     if ($expectShutdownLog) { Assert ($shutdown.Count -ge 1) "no 'final checkpoint saved' in the log: the shutdown routine did not complete" }
