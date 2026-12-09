@@ -46,9 +46,9 @@ GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudan
 - **Perfis de teste isolados**: `GAMEORBIT_DATA_DIR` (ou `-Dgameorbit.dataDir`) abre o GameOrbit com uma pasta de dados separada, com faixa amarela "BUILD DE TESTE". Nunca é ativado numa instalação ou cópia portátil normal.
 
 ### Validação
-- **Testes automatizados**: 367 testes (0 falhas, 0 erros, 1 teste opcional de desempenho ignorado), incluindo testes de interface nos dois idiomas e temas e na janela mínima. Cobertura JaCoCo: 78,6% de linhas, 63,2% de ramos.
+- **Testes automatizados**: 371 testes (0 falhas, 0 erros, 1 teste opcional de desempenho ignorado), incluindo testes de interface nos dois idiomas e temas e na janela mínima. Cobertura JaCoCo: 78,6% de linhas, 63,2% de ramos.
 - **Runtime empacotado conferido**: `jdk.localedata` incluído; datas, números e preços em reais formatados em português pelo próprio runtime do pacote.
-- **Cenários reais do instalador**: LIFECYCLE_PT
+- **Cenários reais do instalador**: 16 cenários no GitHub Actions (Windows Server 2022, instaladores oficiais verificados por SHA-256), todos aprovados: instalação limpa, atualização da Beta 1, Beta 2 e Beta 3, desinstalação preservando dados, reinstalação, downgrade recusado, atualização interrompida com reversão, banco bloqueado com reversão e Beta 1 aberta. Com o GameOrbit aberto: Beta 3 (na bandeja e aberta normalmente) e Beta 2 (na bandeja) com um jogo monitorado — a instalação informa que é necessário reiniciar (código 3010, operações pendentes registradas), nada é fechado à força, o jogo, outros programas e um GameOrbit portátil isolado continuam abertos e o tempo de jogo e os dados são preservados; Beta 4 aberta na bandeja — fecha sozinha, salva o tempo de jogo, a atualização termina sem reiniciar (código 0) e uma segunda abertura não cria instância duplicada; outro programa segurando um arquivo do GameOrbit — não é fechado e o reinício necessário é informado (3010); desinstalação com um processo do sistema segurando um arquivo — não é fechado, reinício informado e os dados ficam. Atualizar da Beta 1 com ela aberta: o desinstalador da própria Beta 1 a fecha normalmente, sem perda de dados. Não coberto automaticamente: cancelar pelo diálogo de arquivos em uso.
 - Validação manual do mantenedor com o pacote portátil de teste.
 
 ### Limitações conhecidas
@@ -99,9 +99,9 @@ GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudan
 - **Isolated test profiles**: `GAMEORBIT_DATA_DIR` (or `-Dgameorbit.dataDir`) opens GameOrbit with a separate data folder and a yellow "TEST BUILD" banner. It is never enabled in a normal installation or portable copy.
 
 ### Validation
-- **Automated tests**: 367 tests (0 failures, 0 errors, 1 optional performance test skipped), including UI tests in both languages and themes and at the minimum window size. JaCoCo coverage: 78.6% of lines, 63.2% of branches.
+- **Automated tests**: 371 tests (0 failures, 0 errors, 1 optional performance test skipped), including UI tests in both languages and themes and at the minimum window size. JaCoCo coverage: 78.6% of lines, 63.2% of branches.
 - **Packaged runtime checked**: `jdk.localedata` included; dates, numbers and Brazilian real prices formatted in Portuguese by the package's own runtime.
-- **Real installer scenarios**: LIFECYCLE_EN
+- **Real installer scenarios**: 16 scenarios on GitHub Actions (Windows Server 2022, official installers verified by SHA-256), all passing: clean install, upgrade from Beta 1, Beta 2 and Beta 3, uninstall keeping data, reinstall, downgrade refused, interrupted upgrade rolled back, locked database rolled back, and Beta 1 running. With GameOrbit open: Beta 3 (in the tray and opened normally) and Beta 2 (in the tray) while tracking a game — the installation reports that a restart is required (exit 3010, pending operations registered), nothing is force-closed, the game, other programs and an isolated portable GameOrbit keep running, and playtime and data are preserved; Beta 4 open in the tray — closes itself, saves playtime, the update finishes without a restart (exit 0) and a second start creates no duplicate instance; another program holding a GameOrbit file — is not closed and the required restart is reported (3010); uninstall with a system process holding a file — not closed, restart reported, data kept. Updating from Beta 1 while it runs: Beta 1's own uninstaller closes it normally, with no data loss. Not covered automatically: cancelling from the files-in-use dialog.
 - Manual validation by the maintainer with the portable test package.
 
 ### Known limitations

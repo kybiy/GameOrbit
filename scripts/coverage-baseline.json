@@ -1,7 +1,7 @@
 ﻿{
     "total":  {
-                  "line":  76.1,
-                  "branch":  60.2
+                  "line":  78.6,
+                  "branch":  63.2
               },
     "components":  {
                        "Backups":  {
@@ -41,16 +41,16 @@
                                             "branch":  80.7
                                         },
                        "InstanceGuard":  {
-                                             "line":  88.2,
-                                             "branch":  87.5
+                                             "line":  91.3,
+                                             "branch":  95.5
                                          },
                        "JavaProcessRules":  {
                                                 "line":  96.9,
                                                 "branch":  81.8
                                             },
                        "Library":  {
-                                       "line":  88,
-                                       "branch":  69.1
+                                       "line":  91.6,
+                                       "branch":  73.7
                                    },
                        "MinecraftLauncherAutomation":  {
                                                            "line":  100,
@@ -65,11 +65,11 @@
                                         "branch":  80.9
                                     },
                        "ProcessMatcher":  {
-                                              "line":  84.3,
-                                              "branch":  73.1
+                                              "line":  83.6,
+                                              "branch":  72.6
                                           },
                        "StartupRegistration":  {
-                                                   "line":  89,
+                                                   "line":  89.1,
                                                    "branch":  84.9
                                                },
                        "UpdateService":  {
