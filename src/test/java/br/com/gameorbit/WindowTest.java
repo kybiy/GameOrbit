@@ -1275,6 +1275,8 @@ final class WindowTest {
 
             fx(() -> {
                 StorageView view = (StorageView) window.root.getCenter();
+                // The wait rendered before reading "not busy": a measurement finishing in between left those rows stale.
+                view.render();
                 snapshot(window.stage.getScene(), "storage-dark-pt");
                 var rows = view.listView().getItems();
                 var byId = new HashMap<String, StorageView.Row>();

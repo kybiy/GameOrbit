@@ -138,8 +138,11 @@ final class DealsWindowTest {
                 assertTrue(labels(window).contains("R$ 24,99"), "BRL formatting in the rows");
                 showRow(window, "Arena Forever"); // back to the top rows
                 assertTrue(labels(window).contains("via GamerPower"));
+                showRow(window, "Moonlit Keep");
                 assertFalse(window.root.lookupAll(".deals-chip-free-to-keep").isEmpty());
+                showRow(window, "Weekend Brawler");
                 assertFalse(window.root.lookupAll(".deals-chip-temporary-free-trial").isEmpty());
+                showRow(window, "Arena Forever");
                 assertFalse(window.root.lookupAll(".deals-chip-free-to-play").isEmpty());
                 assertTrue(window.root.lookupAll(".deals-attribution-link").size() == 2, "GG.deals and GamerPower credited");
                 assertFalse(window.root.lookup(".deals-stale").isVisible());
