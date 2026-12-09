@@ -541,8 +541,8 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     Write-Host "    played: $played"
     Assert ($LASTEXITCODE -eq 0) "no recorded session for the tracked game, or integrity_check failed: $played"
     $seconds = [long](([regex]::Match("$played", 'seconds=(\d+)')).Groups[1].Value)
-    $expected = [math]::Floor(($installStart - $gameStart) / 1000)
-    Assert ($seconds -ge $expected - 12) "tracked playtime $seconds s, expected about $expected s before the installer closed GameOrbit"
+    $expectedSeconds = [math]::Floor(($installStart - $gameStart) / 1000)
+    Assert ($seconds -ge $expectedSeconds - 12) "tracked playtime $seconds s, expected about $expectedSeconds s before the installer closed GameOrbit"
     # The installer's recovery copy was taken after the snapshot, while the game was still being tracked.
     $vc = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-copy-except $Recovery $Expected $running 2>&1 |
         ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^WARNING:' }
@@ -556,7 +556,7 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     $shutdown = @($newLines | Select-String 'Shutdown requested by Windows: final checkpoint saved')
     if ($expectShutdownLog) { Assert ($shutdown.Count -ge 1) "no 'final checkpoint saved' in the log: the shutdown routine did not complete" }
     $relaunched = @($newLines | Select-String 'GameOrbit initialized').Count
-    $Results.Add([pscustomobject]@{ Scenario = "$label (info)"; Result = 'INFO'; Detail = "exit $code; tracked $seconds s of ~$expected s; shutdown logged: $($shutdown.Count); processes after: $($after.Count); started after install: $relaunched" })
+    $Results.Add([pscustomobject]@{ Scenario = "$label (info)"; Result = 'INFO'; Detail = "exit $code; tracked $seconds s of ~$expectedSeconds s; shutdown logged: $($shutdown.Count); processes after: $($after.Count); started after install: $relaunched" })
 }
 
 if ($PreviousInstaller) {
