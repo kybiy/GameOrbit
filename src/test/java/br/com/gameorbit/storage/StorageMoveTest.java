@@ -49,7 +49,7 @@ class StorageMoveTest {
             s.refresh(List.of(game("riot:league_of_legends", "Riot Games", newDir)), false);
             assertTrue(await(s));
             StorageMeasurement m = s.measurements().get("riot:league_of_legends");
-            assertEquals(newDir.toString(), m.installDir(), "measured where the game is now");
+            assertEquals(newDir.toRealPath().toString(), m.installDir(), "measured where the game is now");
             assertEquals(500, m.logicalBytes(), "the stale size of the old folder is not served");
             assertEquals(StorageMeasurement.Status.MEASURED, m.status());
         }

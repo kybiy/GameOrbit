@@ -88,6 +88,15 @@ final class DealsWindowTest {
         w.root.layout();
     }
 
+    /** Scrolls a row into view: only visible rows have cells, and how many fit depends on the screen (CI: 1024x768). */
+    private static void showRow(MainWindow w, String title) {
+        var list = w.dealsView().listView();
+        int index = titles(w).indexOf(title);
+        assertTrue(index >= 0, title + " is listed");
+        list.scrollTo(index);
+        layout(w);
+    }
+
     @Test
     void dealsPageLoadsLazilyFiltersSwitchesLanguageAndThemesAndFitsTheMinimumWindow() throws Exception {
         Library lib = new Library(dir.resolve("library.properties"));
@@ -125,7 +134,9 @@ final class DealsWindowTest {
                 assertEquals(List.of("Arena Forever", "Moonlit Keep", "Mystery Box", "Open Skies", "Weekend Brawler",
                         "Nebula Tactics", "Comet Drift", "Orbit Racer", "Starlit Farm"), titles(window));
                 assertTrue(window.root.lookupAll(".page-title").stream().anyMatch(n -> ((Label) n).getText().equals("Promoções")));
+                showRow(window, "Nebula Tactics");
                 assertTrue(labels(window).contains("R$ 24,99"), "BRL formatting in the rows");
+                showRow(window, "Arena Forever"); // back to the top rows
                 assertTrue(labels(window).contains("via GamerPower"));
                 assertFalse(window.root.lookupAll(".deals-chip-free-to-keep").isEmpty());
                 assertFalse(window.root.lookupAll(".deals-chip-temporary-free-trial").isEmpty());
@@ -160,7 +171,9 @@ final class DealsWindowTest {
                 window.dealsView().searchField().setText("");
                 window.dealsView().sortBox().setValue(DealsQuery.Sort.PRICE_ASC);
                 layout(window);
+                showRow(window, "Nebula Tactics");
                 assertTrue(labels(window).contains("R$ 24,99"), "BRL keeps the Brazilian format in English");
+                showRow(window, "Arena Forever"); // back to the top rows
                 snapshot(window.stage.getScene(), "deals-en-dark");
 
                 lib.settingValue("light", "true");

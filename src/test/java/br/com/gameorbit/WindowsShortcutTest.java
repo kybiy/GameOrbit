@@ -45,7 +45,7 @@ final class WindowsShortcutTest {
 
         WindowsShortcut.Target t = WindowsShortcut.SHELL.resolve(valid);
         assertEquals(WindowsShortcut.Kind.FILE, t.kind());
-        assertEquals(exe.toAbsolutePath().normalize().toString().toLowerCase(), t.path().toString().toLowerCase());
+        assertEquals(exe.toRealPath().toString().toLowerCase(), t.path().toString().toLowerCase());
 
         WindowsShortcut.Target s = WindowsShortcut.SHELL.resolve(stale);
         assertEquals(WindowsShortcut.Kind.FILE, s.kind(), "a target on a missing drive is still reported, never searched for");

@@ -212,7 +212,7 @@ final class InstallReconciliationTest {
     @Test
     void aFailingDriveCheckNeverHidesAGame() throws Exception {
         Library lib = library();
-        lib.reconcile(healthyScan(steam("61", "X", "D:\\X")), drives, shortcuts);
+        lib.reconcile(healthyScan(steam("61", "X", unusedDrive() + "\\X")), drives, shortcuts);
         lib.refreshAvailability(p -> { throw new IllegalStateException("device busy"); }, shortcuts);
         assertEquals(InstallState.INSTALLED, lib.state(lib.get("steam:61")));
     }
@@ -270,7 +270,7 @@ final class InstallReconciliationTest {
     @Test
     void microsoftStoreAndLauncherManagedGamesStayInstalled() throws Exception {
         Library lib = library();
-        Game store = new Game("xbox:solitaire", "Solitaire", "Xbox", "C:\\Program Files\\WindowsApps\\Solitaire_1.0_x64", "",
+        Game store = new Game("xbox:solitaire", "Solitaire", "Xbox", existing(dir, "Solitaire_1.0_x64"), "",
                 "shell:AppsFolder\\Solitaire!App", true, "", 0, false);
         Game launcher = new Game("xbox:cloudonly", "Launcher only", "Xbox", "", "", "ms-xbl-xyz://launch", true, "", 0, false);
         lib.reconcile(healthyScan(store, launcher), drives, shortcuts);
@@ -374,6 +374,14 @@ final class InstallReconciliationTest {
     }
 
     /** A drive letter that is not mounted on this machine, e.g. "Q:". */
+    /**
+     * A Store package folder that exists. Tests must not rely on C:\Program Files\WindowsApps being
+     * unreadable: it is readable for administrators (CI runners), where a missing folder means removed.
+     */
+    static String existing(Path dir, String name) throws java.io.IOException {
+        return Files.createDirectories(dir.resolve("WindowsApps").resolve(name)).toString();
+    }
+
     static String unusedDrive() {
         Set<Character> used = new HashSet<>();
         File[] roots = File.listRoots();
