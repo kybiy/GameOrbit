@@ -89,11 +89,20 @@ public final class GameOrbitApp extends Application {
                 }
                 UpdateRestart.register(isolated);
                 library = new Library(directory.resolve("library.properties"));
+                Path logDir = directory;
                 saveHook = new Thread(() -> {
+                    // Runs when Windows ends the process (sign-out, shutdown, an installer through Restart Manager).
+                    String result;
                     try {
                         library.save();
-                    } catch (java.io.IOException ignored) {
-                        /* periodic checkpoints remain available */
+                        result = "final checkpoint saved";
+                    } catch (java.io.IOException | RuntimeException e) {
+                        result = "final checkpoint failed: " + e.getClass().getSimpleName(); // periodic checkpoints remain
+                    }
+                    try {
+                        new br.com.gameorbit.service.diagnostics.AppLogger(logDir).info("App", "Shutdown requested by Windows: " + result);
+                    } catch (RuntimeException ignored) {
+                        // logging must never block the exit
                     }
                 }, "gameorbit-final-checkpoint");
                 Runtime.getRuntime().addShutdownHook(saveHook);

@@ -38,6 +38,10 @@ public final class LifecycleFixture {
             case "snapshot" -> writeExpected(Path.of(a[1]), Path.of(a[2]), null);
             case "hold-wal" -> holdWal(Path.of(a[1]), Path.of(a[2]), Integer.parseInt(a[3]));
             case "absent" -> absent(Path.of(a[1]), a[2]);
+            // verify-except <data> <expected> <table,...>: everything else must match (tables a running app may change)
+            case "verify-except" -> exit(verify(Path.of(a[1]), Path.of(a[2])).stream()
+                    .filter(name -> !List.of(a[3].split(",")).contains(name.replaceFirst("^table\\.", ""))).toList());
+            case "played" -> played(Path.of(a[1]), a[2], Long.parseLong(a[3]));
             default -> throw new IllegalArgumentException(a[0]);
         }
     }
@@ -75,6 +79,42 @@ public final class LifecycleFixture {
     }
 
     /** Fails if the data folder's database holds that game (used to prove stale GameShelf data was not imported). */
+    /**
+     * played <data> <gameId> <sinceEpochMillis>: prints the seconds recorded for the game in sessions that
+     * started at or after the given time, read from a copy (never writes the data folder). Exit 1 if none.
+     */
+    private static void played(Path data, String gameId, long since) throws Exception {
+        Path tmp = Files.createTempDirectory("gameorbit-played-");
+        try {
+            for (String f : List.of("library.db", "library.db-wal", "library.db-shm")) {
+                if (Files.isRegularFile(data.resolve(f))) Files.copy(data.resolve(f), tmp.resolve(f));
+            }
+            try (var c = DriverManager.getConnection("jdbc:sqlite:" + tmp.resolve("library.db")); var st = c.createStatement()) {
+                String integrity;
+                try (var r = st.executeQuery("PRAGMA integrity_check")) { r.next(); integrity = r.getString(1); }
+                String table = null;
+                try (var r = st.executeQuery("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%session%' ORDER BY name")) { if (r.next()) table = r.getString(1); }
+                if (table == null) { System.out.println("no session table"); System.exit(1); }
+                List<String> cols = new ArrayList<>();
+                try (var r = st.executeQuery("PRAGMA table_info(\"" + table + "\")")) { while (r.next()) cols.add(r.getString("name")); }
+                String game = cols.stream().filter(x -> x.toLowerCase().contains("game")).findFirst().orElseThrow();
+                String start = cols.stream().filter(x -> x.toLowerCase().startsWith("start")).findFirst().orElseThrow();
+                String secs = cols.stream().filter(x -> x.toLowerCase().contains("second") || x.toLowerCase().contains("duration")).findFirst().orElseThrow();
+                try (var ps = c.prepareStatement("SELECT COUNT(*), COALESCE(SUM(\"" + secs + "\"),0) FROM \"" + table + "\" WHERE \"" + game + "\"=? AND \"" + start + "\">=?")) {
+                    ps.setString(1, gameId);
+                    ps.setLong(2, since);
+                    try (var r = ps.executeQuery()) {
+                        r.next();
+                        System.out.println("sessions=" + r.getLong(1) + " seconds=" + r.getLong(2) + " integrity=" + integrity);
+                        if (r.getLong(1) == 0 || !"ok".equals(integrity)) System.exit(1);
+                    }
+                }
+            }
+        } finally {
+            try (var w = Files.walk(tmp)) { for (Path p : w.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); }
+        }
+    }
+
     private static void absent(Path data, String gameId) throws Exception {
         if (!Files.isRegularFile(data.resolve("library.db"))) { System.out.println("OK (no database)"); return; }
         try (var c = DriverManager.getConnection("jdbc:sqlite:" + data.resolve("library.db")); var st = c.createStatement();
@@ -102,6 +142,7 @@ public final class LifecycleFixture {
         lib.settingValue("language", "pt-BR");
         lib.settingValue("accent", "#63b7aa");
         lib.settingValue("startMinimized", "true");
+        lib.settingValue("startup.minimized", "true");   // "Start with Windows" opens in the tray
         lib.settingValue("customSearchDirs", "D:/MoreGames");
         lib.settingValue("cover.steam:620", "lifecycle-cover.png");
         lib.settingValue("minecraft.ownership", "owned-test");

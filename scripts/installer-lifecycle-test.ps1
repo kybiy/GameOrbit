@@ -435,55 +435,125 @@ function Test-OfficialUpgrade([string]$label, [string]$installer, [string]$versi
 if ($OlderInstaller) { Test-OfficialUpgrade '12a' $OlderInstaller $OlderVersion $OlderName }
 if ($PreviousInstaller) { Test-OfficialUpgrade '12b' $PreviousInstaller $PreviousVersion $PreviousName }
 
-# Beta 2 -> Beta 3 on a real computer asked for a Windows restart: GameOrbit was open in the tray, its
-# jpackage launcher has no window and Restart Manager would not close it. MSIRMSHUTDOWN=1 must make it exit 0.
+
+# --- Upgrades while GameOrbit runs (Beta 2 -> Beta 3 on a real computer asked for a Windows restart: GameOrbit
+# was open in the tray and its windowless jpackage launcher kept Restart Manager from closing it). ---
+
+# GameOrbit as "Start with Windows" opens it: the exact Run command line, seeded with startup.minimized=true,
+# so it goes to the tray. Fails if a GameOrbit window is visible.
+function Start-FromRunKey([int]$seconds) {
+    $cmd = (Get-ItemProperty $RunKey -Name GameOrbit).GameOrbit
+    Assert ($cmd -like '*GameOrbit.exe*--startup*') "unexpected Run value: $cmd"
+    Start-Process (Join-Path $Programs 'GameOrbit.exe') -ArgumentList '--startup' | Out-Null
+    Start-Sleep -Seconds $seconds
+    $procs = Get-RunningFrom $Programs
+    Assert ($procs.Count -ge 1) "GameOrbit is not running"
+    $visible = @($procs | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+    Assert ($visible.Count -eq 0) "GameOrbit shows a window; expected only the tray ($($visible.MainWindowTitle -join ', '))"
+}
+
+# A "game" GameOrbit tracks: the seeded custom:1 executable (C:\Games\Test\test.exe), a copy of ping.exe.
+function Start-TrackedGame() {
+    New-Item -ItemType Directory -Force 'C:\Games\Test' | Out-Null
+    Copy-Item "$env:SystemRoot\System32\PING.EXE" 'C:\Games\Test\test.exe' -Force
+    return Start-Process 'C:\Games\Test\test.exe' -ArgumentList '-n', '3000', '127.0.0.1' -WindowStyle Hidden -PassThru
+}
+
+# Unrelated processes that must survive the installation: a console process and a GUI application.
+function Start-Sentinels() {
+    $console = Start-Process powershell.exe -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 1800' -WindowStyle Hidden -PassThru
+    $gui = Start-Process notepad.exe -PassThru
+    return @($console, $gui)
+}
+
+function Assert-NoWindowsRestart([datetime]$since, [int]$code) {
+    Assert ($code -ne 1641) "the installer started a Windows restart (1641)"
+    $restart = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074; StartTime = $since } -ErrorAction SilentlyContinue)
+    Assert ($restart.Count -eq 0) "a restart or shutdown was requested: $($restart[0].Message)"
+}
+
+# Upgrade while GameOrbit runs in the tray after "Start with Windows", with a game being tracked.
+# $expectShutdownLog: the closed version logs its Windows-requested shutdown (Beta 4 and later).
+function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$expectShutdownLog, [bool]$expectRelaunch) {
+    Start-FromRunKey 30
+    $gameStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $game = Start-TrackedGame
+    $sentinels = Start-Sentinels
+    Start-Sleep -Seconds 45   # the game is tracked; a running app is reopened only after 60 s
+    Fixture snapshot $Data $Programs   # everything but the tracked session must survive unchanged
+    $before = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
+    $baseline = Get-PendingRenames $Programs
+    $log = Join-Path $Data 'logs\gameorbit.log'
+    $logBefore = if (Test-Path $log) { (Get-Content $log).Count } else { 0 }
+    $since = Get-Date
+    $installStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    try {
+        $code = Invoke-Installer $installer "$label-running" $extra
+        $pending = Get-PendingRenames $Programs $baseline
+        Start-Sleep -Seconds 20   # Restart Manager reopens registered applications after the installation
+        $after = @(Get-RunningFrom $Programs)
+        $alive = @($sentinels | Where-Object { -not $_.HasExited })
+        $gameAlive = -not $game.HasExited
+    } finally {
+        $sentinels + $game | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() }
+    }
+    $newLines = if (Test-Path $log) { @(Get-Content $log | Select-Object -Skip $logBefore) } else { @() }
+    Assert ($code -eq 0) "exit $code (3010 = restart required: the running GameOrbit was not closed)"
+    Assert-NoWindowsRestart $since $code
+    Assert ($pending.Count -eq 0) "file operations left for the next restart: $($pending -join ', ')"
+    Assert ($alive.Count -eq 2) "an unrelated process was terminated by the installer"
+    Assert $gameAlive "the tracked game was terminated by the installer"
+    Assert (-not (@($after | ForEach-Object ProcessId) | Where-Object { $_ -in $before })) "the previous GameOrbit process kept running"
+    $now = @(Installed)
+    Assert ($now.Count -eq 1 -and $now[0].Version -eq $expectedVersion) "installed after upgrade: $($now.Version -join ', ')"
+    Assert-SameTree $CandidateAppImage $Programs
+
+    # Relaunch: one GameOrbit (launcher + its JVM) at most; a second start must not add an instance.
+    if ($expectRelaunch) {
+        Assert ($after.Count -ge 1) "GameOrbit was not reopened after the upgrade"
+        $extraStart = Start-Process (Join-Path $Programs 'GameOrbit.exe') -PassThru
+        Start-Sleep -Seconds 15
+        $instances = @(Get-RunningFrom $Programs)
+        $launchers = @($instances | Where-Object { $p = $_.ParentProcessId; -not ($instances | Where-Object ProcessId -eq $p) })
+        Assert ($launchers.Count -eq 1) "GameOrbit instances after the relaunch and a second start: $($launchers.Count)"
+        Assert $extraStart.HasExited "the second start did not hand over to the running instance and exit"
+    }
+    Stop-GameOrbit
+
+    # Data: unchanged except the tracked session; SQLite consistent; playtime of the running game kept.
+    $vx = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-except $Data $Expected "session,game" 2>$null
+    Assert ($LASTEXITCODE -eq 0) "data changed beyond the tracked session: $vx"
+    $played = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'custom:1' $gameStart 2>$null
+    Write-Host "    played: $played"
+    Assert ($LASTEXITCODE -eq 0) "no recorded session for the tracked game, or integrity_check failed: $played"
+    $seconds = [long](([regex]::Match("$played", 'seconds=(\d+)')).Groups[1].Value)
+    $expected = [math]::Floor(($installStart - $gameStart) / 1000)
+    Assert ($seconds -ge $expected - 12) "tracked playtime $seconds s, expected about $expected s before the installer closed GameOrbit"
+    Fixture verify-copy $Recovery $Programs
+    Assert-StartupKept
+    $shutdown = @($newLines | Select-String 'Shutdown requested by Windows: final checkpoint saved')
+    if ($expectShutdownLog) { Assert ($shutdown.Count -ge 1) "no 'final checkpoint saved' in the log: the shutdown routine did not complete" }
+    $relaunched = @($newLines | Select-String 'GameOrbit initialized').Count
+    $Results.Add([pscustomobject]@{ Scenario = "$label (info)"; Result = 'INFO'; Detail = "exit $code; tracked $seconds s of ~$expected s; shutdown logged: $($shutdown.Count); processes after: $($after.Count); started after install: $relaunched" })
+}
+
 if ($PreviousInstaller) {
-    Scenario "13. Upgrade while $PreviousName runs (started as by Start with Windows)" {
+    Scenario "13. Upgrade while $PreviousName runs in the tray after Start with Windows, a game being tracked" {
         Reset-Runner
         Install-OfficialWithData $PreviousInstaller $PreviousVersion $PreviousName
-        $baseline = Get-PendingRenames $Programs
-        Start-InstalledApp 30
-        $code = Invoke-Installer $CandidateInstaller 'previous-running-to-candidate'
-        $pending = Get-PendingRenames $Programs $baseline
-        $after = Get-RunningFrom $Programs
-        Stop-GameOrbit
-        Assert ($code -eq 0) "exit $code (3010 = restart required: the running $PreviousName was not closed)"
-        Assert ($pending.Count -eq 0) "file operations left for the next restart: $($pending -join ', ')"
-        $now = @(Installed)
-        Assert ($now.Count -eq 1 -and $now[0].Version -eq $CandidateVersion) "installed after upgrade: $($now.Version -join ', ')"
-        Assert-SameTree $CandidateAppImage $Programs
-        Fixture verify $Data $Programs
-        Fixture verify-copy $Recovery $Programs
-        Assert-RecoveryCopies 1
-        Assert-StartupKept
-        $Results.Add([pscustomobject]@{ Scenario = "13a. (info) $PreviousName after the upgrade"; Result = 'INFO'; Detail = "GameOrbit processes from the install folder right after the upgrade: $($after.Count) ($PreviousName did not register for restart; Beta 4 and later do)" })
+        Test-RunningUpgrade '13' $CandidateInstaller $CandidateVersion @() $false $false
     }
 }
 
-Scenario "14. Upgrade while $CandidateName runs" {
+# REINSTALLMODE=amus makes Windows Installer replace every file even though the next-test build has the same
+# program files, so files in use by the running candidate must really be released.
+Scenario "14. Upgrade while $CandidateName runs in the tray after Start with Windows, a game being tracked" {
     Reset-Runner
     Assert ((Invoke-Installer $CandidateInstaller 'candidate-for-running') -in 0, 3010) "install failed"
     Fixture seed $Data $Programs
-    Start-InstalledApp 70   # Windows reopens only an application that ran for at least 60 seconds
-    $before = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
-    $baseline = Get-PendingRenames $Programs
-    $code = Invoke-Installer $NextInstaller 'candidate-running-to-next'
-    $pending = Get-PendingRenames $Programs $baseline
-    Start-Sleep -Seconds 15
-    $after = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
-    Stop-GameOrbit
-    Assert ($code -eq 0) "exit $code (3010 = restart required while $CandidateName was running)"
-    Assert ($pending.Count -eq 0) "file operations left for the next restart: $($pending -join ', ')"
-    $now = @(Installed)
-    Assert ($now.Count -eq 1 -and $now[0].Version -eq $NextVersion) "installed after upgrade: $($now.Version -join ', ')"
-    Assert-SameTree $CandidateAppImage $Programs
-    Fixture verify $Data $Programs
-    $reopened = @($after | Where-Object { $_ -notin $before })
-    $state = if ($after.Count -and -not (Compare-Object $before $after)) { 'kept running (no file it used had to be replaced)' }
-             elseif ($reopened) { "closed and reopened by Restart Manager ($($reopened.Count) new processes)" } else { 'closed, not reopened' }
-    $Results.Add([pscustomobject]@{ Scenario = "14a. (info) running $CandidateName"; Result = 'INFO'; Detail = $state })
+    Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Programs\GameOrbit.exe`" --startup"
+    Test-RunningUpgrade '14' $NextInstaller $NextVersion @('REINSTALLMODE=amus') $true $true
 }
-
 # A process Restart Manager may not close (SYSTEM, session 0) holds a program file while GameOrbit is
 # uninstalled. Either it was closed anyway (exit 0, nothing pending) or the restart is requested (3010)
 # with the file operation registered. Exit 0 with a file operation left for a restart would be a
