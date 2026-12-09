@@ -38,6 +38,12 @@ public final class LifecycleFixture {
             case "snapshot" -> writeExpected(Path.of(a[1]), Path.of(a[2]), null);
             case "hold-wal" -> holdWal(Path.of(a[1]), Path.of(a[2]), Integer.parseInt(a[3]));
             case "absent" -> absent(Path.of(a[1]), a[2]);
+            // verify-except <data> <expected> <table,...>: everything else must match (tables a running app may change)
+            // Names are tables ("session") or single settings ("setting.update.lastCheck"); a listed setting is
+            // also left out of the whole-table digest of "setting", which is then compared without it.
+            case "verify-except" -> exit(verifyExcept(Path.of(a[1]), Path.of(a[2]), a[3]));
+            case "verify-copy-except" -> exit(verifyExcept(newestVerifiedCopy(Path.of(a[1])).resolve("data"), Path.of(a[2]), a[3]));
+            case "played" -> played(Path.of(a[1]), a[2], Long.parseLong(a[3]));
             default -> throw new IllegalArgumentException(a[0]);
         }
     }
@@ -75,6 +81,42 @@ public final class LifecycleFixture {
     }
 
     /** Fails if the data folder's database holds that game (used to prove stale GameShelf data was not imported). */
+    /**
+     * played <data> <gameId> <sinceEpochMillis>: prints the seconds recorded for the game in sessions that
+     * started at or after the given time, read from a copy (never writes the data folder). Exit 1 if none.
+     */
+    private static void played(Path data, String gameId, long since) throws Exception {
+        Path tmp = Files.createTempDirectory("gameorbit-played-");
+        try {
+            for (String f : List.of("library.db", "library.db-wal", "library.db-shm")) {
+                if (Files.isRegularFile(data.resolve(f))) Files.copy(data.resolve(f), tmp.resolve(f));
+            }
+            try (var c = DriverManager.getConnection("jdbc:sqlite:" + tmp.resolve("library.db")); var st = c.createStatement()) {
+                String integrity;
+                try (var r = st.executeQuery("PRAGMA integrity_check")) { r.next(); integrity = r.getString(1); }
+                String table = null;
+                try (var r = st.executeQuery("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%session%' ORDER BY name")) { if (r.next()) table = r.getString(1); }
+                if (table == null) { System.out.println("no session table"); System.exit(1); }
+                List<String> cols = new ArrayList<>();
+                try (var r = st.executeQuery("PRAGMA table_info(\"" + table + "\")")) { while (r.next()) cols.add(r.getString("name")); }
+                String game = cols.stream().filter(x -> x.toLowerCase().contains("game")).findFirst().orElseThrow();
+                String start = cols.stream().filter(x -> x.toLowerCase().startsWith("start")).findFirst().orElseThrow();
+                String secs = cols.stream().filter(x -> x.toLowerCase().contains("second") || x.toLowerCase().contains("duration")).findFirst().orElseThrow();
+                try (var ps = c.prepareStatement("SELECT COUNT(*), COALESCE(SUM(\"" + secs + "\"),0) FROM \"" + table + "\" WHERE \"" + game + "\"=? AND \"" + start + "\">=?")) {
+                    ps.setString(1, gameId);
+                    ps.setLong(2, since / 1000); // the app stores session times in epoch seconds
+                    try (var r = ps.executeQuery()) {
+                        r.next();
+                        System.out.println("sessions=" + r.getLong(1) + " seconds=" + r.getLong(2) + " integrity=" + integrity);
+                        if (r.getLong(1) == 0 || !"ok".equals(integrity)) System.exit(1);
+                    }
+                }
+            }
+        } finally {
+            try (var w = Files.walk(tmp)) { for (Path p : w.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); }
+        }
+    }
+
     private static void absent(Path data, String gameId) throws Exception {
         if (!Files.isRegularFile(data.resolve("library.db"))) { System.out.println("OK (no database)"); return; }
         try (var c = DriverManager.getConnection("jdbc:sqlite:" + data.resolve("library.db")); var st = c.createStatement();
@@ -97,11 +139,15 @@ public final class LifecycleFixture {
         lib.add(new Game("steam:620", "Portal 2", "Steam", "C:/Games/Portal 2", "", "steam://rungameid/620", true, "", 5400, true));
         lib.add(new Game("minecraft:java", "Minecraft", "Minecraft", "", "", "", true, "", 3600, false));
         lib.add(new Game("custom:1", "Lifecycle Test Game", "Custom", "C:/Games/Test", "C:/Games/Test/test.exe", "", true, "", 120, true));
+        // Added by the user (manual): kept and tracked while its executable exists, which the running-upgrade
+        // scenarios provide. A launcher game like custom:1 is dropped when no launcher reports it.
+        lib.add(new Game("local:lifecycle", "Tracked Test Game", "Local", "C:/Games/Tracked", "C:/Games/Tracked/tracked.exe", "", true, "", 0, false));
         lib.checkpoint(new Session("s1", "steam:620", 1_700_000_000_000L, 1_700_000_900_000L, 900), 900);
         lib.checkpoint(new Session("s2", "minecraft:java", 1_700_001_000_000L, 1_700_001_600_000L, 600), 600);
         lib.settingValue("language", "pt-BR");
         lib.settingValue("accent", "#63b7aa");
         lib.settingValue("startMinimized", "true");
+        lib.settingValue("startup.minimized", "true");   // "Start with Windows" opens in the tray
         lib.settingValue("customSearchDirs", "D:/MoreGames");
         lib.settingValue("cover.steam:620", "lifecycle-cover.png");
         lib.settingValue("minecraft.ownership", "owned-test");
@@ -121,6 +167,25 @@ public final class LifecycleFixture {
         p.setProperty("keyDigest", sha(testKey));
         try (var out = Files.newOutputStream(expected)) { p.store(out, "lifecycle expected digests (no secrets)"); }
         System.out.println("seeded " + p.size() + " digests");
+    }
+
+    private static List<String> verifyExcept(Path data, Path expected, String list) throws Exception {
+        List<String> skip = List.of(list.split(","));
+        List<String> settings = skip.stream().filter(s -> s.startsWith("setting.")).toList();
+        List<String> problems = new ArrayList<>(verify(data, expected).stream()
+                .filter(n -> !skip.contains(n.replaceFirst("^table\\.", "")) && !skip.contains(n)).toList());
+        if (!settings.isEmpty() && problems.remove("table.setting")) {
+            // The table digest includes the skipped settings: compare the set of setting names instead
+            // (each value is still compared through its own setting.* digest above).
+            Properties want = new Properties();
+            try (var in = Files.newInputStream(expected)) { want.load(in); }
+            Properties got = snapshot(data);
+            var wantNames = new TreeMap<>(want).keySet().stream().map(Object::toString).filter(k -> k.startsWith("setting.") && !settings.contains(k)).toList();
+            var gotNames = new TreeMap<>(got).keySet().stream().map(Object::toString).filter(k -> k.startsWith("setting.") && !settings.contains(k)).toList();
+            if (!wantNames.equals(gotNames)) problems.add("setting names: " + gotNames.stream().filter(k -> !wantNames.contains(k)).toList()
+                    + " added, " + wantNames.stream().filter(k -> !gotNames.contains(k)).toList() + " removed");
+        }
+        return problems;
     }
 
     private static List<String> verify(Path data, Path expected) throws Exception {
@@ -155,6 +220,12 @@ public final class LifecycleFixture {
                 }
                 rows.sort(null);
                 p.setProperty("table." + t, rows.size() + ":" + sha(String.join("\n", rows)));
+                if (t.equals("setting")) {
+                    // One digest per setting as well, so a mismatch names the setting (values stay hashed).
+                    try (var r = st.executeQuery("SELECT name, value FROM setting")) {
+                        while (r.next()) p.setProperty("setting." + r.getString(1), sha(String.valueOf(r.getString(2))));
+                    }
+                }
             }
             try (var r = st.executeQuery("PRAGMA integrity_check")) { r.next(); p.setProperty("integrity", r.getString(1)); }
             try (var r = st.executeQuery("PRAGMA user_version")) { r.next(); p.setProperty("schema", r.getString(1)); }

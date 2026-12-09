@@ -225,10 +225,18 @@ final class StorageView extends BorderPane {
         service.removeListener(listener);
     }
 
+    /**
+     * Library games as Storage sees them: an installation on a drive that is not mounted (or confirmed
+     * removed) is not counted, so Storage and the library agree. Nothing is changed in the library.
+     */
+    private List<Game> availableGames() {
+        return app.library.availabilityView();
+    }
+
     /** Reads volumes and manifests off the JavaFX thread; no overlapping refresh while measuring. */
     void refresh(boolean force) {
         if (force && service.busy()) return;
-        List<Game> games = app.library.snapshot();
+        List<Game> games = availableGames();
         refresh.setDisable(true);
         remeasureAll.setDisable(true);
         app.work(() -> {
@@ -267,7 +275,7 @@ final class StorageView extends BorderPane {
         Map<String, StorageMeasurement> ms = service.measurements();
         List<StorageVolume> vols = service.volumes();
         Map<String, Game> games = new HashMap<>();
-        for (Game g : app.library.snapshot()) games.put(g.id(), g);
+        for (Game g : availableGames()) games.put(g.id(), g);
         renderDrives(vols);
         renderBars(vols, games, ms);
         renderRows(games, ms);

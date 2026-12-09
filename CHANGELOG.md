@@ -4,6 +4,62 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] — 2026-12-08
+
+Pré-lançamento. Instalador MSI `0.1.204`, mesmo Upgrade UUID. / Pre-release. MSI `0.1.204`, same Upgrade UUID.
+
+### Português (Brasil)
+- **Promoções (experimental)**: nova página abaixo de Armazenamento.
+  - Mostra preços atuais em reais nas lojas oficiais, o menor preço histórico (com indicador quando o preço atual é o menor) e jogos de PC temporariamente grátis, com data de fim quando informada.
+  - Tem busca, filtros (tudo, preços, grátis agora, menores preços históricos), faixas de preço e ordenação por preço ou nome. A lista é virtualizada.
+  - Lê um feed local do GameOrbit Deals, configurável e preparado para um endereço HTTPS. Mantém a última cópia válida e avisa quando os dados estão desatualizados.
+  - Não mostra loja, preço original ou desconto que a fonte não informa. "Já foi grátis" nunca é apresentado como grátis agora, e sorteios, testes temporários e jogos gratuitos para jogar têm rótulos distintos.
+  - Créditos ao GG.deals e ao GamerPower, com os links originais.
+  - Nada é carregado antes de abrir a página.
+  - Nenhum feed público vem configurado: as ofertas automáticas ainda não estão disponíveis, e sem feed a página só explica como configurar um.
+- **Correção — jogos de unidade removida**: jogos instalados em um SSD/HD removido ou desconectado não aparecem mais como instalados na biblioteca, na contagem, na Atividade nem no Armazenamento, e o botão Jogar fica desativado para eles. Horas, sessões, favoritos e capas são mantidos, e o jogo volta sozinho quando a unidade é reconectada ou o jogo é reinstalado (inclusive em outra letra ou pasta, sem duplicar).
+  - Novo filtro de instalação na biblioteca: Instalados (padrão), Indisponíveis, Desinstalados e Qualquer instalação.
+  - A biblioteca é reconciliada ao abrir, ao atualizar e quando uma unidade é conectada/desconectada ou um jogo é instalado/removido no Steam, Epic ou Riot (verificação leve, sem varrer discos).
+  - Falha de leitura de um launcher ou acesso negado nunca é tratado como desinstalação. Jogos adicionados por atalho (.lnk) são verificados pelo destino do atalho; um atalho de launcher (Steam, Epic, Riot, Store) segue o estado do jogo que abre e nunca prova a instalação sozinho; atalhos nunca são alterados.
+  - Jogos desinstalados ou indisponíveis que nunca foram jogados deixam de aparecer na biblioteca e nos filtros; os que têm tempo de jogo registrado (mesmo uma sessão de poucos segundos) continuam nos filtros Indisponíveis/Desinstalados e nas Estatísticas. Nada é apagado: o registro, o favorito e a capa voltam quando o jogo é reinstalado ou a unidade reconectada.
+  - Uma pasta de jogo removida desde a última varredura (a pasta da biblioteca existe, a do jogo não) já conta como desinstalada na biblioteca e no Armazenamento, sem "Pasta não encontrada"; erro de acesso nunca conta.
+  - Teamfight Tactics instalado à parte em uma unidade ausente não é mais associado à pasta do League of Legends.
+  - O build de teste isolado mostra uma faixa amarela "BUILD DE TESTE" com a pasta de dados em uso.
+- **Correção — tradução e formatação**:
+  - O build portátil agora inclui os dados de idioma do Java. Antes, dias da semana e meses apareciam em inglês nas Estatísticas e nas datas, e números usavam ponto decimal.
+  - Datas, horas, dias, meses e números não dependem mais do formato regional do Windows. Preços em reais seguem sempre o padrão R$ 1.299,90, nos dois idiomas, inclusive nas faixas de preço das Promoções.
+  - Trocar de idioma atualiza na hora a barra da biblioteca: busca, "Buscar capas ausentes", "Adicionar jogo", filtros de plataforma, instalação e ordenação, contagem, caminho e dicas. Também atualiza o status "Preparando biblioteca…".
+  - Na janela mínima, os botões da biblioteca mostram só o ícone, com dica, em vez de texto cortado.
+  - Nos Diagnósticos, o tempo médio usa o separador decimal do idioma, e o modo offline aparece como Sim/Não.
+  - A frase da tela de abertura segue o idioma escolhido. O idioma automático segue o idioma de exibição do Windows.
+- **Correção — atualizar com o GameOrbit aberto pedia para reiniciar o Windows**: o instalador agora pede ao GameOrbit desta instalação (aberto normalmente ou na bandeja) que feche; ele salva o tempo de jogo e a biblioteca e fecha sozinho, e a atualização termina sem reiniciar. Nenhum programa é fechado à força: se outro programa (antivírus, backup) estiver usando um arquivo do GameOrbit, o instalador mostra a lista para fechar e tentar de novo, continuar com reinício ou cancelar, e o reinício necessário é informado. Vale a partir da Beta 4: a Beta 1, a Beta 2 e a Beta 3 não entendem o pedido, então atualizar com uma delas aberta ainda pede reinício (ou feche o GameOrbit antes). O GameOrbit não é reaberto automaticamente depois da atualização.
+
+### English (United States)
+- **Deals (experimental)**: new page below Storage.
+  - Shows current official-store prices in Brazilian reais, the historical low (with a marker when the current price is the low) and temporarily free PC games, with the end date when known.
+  - Includes search, filters (all, prices, free now, historical lows), price ranges and sorting by price or title, in a virtualized list.
+  - Reads a configurable local GameOrbit Deals feed, ready for an HTTPS address. It keeps the last valid copy and warns when the data is out of date.
+  - Store, original price and discount are never invented. A past free price is never shown as free now, and giveaways, temporary trials and free-to-play games are labelled differently.
+  - GG.deals and GamerPower are credited with their original links.
+  - Nothing loads before the page opens.
+  - No public feed is configured: automatic offers are not available yet, and without a feed the page only explains how to set one up.
+- **Fix — games on a removed drive**: games installed on an SSD/HDD that was removed or disconnected no longer appear as installed in the library, the game count, Activity or Storage, and Play is disabled for them. Hours, sessions, favorites and artwork are kept, and the game returns on its own when the drive is reconnected or the game is reinstalled (also on another drive letter or folder, without duplicates).
+  - New installation filter in the library: Installed (default), Unavailable, Uninstalled and Any installation.
+  - The library is reconciled on startup, on refresh and when a drive is connected/disconnected or a game is installed/removed in Steam, Epic or Riot (a light check, no disk scanning).
+  - A launcher read failure or denied access is never treated as an uninstall. Games added from a shortcut (.lnk) are checked through the shortcut's target; a launcher shortcut (Steam, Epic, Riot, Store) follows the state of the game it opens and is never proof of an installation by itself; shortcuts are never changed.
+  - Uninstalled or unavailable games that were never played no longer appear in the library or its filters; those with recorded playtime (even a session of a few seconds) stay in the Unavailable/Uninstalled filters and in Statistics. Nothing is deleted: the record, favorite and artwork return when the game is reinstalled or the drive reconnected.
+  - A game folder removed since the last scan (the library folder exists, the game's does not) already counts as uninstalled in the library and Storage, without "Folder not found"; an access error never counts.
+  - A standalone Teamfight Tactics installation on a missing drive is no longer mapped onto League of Legends' folder.
+  - The isolated test build shows a yellow "TEST BUILD" banner with the data folder in use.
+- **Fix — translation and formatting**:
+  - The portable build now ships Java's locale data. Before, weekdays and months in Statistics and dates showed in English, and numbers used a decimal point.
+  - Dates, times, weekdays, months and numbers no longer depend on Windows' regional format. Brazilian real prices always read R$ 1.299,90 in both languages, including the Deals price ranges.
+  - Switching languages updates the library toolbar right away: search, "Fetch missing covers", "Add game", the platform, installation and sort filters, the count, the breadcrumb and the tooltips. It also updates the "Preparing library…" status.
+  - At the minimum window size, the library buttons show only their icon, with a tooltip, instead of cut-off text.
+  - In Diagnostics, the mean time uses the language's decimal separator, and offline mode shows as Yes/No.
+  - The splash screen slogan follows the chosen language. Automatic language follows Windows' display language.
+- **Fix — updating while GameOrbit was open asked for a Windows restart**: the installer now asks this installation's GameOrbit (open normally or in the tray) to close; it saves playtime and the library and closes on its own, and the update finishes without a restart. No program is force-closed: if another program (an antivirus, a backup tool) uses a GameOrbit file, the installer lists it so you can close it and retry, continue with a restart, or cancel, and the required restart is reported. This works from Beta 4 on: Beta 1, Beta 2 and Beta 3 do not understand the request, so updating while one of them is open still asks for a restart (or close GameOrbit first). GameOrbit is not reopened automatically after the update.
+
 ## [0.1.0-beta.3] — 2026-12-04
 
 Gerenciador de Armazenamento. / Storage Manager. Notas: [`docs/RELEASE_NOTES_v0.1.0-beta.3.md`](docs/RELEASE_NOTES_v0.1.0-beta.3.md). Progresso / progress: [`docs/dev/BETA3_PROGRESS.md`](docs/dev/BETA3_PROGRESS.md).

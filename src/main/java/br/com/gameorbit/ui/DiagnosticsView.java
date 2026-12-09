@@ -394,8 +394,8 @@ public final class DiagnosticsView extends ScrollPane {
         processValue(procPanel, "diag.card.monitor", i18n.t(procs.monitorActive() ? "diag.monitor.active" : "diag.monitor.unavailable"));
         processValue(procPanel, "diag.processes.interval", procs.intervalSeconds() + " " + i18n.t("unit.second.short"));
         processValue(procPanel, "diag.processes.lastPoll", procs.lastPollAt() == null ? "—" : i18n.formatTimeWithSeconds(procs.lastPollAt()));
-        processValue(procPanel, "diag.scanMs", String.format("%.2f ms", procs.meanScanMillis()));
-        processValue(procPanel, "settings.offline", Boolean.toString(procs.offline()));
+        processValue(procPanel, "diag.scanMs", i18n.formatDecimal(procs.meanScanMillis(), 2) + " ms");
+        processValue(procPanel, "settings.offline", i18n.t(procs.offline() ? "common.yes" : "common.no"));
         processValue(procPanel, "diag.processes.scanned", i18n.formatInt(procs.processesScanned()));
         processValue(procPanel, "diag.processes.recovered", i18n.formatInt(procs.recoveredRestricted()));
         processValue(procPanel, "diag.processes.accessErrors", i18n.formatInt(procs.accessErrors()));

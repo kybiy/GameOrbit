@@ -21,6 +21,8 @@ final class LibraryView extends VBox {
     private final Button missingArt, scan, grid, list, add;
     private final ComboBox<String> platform = new ComboBox<>();
     private final ComboBox<String> sort = new ComboBox<>();
+    /** Installed (default), unavailable, uninstalled or any: the library keeps every game it has seen. */
+    private final ComboBox<String> install = new ComboBox<>();
     private final ListView<List<Game>> rows = new ListView<>() {
         @Override protected Skin<?> createDefaultSkin() { return new RowsSkin(this); }
     };
@@ -45,6 +47,9 @@ final class LibraryView extends VBox {
     private boolean pendingWave = true;
 
     private boolean listMode, updatingFilters;
+    private HBox head;
+    /** Width of the two text buttons with their labels, measured while they show them (-1: not yet). */
+    private double fullButtonsWidth = -1;
     private int columns;
     private double cardWidth;
 
@@ -56,7 +61,9 @@ final class LibraryView extends VBox {
         missingArt = button(app.i18n.t("actions.art.fetchMissing"), "refresh", "quiet", app.actions::fetchMissingCovers);
         scan = tool(app.i18n.t("library.scan.tooltip"), "refresh", app::scan);
         add = button(app.i18n.t("library.add"), "add", "primary", () -> app.actions.add(null));
-        HBox head = row(9, heading, spring(), missingArt, scan, add);
+        head = row(9, heading, spring(), missingArt, scan, add);
+        // Narrow windows (or longer translations): the two text buttons become icons before the title is cut.
+        head.widthProperty().addListener((o, a, b) -> fitHeader());
 
         search.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -70,14 +77,14 @@ final class LibraryView extends VBox {
         switcher.getStyleClass().add("switcher");
         HBox searchRow = row(12, input, switcher);
 
-        populateFilters(0, 0);
-        FlowPane filters = new FlowPane(8, 6, platform, sort);
+        populateFilters(0, 0, 0);
+        FlowPane filters = new FlowPane(8, 6, platform, install, sort);
         filters.setAlignment(Pos.CENTER_LEFT);
 
         search.textProperty().addListener((o, a, b) -> {
             if (!updatingFilters && !Objects.equals(a, b)) refresh();
         });
-        for (var f : List.of(platform, sort)) {
+        for (var f : List.of(platform, install, sort)) {
             f.setOnAction(e -> {
                 if (!updatingFilters) {
                     pendingWave = true;
@@ -108,13 +115,21 @@ final class LibraryView extends VBox {
         updateModeButtons();
     }
 
-    private void populateFilters(int platIdx, int sortIdx) {
+    private void populateFilters(int platIdx, int installIdx, int sortIdx) {
         updatingFilters = true;
         try {
             platform.getItems().clear();
             platform.getItems().add(app.i18n.t("library.filter.platform.all"));
             for (String p : MainWindow.PLATFORMS) platform.getItems().add(app.i18n.platformName(p));
             platform.getSelectionModel().select(Math.clamp(platIdx, 0, platform.getItems().size() - 1));
+
+            install.getItems().setAll(
+                    app.i18n.t("library.filter.install.installed"),
+                    app.i18n.t("library.filter.install.unavailable"),
+                    app.i18n.t("library.filter.install.notInstalled"),
+                    app.i18n.t("library.filter.install.all")
+            );
+            install.getSelectionModel().select(Math.clamp(installIdx, 0, install.getItems().size() - 1));
 
             sort.getItems().setAll(
                     app.i18n.t("library.sort.name"),
@@ -128,9 +143,43 @@ final class LibraryView extends VBox {
         }
     }
 
+    /** Icon-only header buttons when the title and both labels do not fit; labels again when they do. */
+    void fitHeader() {
+        if (head == null || head.getWidth() <= 0) return;
+        boolean compact = add.getContentDisplay() == ContentDisplay.GRAPHIC_ONLY;
+        if (!compact) {
+            double measured = missingArt.prefWidth(-1) + add.prefWidth(-1);
+            if (measured <= 0) return; // not skinned yet
+            fullButtonsWidth = measured;
+        }
+        if (fullButtonsWidth < 0) return;
+        Insets in = head.getInsets();
+        double need = heading.prefWidth(-1) + fullButtonsWidth + scan.prefWidth(-1) + head.getSpacing() * 4 + in.getLeft() + in.getRight();
+        boolean shouldCompact = need > head.getWidth();
+        if (shouldCompact != compact) {
+            ContentDisplay d = shouldCompact ? ContentDisplay.GRAPHIC_ONLY : ContentDisplay.LEFT;
+            missingArt.setContentDisplay(d);
+            add.setContentDisplay(d);
+        }
+    }
+
+    boolean compactHeader() {
+        return add.getContentDisplay() == ContentDisplay.GRAPHIC_ONLY;
+    }
+
     private void applyStaticTexts() {
         search.setPromptText(app.i18n.t("library.search.placeholder"));
         search.setAccessibleText(app.i18n.t("library.search.accessible"));
+        // New labels: measure them again with text shown (the language may be longer or shorter).
+        missingArt.setContentDisplay(ContentDisplay.LEFT);
+        add.setContentDisplay(ContentDisplay.LEFT);
+        fullButtonsWidth = -1;
+        missingArt.setTooltip(new Tooltip(app.i18n.t("actions.art.fetchMissing")));
+        add.setTooltip(new Tooltip(app.i18n.t("library.add")));
+        if (head != null) javafx.application.Platform.runLater(() -> {
+            head.applyCss();
+            fitHeader();
+        });
         missingArt.setText(app.i18n.t("actions.art.fetchMissing"));
         scan.setTooltip(new Tooltip(app.i18n.t("library.scan.tooltip")));
         scan.setAccessibleText(app.i18n.t("library.scan.tooltip"));
@@ -141,6 +190,7 @@ final class LibraryView extends VBox {
         list.setAccessibleText(app.i18n.t("library.view.list"));
         platform.setAccessibleText(app.i18n.t("library.filter.platform.accessible"));
         sort.setAccessibleText(app.i18n.t("library.sort.accessible"));
+        install.setAccessibleText(app.i18n.t("library.filter.install.accessible"));
     }
 
     int shownCount() {
@@ -148,7 +198,7 @@ final class LibraryView extends VBox {
     }
 
     int filterControlCount() {
-        return 2; // platform + sort (no installation filter exposed)
+        return 3; // platform, installation, sort
     }
 
     long currentWaveId() {
@@ -209,8 +259,9 @@ final class LibraryView extends VBox {
 
     void refreshLanguage() {
         int platIdx = platform.getSelectionModel().getSelectedIndex();
+        int installIdx = install.getSelectionModel().getSelectedIndex();
         int sortIdx = sort.getSelectionModel().getSelectedIndex();
-        populateFilters(platIdx, sortIdx);
+        populateFilters(platIdx, installIdx, sortIdx);
         applyStaticTexts();
         updateHeading();
         lastEmpty = "";
@@ -236,6 +287,7 @@ final class LibraryView extends VBox {
             updatingFilters = true;
             try {
                 platform.getSelectionModel().select(idx >= 0 ? idx + 1 : 0);
+                install.getSelectionModel().select(0);
                 search.clear();
             } finally {
                 updatingFilters = false;
@@ -273,8 +325,15 @@ final class LibraryView extends VBox {
 
     private void refresh(boolean allowWave) {
         if (section == null) return;
-        List<Game> all = app.library.snapshot();
-        List<Game> installedAll = all.stream().filter(Game::installed).toList();
+        // Games that are gone and were never played are not shown anywhere (their records stay).
+        List<Game> all = app.library.snapshot().stream().filter(app.library::listed).toList();
+        List<Game> installedAll = all.stream().filter(g -> app.library.state(g).available()).toList();
+        int installIdx = Math.max(0, install.getSelectionModel().getSelectedIndex());
+        List<Game> pool = installIdx == 0 ? installedAll : all.stream().filter(g -> switch (installIdx) {
+            case 1 -> app.library.state(g) == InstallState.UNAVAILABLE;
+            case 2 -> app.library.state(g) == InstallState.NOT_INSTALLED;
+            default -> true;
+        }).toList();
         Map<String, Long> last = new HashMap<>();
         if (section.kind() == Page.Kind.RECENT || sort.getSelectionModel().getSelectedIndex() == 2)
             app.library.history(null).forEach(s -> last.merge(s.gameId(), s.end(), Math::max));
@@ -297,7 +356,7 @@ final class LibraryView extends VBox {
                 : null;
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
 
-        List<Game> result = installedAll.stream()
+        List<Game> result = pool.stream()
                 .filter(g -> g.name().toLowerCase(Locale.ROOT).contains(query))
                 .filter(g -> canonicalPlatformFilter == null || g.platform().equals(canonicalPlatformFilter))
                 .filter(g -> section.kind() != Page.Kind.FAVORITES || g.favorite())
@@ -310,7 +369,7 @@ final class LibraryView extends VBox {
         count.setText(app.i18n.t(countKey, app.i18n.formatInt(result.size()), platform.getValue()));
 
         if (result.isEmpty()) {
-            String state = installedAll.isEmpty() ? "library" : query.isEmpty() ? emptyState(section) : "filter";
+            String state = installedAll.isEmpty() && installIdx == 0 ? "library" : query.isEmpty() ? emptyState(section) : "filter";
             if (!lastEmpty.equals(state)) {
                 body.getChildren().setAll(empty(state));
                 lastEmpty = state;
@@ -517,12 +576,14 @@ final class LibraryView extends VBox {
         }
 
         TileStatus live = new TileStatus(g.id(), meta, status, play, listMode, platformText);
+        live.frame = frame;
+        live.tile = tile;
+        live.accessible = g.name() + " · " + platformText + (g.favorite() ? " · " + app.i18n.t("a11y.favorite") : "");
         tile.setUserData(live);
-        live.update();
         tile.getStyleClass().add("game-tile");
         tile.setFocusTraversable(true);
         tile.setAccessibleRole(javafx.scene.AccessibleRole.BUTTON);
-        tile.setAccessibleText(g.name() + " · " + platformText + (g.favorite() ? " · " + app.i18n.t("a11y.favorite") : ""));
+        live.update();
         tile.setAccessibleHelp(app.i18n.t("a11y.tile.help"));
         tile.setOnKeyPressed(e -> {
             if (e.getTarget()==tile && (e.getCode()==KeyCode.ENTER || e.getCode()==KeyCode.SPACE)) {
@@ -555,6 +616,9 @@ final class LibraryView extends VBox {
         final boolean list;
         long minute = -1;
         Boolean running;
+        InstallState shownState;
+        Node frame, tile;
+        String accessible = "";
 
         TileStatus(String id, Label time, Label status, Button play, boolean list, String platform) {
             this.id = id;
@@ -574,17 +638,37 @@ final class LibraryView extends VBox {
                 time.setText(platform + (minute == 0 ? "" : "   ·   " + app.i18n.formatDurationShort(game.seconds())));
             }
             boolean now = active.contains(id);
-            if (running != null && now == running) return;
+            InstallState state = app.library.state(game);
+            if (running != null && now == running && state == shownState) return;
             running = now;
-            play.setDisable(now || !game.installed());
+            shownState = state;
+            // A confirmed unavailable or removed installation is never offered as playable.
+            play.setDisable(now || !state.available());
+            if (frame != null) frame.setOpacity(state.available() || now ? 1.0 : 0.55);
+            String stateKey = switch (state) {
+                case UNAVAILABLE -> "library.tile.unavailable";
+                case NOT_INSTALLED -> "library.tile.notInstalled";
+                case UNKNOWN -> "library.tile.unverified";
+                case INSTALLED -> "library.tile.installed";
+            };
+            String tip = switch (state) {
+                case UNAVAILABLE -> app.i18n.t("library.tile.unavailable.tip");
+                case UNKNOWN -> app.i18n.t("library.tile.unverified.tip");
+                default -> null;
+            };
+            status.setTooltip(now || tip == null ? null : new Tooltip(tip));
             if (list) {
-                status.setText(app.i18n.t(now ? "library.tile.running" : "library.tile.installed"));
+                status.setText(app.i18n.t(now ? "library.tile.running" : stateKey));
                 status.getStyleClass().setAll("label", now ? "live" : "muted");
             } else {
-                status.setText(app.i18n.t("library.tile.playing"));
-                status.setManaged(now);
-                status.setVisible(now);
+                boolean badge = now || state != InstallState.INSTALLED;
+                status.setText(app.i18n.t(now ? "library.tile.playing" : stateKey));
+                status.getStyleClass().setAll("label", now || !badge ? "running-badge" : "state-badge");
+                status.setManaged(badge);
+                status.setVisible(badge);
             }
+            if (tile != null) tile.setAccessibleText(accessible
+                    + (state == InstallState.INSTALLED || now ? "" : " · " + app.i18n.t(stateKey)));
         }
     }
 }

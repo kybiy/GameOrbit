@@ -60,7 +60,7 @@ final class GameActions {
 
     ContextMenu menu(Game g) {
         MenuItem play = item(app.i18n.t("actions.menu.play"), () -> launch(g));
-        play.setDisable(!g.installed() || app.tracker.sessions().containsKey(g.id()));
+        play.setDisable(!app.library.state(g).available() || app.tracker.sessions().containsKey(g.id()));
         var menu = new ContextMenu(
                 play,
                 item(app.i18n.t("actions.menu.details"), () -> app.details(g)),
@@ -113,6 +113,12 @@ final class GameActions {
             message(GameOrbitDialog.Kind.WARNING,
                     app.i18n.t("launcher.err.dialogTitle", g.name()),
                     app.i18n.t("launcher.err.notInstalled"));
+            return;
+        }
+        if (app.library.state(g) == InstallState.UNAVAILABLE || app.library.state(g) == InstallState.NOT_INSTALLED) {
+            message(GameOrbitDialog.Kind.WARNING,
+                    app.i18n.t("launcher.err.dialogTitle", g.name()),
+                    app.i18n.t(app.library.state(g) == InstallState.UNAVAILABLE ? "launcher.err.unavailable" : "launcher.err.notInstalled"));
             return;
         }
         String args = app.library.setting("args." + g.id(), "");
@@ -368,6 +374,7 @@ final class GameActions {
 
     void fetchMissingCovers() {
         List<Game> missing = app.library.snapshot().stream()
+                .filter(app.library::listed)
                 .filter(g -> app.library.setting("cover." + g.id(), "").isBlank()
                         && !app.art.hasCachedOrCustom(g, Artwork.Kind.COVER, ""))
                 .toList();
