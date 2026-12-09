@@ -574,6 +574,8 @@ Scenario "14. Upgrade while $CandidateName runs in the tray after Start with Win
     Assert ((Invoke-Installer $CandidateInstaller 'candidate-for-running') -in 0, 3010) "install failed"
     Fixture seed $Data $Programs
     Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Programs\GameOrbit.exe`" --startup"
+    New-Item $ApprovedKey -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty $ApprovedKey -Name GameOrbit -Value $Disabled -Type Binary   # turned off in Task Manager, as in 13
     Test-RunningUpgrade '14' $NextInstaller $NextVersion @('REINSTALLMODE=amus') $true $true
 }
 # A process Restart Manager may not close (SYSTEM, session 0) holds a program file while GameOrbit is
