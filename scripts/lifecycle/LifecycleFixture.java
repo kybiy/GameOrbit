@@ -39,8 +39,10 @@ public final class LifecycleFixture {
             case "hold-wal" -> holdWal(Path.of(a[1]), Path.of(a[2]), Integer.parseInt(a[3]));
             case "absent" -> absent(Path.of(a[1]), a[2]);
             // verify-except <data> <expected> <table,...>: everything else must match (tables a running app may change)
-            case "verify-except" -> exit(verify(Path.of(a[1]), Path.of(a[2])).stream()
-                    .filter(name -> !List.of(a[3].split(",")).contains(name.replaceFirst("^table\\.", ""))).toList());
+            // Names are tables ("session") or single settings ("setting.update.lastCheck"); a listed setting is
+            // also left out of the whole-table digest of "setting", which is then compared without it.
+            case "verify-except" -> exit(verifyExcept(Path.of(a[1]), Path.of(a[2]), a[3]));
+            case "verify-copy-except" -> exit(verifyExcept(newestVerifiedCopy(Path.of(a[1])).resolve("data"), Path.of(a[2]), a[3]));
             case "played" -> played(Path.of(a[1]), a[2], Long.parseLong(a[3]));
             default -> throw new IllegalArgumentException(a[0]);
         }
@@ -165,6 +167,25 @@ public final class LifecycleFixture {
         p.setProperty("keyDigest", sha(testKey));
         try (var out = Files.newOutputStream(expected)) { p.store(out, "lifecycle expected digests (no secrets)"); }
         System.out.println("seeded " + p.size() + " digests");
+    }
+
+    private static List<String> verifyExcept(Path data, Path expected, String list) throws Exception {
+        List<String> skip = List.of(list.split(","));
+        List<String> settings = skip.stream().filter(s -> s.startsWith("setting.")).toList();
+        List<String> problems = new ArrayList<>(verify(data, expected).stream()
+                .filter(n -> !skip.contains(n.replaceFirst("^table\\.", "")) && !skip.contains(n)).toList());
+        if (!settings.isEmpty() && problems.remove("table.setting")) {
+            // The table digest includes the skipped settings: compare the set of setting names instead
+            // (each value is still compared through its own setting.* digest above).
+            Properties want = new Properties();
+            try (var in = Files.newInputStream(expected)) { want.load(in); }
+            Properties got = snapshot(data);
+            var wantNames = new TreeMap<>(want).keySet().stream().map(Object::toString).filter(k -> k.startsWith("setting.") && !settings.contains(k)).toList();
+            var gotNames = new TreeMap<>(got).keySet().stream().map(Object::toString).filter(k -> k.startsWith("setting.") && !settings.contains(k)).toList();
+            if (!wantNames.equals(gotNames)) problems.add("setting names: " + gotNames.stream().filter(k -> !wantNames.contains(k)).toList()
+                    + " added, " + wantNames.stream().filter(k -> !gotNames.contains(k)).toList() + " removed");
+        }
+        return problems;
     }
 
     private static List<String> verify(Path data, Path expected) throws Exception {

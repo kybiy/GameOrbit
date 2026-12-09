@@ -532,7 +532,10 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     Stop-GameOrbit
 
     # Data: unchanged except the tracked session; SQLite consistent; playtime of the running game kept.
-    $vx = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-except $Data $Expected "session,game" 2>$null
+    # Allowed to change while GameOrbit runs: the tracked session and the game's total, and the time of the
+    # last update check (written by the app itself). Everything else, every other setting included, must match.
+    $running = 'session,game,setting.update.lastCheck'
+    $vx = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-except $Data $Expected $running 2>$null
     Assert ($LASTEXITCODE -eq 0) "data changed beyond the tracked session: $vx"
     $played = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
     Write-Host "    played: $played"
@@ -540,7 +543,9 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     $seconds = [long](([regex]::Match("$played", 'seconds=(\d+)')).Groups[1].Value)
     $expected = [math]::Floor(($installStart - $gameStart) / 1000)
     Assert ($seconds -ge $expected - 12) "tracked playtime $seconds s, expected about $expected s before the installer closed GameOrbit"
-    Fixture verify-copy $Recovery $Programs
+    # The installer's recovery copy was taken after the snapshot, while the game was still being tracked.
+    $vc = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-copy-except $Recovery $Expected $running 2>$null
+    Assert ($LASTEXITCODE -eq 0) "the installer's recovery copy differs: $vc"
     Assert-StartupKept
     $shutdown = @($newLines | Select-String 'Shutdown requested by Windows: final checkpoint saved')
     if ($expectShutdownLog) { Assert ($shutdown.Count -ge 1) "no 'final checkpoint saved' in the log: the shutdown routine did not complete" }
