@@ -91,13 +91,13 @@ if ($folderProps.Count -gt 0) {
 }
 "Linhas WixRemoveFolderEx: $($folderProps -join ', ')"
 # Files in use: no forced shutdown. MSIRMSHUTDOWN (1 or 2 force-close programs holding files) must be
-# absent; Restart Manager only detects (DisableShutdown); GameOrbitCloseForUpdate asks GameOrbit itself
+# absent; Restart Manager is not used (Disable); GameOrbitCloseForUpdate asks GameOrbit itself
 # to close before InstallValidate checks files in use.
 $rmShutdown = @(Query "SELECT Value FROM Property WHERE Property='MSIRMSHUTDOWN'" 1 | Where-Object { $_ })   # COM calls emit empty values in PowerShell 7
 $rmControl = @(Query "SELECT Value FROM Property WHERE Property='MSIRESTARTMANAGERCONTROL'" 1 | Where-Object { $_ })
 "MSIRMSHUTDOWN: $(if ($rmShutdown) { $rmShutdown -join ',' } else { '(ausente)' }); MSIRESTARTMANAGERCONTROL: $($rmControl -join ',')"
 if ($rmShutdown) { $problems += "MSIRMSHUTDOWN presente ($($rmShutdown -join ',')): fecharia à força outros programas" }
-if (($rmControl -join ',') -ne 'DisableShutdown') { $problems += "MSIRESTARTMANAGERCONTROL diferente de DisableShutdown" }
+if (($rmControl -join ',') -ne 'Disable') { $problems += "MSIRESTARTMANAGERCONTROL diferente de Disable (o Restart Manager fecharia outros programas na instalação silenciosa)" }
 if (-not ($seq['GameOrbitCloseForUpdate'] -and $seq['GameOrbitCloseForUpdate'] -lt $seq['InstallValidate'])) { $problems += "GameOrbitCloseForUpdate ausente ou depois de InstallValidate" }
 $closeCa = @(Query "SELECT Target FROM CustomAction WHERE Action='GameOrbitCloseForUpdate'" 1 | Where-Object { $_ }) -join ''
 $closeScript = @(Query "SELECT Value FROM Property WHERE Property='GAMEORBIT_CLOSE_SCRIPT'" 1 | Where-Object { $_ }) -join ''

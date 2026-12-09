@@ -36,10 +36,11 @@ GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudan
 - **Barra da biblioteca responsiva**: na janela mínima, os botões mostram só o ícone, com dica, em vez de texto cortado.
 - A frase da tela de abertura segue o idioma escolhido, e o idioma automático segue o idioma de exibição do Windows.
 
-### Atualização sem reiniciar o Windows
+### Atualização com o GameOrbit aberto
 - Na atualização da Beta 2 para a Beta 3, o instalador pedia para reiniciar o Windows quando o GameOrbit estava aberto (por exemplo, na bandeja depois de "Iniciar com o Windows"). A causa era o GameOrbit: o processo do launcher não tem janela, e o Gerenciador de Reinicialização do Windows não o fechava.
-- Agora o instalador fecha o GameOrbit aberto: o aplicativo salva e fecha sozinho, e a atualização termina sem reiniciar. Se um arquivo estiver preso por algo que não pode ser fechado, o reinício continua sendo pedido.
-- A partir desta versão, o Windows reabre o GameOrbit depois de atualizações futuras. Ao atualizar a partir da Beta 3, abra o GameOrbit de novo depois da instalação.
+- Agora o instalador pede ao GameOrbit desta instalação que feche: ele salva o tempo de jogo e a biblioteca e fecha sozinho, e a atualização termina sem reiniciar. Jogos e outros programas abertos não são afetados.
+- Nenhum programa é fechado à força. Se outro programa (antivírus, backup) estiver usando um arquivo do GameOrbit, o instalador permite fechá-lo e tentar de novo, continuar com reinício ou cancelar; o reinício necessário é sempre informado.
+- Isso vale a partir da Beta 4. Ao atualizar a partir da Beta 1, Beta 2 ou Beta 3 com o GameOrbit aberto, feche-o antes; se ele continuar aberto, a instalação pede reinício do Windows, sem perder dados.
 
 ### Para desenvolvedores
 - **Perfis de teste isolados**: `GAMEORBIT_DATA_DIR` (ou `-Dgameorbit.dataDir`) abre o GameOrbit com uma pasta de dados separada, com faixa amarela "BUILD DE TESTE". Nunca é ativado numa instalação ou cópia portátil normal.
@@ -52,7 +53,8 @@ GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudan
 
 ### Limitações conhecidas
 - As Promoções não trazem ofertas automáticas: é preciso configurar um feed local ou HTTPS.
-- Ao atualizar a partir da Beta 3 com o GameOrbit aberto, ele é fechado e não é reaberto automaticamente (a Beta 3 não se registrava para isso).
+- Atualizar a partir da Beta 1, Beta 2 ou Beta 3 com o GameOrbit aberto pede reinício do Windows: essas versões não entendem o pedido de fechamento. Feche o GameOrbit antes de instalar.
+- Depois de uma atualização, o GameOrbit não é reaberto automaticamente.
 - Na barra lateral, "Xbox / Microsoft Store" aparece cortado na largura padrão.
 - Algumas notas técnicas do Diagnóstico e do registro de capas continuam em inglês.
 - Os executáveis continuam **sem assinatura digital**; o SmartScreen pode exibir um aviso. Confira os arquivos com `SHA256SUMS.txt` e as atestações de proveniência do GitHub, que comprovam a origem do build mas **não substituem** uma assinatura Authenticode.
@@ -87,10 +89,11 @@ GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudan
 - **Responsive library toolbar**: at the minimum window size, the buttons show only their icon, with a tooltip, instead of cut-off text.
 - The splash screen slogan follows the chosen language, and automatic language follows Windows' display language.
 
-### Updating without a Windows restart
+### Updating while GameOrbit is open
 - When updating from Beta 2 to Beta 3, the installer asked for a Windows restart if GameOrbit was open (for example, in the tray after "Start with Windows"). GameOrbit was the cause: its launcher process has no window, and Windows Restart Manager did not close it.
-- The installer now closes a running GameOrbit: the app saves and closes on its own, and the update finishes without a restart. If a file is held by something that cannot be closed, a restart is still requested.
-- From this version on, Windows reopens GameOrbit after future updates. When updating from Beta 3, open GameOrbit again after installing.
+- The installer now asks this installation's GameOrbit to close: it saves playtime and the library and closes on its own, and the update finishes without a restart. Games and other open programs are not affected.
+- No program is force-closed. If another program (an antivirus, a backup tool) uses a GameOrbit file, the installer lets you close it and retry, continue with a restart, or cancel; a required restart is always reported.
+- This works from Beta 4 on. When updating from Beta 1, Beta 2 or Beta 3 with GameOrbit open, close it first; if it stays open, the installation asks for a Windows restart, without losing data.
 
 ### For developers
 - **Isolated test profiles**: `GAMEORBIT_DATA_DIR` (or `-Dgameorbit.dataDir`) opens GameOrbit with a separate data folder and a yellow "TEST BUILD" banner. It is never enabled in a normal installation or portable copy.
@@ -103,7 +106,8 @@ GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudan
 
 ### Known limitations
 - Deals has no automatic offers: a local or HTTPS feed must be configured.
-- When updating from Beta 3 with GameOrbit open, it is closed and not reopened automatically (Beta 3 did not register for that).
+- Updating from Beta 1, Beta 2 or Beta 3 with GameOrbit open asks for a Windows restart: those versions do not understand the close request. Close GameOrbit before installing.
+- After an update, GameOrbit is not reopened automatically.
 - In the sidebar, "Xbox / Microsoft Store" is cut off at the default width.
 - Some technical notes in Diagnostics and in the artwork log remain in English.
 - Executables remain **unsigned**; SmartScreen may show a warning. Verify the files with `SHA256SUMS.txt` and GitHub's provenance attestations, which prove where the build came from but **do not replace** an Authenticode signature.

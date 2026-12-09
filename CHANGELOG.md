@@ -32,7 +32,7 @@ Pré-lançamento. Instalador MSI `0.1.204`, mesmo Upgrade UUID. / Pre-release. M
   - Na janela mínima, os botões da biblioteca mostram só o ícone, com dica, em vez de texto cortado.
   - Nos Diagnósticos, o tempo médio usa o separador decimal do idioma, e o modo offline aparece como Sim/Não.
   - A frase da tela de abertura segue o idioma escolhido. O idioma automático segue o idioma de exibição do Windows.
-- **Correção — atualizar com o GameOrbit aberto pedia para reiniciar o Windows**: o instalador agora fecha o GameOrbit aberto (inclusive na bandeja) pelo Gerenciador de Reinicialização do Windows. O aplicativo salva e fecha sozinho, e a atualização termina sem reiniciar. A partir desta versão, o Windows reabre o GameOrbit depois de atualizações futuras. Um reinício realmente necessário continua sendo pedido.
+- **Correção — atualizar com o GameOrbit aberto pedia para reiniciar o Windows**: o instalador agora pede ao GameOrbit desta instalação (aberto normalmente ou na bandeja) que feche; ele salva o tempo de jogo e a biblioteca e fecha sozinho, e a atualização termina sem reiniciar. Nenhum programa é fechado à força: se outro programa (antivírus, backup) estiver usando um arquivo do GameOrbit, o instalador mostra a lista para fechar e tentar de novo, continuar com reinício ou cancelar, e o reinício necessário é informado. Vale a partir da Beta 4: a Beta 1, a Beta 2 e a Beta 3 não entendem o pedido, então atualizar com uma delas aberta ainda pede reinício (ou feche o GameOrbit antes). O GameOrbit não é reaberto automaticamente depois da atualização.
 
 ### English (United States)
 - **Deals (experimental)**: new page below Storage.
@@ -58,7 +58,7 @@ Pré-lançamento. Instalador MSI `0.1.204`, mesmo Upgrade UUID. / Pre-release. M
   - At the minimum window size, the library buttons show only their icon, with a tooltip, instead of cut-off text.
   - In Diagnostics, the mean time uses the language's decimal separator, and offline mode shows as Yes/No.
   - The splash screen slogan follows the chosen language. Automatic language follows Windows' display language.
-- **Fix — updating while GameOrbit was open asked for a Windows restart**: the installer now closes a running GameOrbit (also in the tray) through Windows Restart Manager. The app saves and closes on its own, and the update finishes without a restart. From this version on, Windows reopens GameOrbit after future updates. A restart that is genuinely needed is still requested.
+- **Fix — updating while GameOrbit was open asked for a Windows restart**: the installer now asks this installation's GameOrbit (open normally or in the tray) to close; it saves playtime and the library and closes on its own, and the update finishes without a restart. No program is force-closed: if another program (an antivirus, a backup tool) uses a GameOrbit file, the installer lists it so you can close it and retry, continue with a restart, or cancel, and the required restart is reported. This works from Beta 4 on: Beta 1, Beta 2 and Beta 3 do not understand the request, so updating while one of them is open still asks for a restart (or close GameOrbit first). GameOrbit is not reopened automatically after the update.
 
 ## [0.1.0-beta.3] — 2026-12-04
 

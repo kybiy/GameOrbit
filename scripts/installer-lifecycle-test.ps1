@@ -193,6 +193,12 @@ function Get-RunningFrom([string]$folder) {
     return @(Get-CimInstance Win32_Process -Filter "Name='GameOrbit.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($folder, 'OrdinalIgnoreCase') })
 }
 
+function Assert-NoWindowsRestart([datetime]$since, [int]$code) {
+    Assert ($code -ne 1641) "the installer started a Windows restart (1641)"
+    $restart = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074; StartTime = $since } -ErrorAction SilentlyContinue)
+    Assert ($restart.Count -eq 0) "a restart or shutdown was requested: $($restart[0].Message)"
+}
+
 # Installs an official release in %LOCALAPPDATA%\Programs\GameOrbit with synthetic data and Start with
 # Windows on but turned off in Task Manager.
 function Install-OfficialWithData([string]$installer, [string]$version, [string]$name) {
@@ -478,12 +484,6 @@ function Start-Sentinels() {
     return @($console, $gui, $java)
 }
 
-function Assert-NoWindowsRestart([datetime]$since, [int]$code) {
-    Assert ($code -ne 1641) "the installer started a Windows restart (1641)"
-    $restart = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074; StartTime = $since } -ErrorAction SilentlyContinue)
-    Assert ($restart.Count -eq 0) "a restart or shutdown was requested: $($restart[0].Message)"
-}
-
 # An unrelated program (an antivirus, a backup tool) that keeps one of GameOrbit's program files open.
 # It must never be closed by the installer.
 function Start-FileHolder([string]$file) {
@@ -528,6 +528,7 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     $mine = @($sentinels + $game + $held + $other | Where-Object { $_ })
     if ($trackedCode -ne 0) { $mine | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() } }
     Assert ($trackedCode -eq 0) "test setup: GameOrbit did not track the game before the upgrade ($tracked)"
+    Assert (@(Get-RunningFrom $portable).Count -ge 1) "test setup: the isolated portable GameOrbit is not running before the upgrade"
     Fixture snapshot $Data $Programs   # everything but the tracked session must survive unchanged
     $before = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
     $baseline = Get-PendingRenames $Programs

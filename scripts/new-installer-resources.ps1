@@ -88,26 +88,34 @@ $approvedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApprov
 # uninstall while GameOrbit was open, for example in the tray after "Start with Windows", ended in
 # "restart required" (Windows Installer events 1025/1310/1038 reason 1; RM event 10005).
 # Forcing Restart Manager (MSIRMSHUTDOWN=1) is not used: it also force-closes any other program that
-# holds one of GameOrbit's files (an antivirus, a backup tool), which is not acceptable. Instead:
-#  - GameOrbitCloseForUpdate (immediate, before InstallValidate, upgrade or uninstall only) asks a running
-#    GameOrbit to close: it writes close-for-update.request in the data folder, which only the instance
-#    holding that folder's lock reads (Beta 4 and later); that instance saves the library and exits
-#    normally. The step waits up to 60 s for the GameOrbit.exe processes whose full path is this
-#    installation's GameOrbit.exe (never by name alone), never kills anything and never fails the install.
-#  - MSIRESTARTMANAGERCONTROL=DisableShutdown: Restart Manager still detects files in use but closes no
-#    application. With the full UI the files-in-use dialog lets the user close the program and retry,
-#    continue (a restart is then required) or cancel; silently, a file still in use means 3010
-#    (restart required), reported as such. A GameOrbit older than Beta 4 does not read the request, so
-#    upgrading while it runs still requires a restart (or closing it first).
+# holds one of GameOrbit's files (an antivirus, a backup tool), which is not acceptable. Restart Manager is
+# not used at all (MSIRESTARTMANAGERCONTROL=Disable): even with DisableShutdown, a silent installation still
+# shut down other programs holding files (installer lifecycle scenario 16, 2026-12-09). Instead:
+#  - GameOrbitCloseForUpdate (immediate, after the data folder is known and before InstallValidate; upgrades
+#    and uninstalls only) asks a running GameOrbit to close. If GameOrbit's instance lock in the data folder
+#    is held, it writes close-for-update.request naming this installation's GameOrbit.exe. Only the instance
+#    holding the lock reads it (Beta 4 and later), and it closes only if the request names its own
+#    executable: it saves the library and exits normally. If no instance takes the request within 8 s
+#    (an older version), it is removed. Otherwise the step waits up to 60 s for the lock to be released and the program's jar files to be closed (the process has exited).
+#    It never kills anything and never fails the installation.
+#  - With Restart Manager disabled, Windows Installer's own files-in-use check closes nothing. With the full
+#    UI it lists the programs so the user can close them and retry, continue (a restart is then required)
+#    or cancel; silently, a file still in use is replaced at the next restart and the result is 3010.
+#    A GameOrbit older than Beta 4 does not read the request, so upgrading while it runs requires a restart
+#    (or closing it first).
 $closeScript = @'
 $exe = Join-Path $dir 'GameOrbit.exe'
-$req = Join-Path (Join-Path $env:LOCALAPPDATA 'GameOrbit') 'close-for-update.request'
-function Own { @(Get-Process -Name GameOrbit -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ieq $exe }) }
-if ((Own).Count -eq 0) { exit 0 }
+$req = Join-Path $data 'close-for-update.request'
+$lock = Join-Path $data 'instance.lock'
+function Held { if (-not (Test-Path -LiteralPath $lock)) { return $false }; try { $s = [IO.File]::Open($lock, 'Open', 'ReadWrite', 'None'); $s.Dispose(); return $false } catch { return $true } }
+function JarsInUse { foreach ($j in @(Get-ChildItem -LiteralPath (Join-Path $dir 'app') -Filter *.jar -ErrorAction SilentlyContinue)) { try { $s = [IO.File]::Open($j.FullName, 'Open', 'Read', 'None'); $s.Dispose() } catch { return $true } }; return $false }
+if (@(Get-Process -Name GameOrbit -ErrorAction SilentlyContinue).Count -eq 0 -or -not (Held)) { exit 0 }
 try { [IO.File]::WriteAllText($req, $exe) } catch { exit 0 }
+$end = (Get-Date).AddSeconds(8)
+while ((Test-Path -LiteralPath $req) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }
+if (Test-Path -LiteralPath $req) { Remove-Item -LiteralPath $req -ErrorAction SilentlyContinue; exit 0 }
 $end = (Get-Date).AddSeconds(60)
-while ((Own).Count -gt 0 -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }
-Remove-Item -Path $req -ErrorAction SilentlyContinue
+while (((Held) -or (JarsInUse)) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }
 exit 0
 '@
 # One line, XML-escaped; no double quotes (it is passed inside -Command "..."). The Property value is
@@ -117,10 +125,10 @@ $closeScriptXml = [Security.SecurityElement]::Escape((($closeScript -split "`r?`
 $declarations = @"
 
     <!-- GameOrbit: files in use (see scripts/new-installer-resources.ps1). No forced shutdown. -->
-    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="GAMEORBIT_CLOSE_SCRIPT" Value="$closeScriptXml" />
     <CustomAction Id="GameOrbitCloseForUpdate" Directory="TARGETDIR" Execute="immediate" Return="ignore"
-      ExeCommand="&quot;[SystemFolder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command &quot;`$dir = '[INSTALLDIR]'; [GAMEORBIT_CLOSE_SCRIPT]&quot;" />
+      ExeCommand="&quot;[SystemFolder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command &quot;`$dir = '[INSTALLDIR]'; `$data = '[GAMEORBIT_DATA_DIR]'; [GAMEORBIT_CLOSE_SCRIPT]&quot;" />
 
     <!-- GameOrbit: "Start with Windows" cleanup (see scripts/new-installer-resources.ps1). -->
     <Property Id="GAMEORBIT_RUN_VALUE">
@@ -162,7 +170,7 @@ $sequence = @"
       <Custom Action="GameOrbitKeepDataInThisUninstall" After="AppSearch" />
       <Custom Action="GameOrbitKeepDataInOldUninstall" Before="InstallInitialize" />
       <Custom Action="GameOrbitSetDataDir" After="CostFinalize" />
-      <Custom Action="GameOrbitCloseForUpdate" Before="InstallValidate">JP_UPGRADABLE_FOUND OR REMOVE="ALL"</Custom>
+      <Custom Action="GameOrbitCloseForUpdate" After="GameOrbitSetDataDir">JP_UPGRADABLE_FOUND OR REMOVE="ALL"</Custom>
       <Custom Action="GameOrbitRejectDataDirOverlap" After="GameOrbitSetDataDir">NOT REMOVE AND (INSTALLDIR ~&lt;&lt; GAMEORBIT_DATA_DIR OR GAMEORBIT_DATA_DIR ~&lt;&lt; INSTALLDIR)</Custom>
       <Custom Action="GameOrbitInstallUiFlag" After="GameOrbitRejectDataDirOverlap">UILevel >= 5</Custom>
       <Custom Action="GameOrbitRecoveryCopy" After="InstallFiles">NOT REMOVE</Custom>
