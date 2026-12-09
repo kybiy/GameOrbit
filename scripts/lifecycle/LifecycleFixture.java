@@ -102,7 +102,7 @@ public final class LifecycleFixture {
                 String secs = cols.stream().filter(x -> x.toLowerCase().contains("second") || x.toLowerCase().contains("duration")).findFirst().orElseThrow();
                 try (var ps = c.prepareStatement("SELECT COUNT(*), COALESCE(SUM(\"" + secs + "\"),0) FROM \"" + table + "\" WHERE \"" + game + "\"=? AND \"" + start + "\">=?")) {
                     ps.setString(1, gameId);
-                    ps.setLong(2, since);
+                    ps.setLong(2, since / 1000); // the app stores session times in epoch seconds
                     try (var r = ps.executeQuery()) {
                         r.next();
                         System.out.println("sessions=" + r.getLong(1) + " seconds=" + r.getLong(2) + " integrity=" + integrity);
