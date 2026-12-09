@@ -37,9 +37,9 @@ $msi = (Get-ChildItem (Join-Path $OutDir "*.msi") | Select-Object -First 1).Full
 $wi = New-Object -ComObject WindowsInstaller.Installer
 $db = $wi.OpenDatabase($msi, 0)   # 0 = read-only
 function Query([string]$sql, [int]$cols) {
-    $view = $db.OpenView($sql); $view.Execute()
+    $view = $db.OpenView($sql); [void]$view.Execute()
     while ($rec = $view.Fetch()) { (1..$cols | ForEach-Object { $rec.StringData($_) }) -join " | " }
-    $view.Close()
+    [void]$view.Close()
 }
 "== CustomAction (GameOrbit*)"; Query "SELECT Action,Type,Source,Target FROM CustomAction" 4 | Where-Object { $_ -like "GameOrbit*" }
 "`n== InstallExecuteSequence (ordem)"
@@ -92,7 +92,7 @@ if ($folderProps.Count -gt 0) {
 "Linhas WixRemoveFolderEx: $($folderProps -join ', ')"
 # Files in use: without MSIRMSHUTDOWN=1, Restart Manager cannot close a running GameOrbit (the jpackage
 # launcher has no window) and every upgrade while it is open asks for a Windows restart.
-$rmShutdown = @(Query "SELECT Value FROM Property WHERE Property='MSIRMSHUTDOWN'" 1)
+$rmShutdown = @(Query "SELECT Value FROM Property WHERE Property='MSIRMSHUTDOWN'" 1 | Where-Object { $_ })   # COM calls emit empty values in PowerShell 7
 "MSIRMSHUTDOWN: $(if ($rmShutdown) { $rmShutdown -join ',' } else { '(ausente)' })"
 if (($rmShutdown -join ',') -ne '1') { $problems += "MSIRMSHUTDOWN ausente ou diferente de 1 (atualizar com o GameOrbit aberto exigiria reiniciar o Windows)" }
 "Sequência: AppSearch=$($seq['AppSearch']) KeepDataInThisUninstall=$($seq['GameOrbitKeepDataInThisUninstall']) KeepDataInOldUninstall=$($seq['GameOrbitKeepDataInOldUninstall']) RemoveExistingProducts=$($seq['RemoveExistingProducts']) WixRemoveFoldersEx=$($seq['WixRemoveFoldersEx'])"
