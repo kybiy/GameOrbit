@@ -196,6 +196,12 @@ public final class LifecycleFixture {
                 }
                 rows.sort(null);
                 p.setProperty("table." + t, rows.size() + ":" + sha(String.join("\n", rows)));
+                if (t.equals("setting")) {
+                    // One digest per setting as well, so a mismatch names the setting (values stay hashed).
+                    try (var r = st.executeQuery("SELECT name, value FROM setting")) {
+                        while (r.next()) p.setProperty("setting." + r.getString(1), sha(String.valueOf(r.getString(2))));
+                    }
+                }
             }
             try (var r = st.executeQuery("PRAGMA integrity_check")) { r.next(); p.setProperty("integrity", r.getString(1)); }
             try (var r = st.executeQuery("PRAGMA user_version")) { r.next(); p.setProperty("schema", r.getString(1)); }

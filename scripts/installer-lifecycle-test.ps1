@@ -453,9 +453,13 @@ function Start-FromRunKey([int]$seconds) {
 }
 
 # A "game" GameOrbit tracks: the seeded custom:1 executable (C:\Games\Test\test.exe), a copy of ping.exe.
-function Start-TrackedGame() {
+# The file must exist before GameOrbit starts: startup reconciliation marks a game whose executable is
+# missing as not installed, and a game that is not installed is not tracked.
+function New-TrackedGameFile() {
     New-Item -ItemType Directory -Force 'C:\Games\Test' | Out-Null
     Copy-Item "$env:SystemRoot\System32\PING.EXE" 'C:\Games\Test\test.exe' -Force
+}
+function Start-TrackedGame() {
     return Start-Process 'C:\Games\Test\test.exe' -ArgumentList '-n', '3000', '127.0.0.1' -WindowStyle Hidden -PassThru
 }
 
@@ -475,11 +479,16 @@ function Assert-NoWindowsRestart([datetime]$since, [int]$code) {
 # Upgrade while GameOrbit runs in the tray after "Start with Windows", with a game being tracked.
 # $expectShutdownLog: the closed version logs its Windows-requested shutdown (Beta 4 and later).
 function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$expectShutdownLog, [bool]$expectRelaunch) {
+    New-TrackedGameFile
     Start-FromRunKey 30
     $gameStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $game = Start-TrackedGame
     $sentinels = Start-Sentinels
     Start-Sleep -Seconds 45   # the game is tracked; a running app is reopened only after 60 s
+    # Precondition, so a later failure means the upgrade lost playtime, not that tracking never began.
+    $tracked = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'custom:1' $gameStart 2>$null
+    Write-Host "    tracked before the upgrade: $tracked"
+    Assert ($LASTEXITCODE -eq 0) "test setup: GameOrbit did not track the game before the upgrade ($tracked)"
     Fixture snapshot $Data $Programs   # everything but the tracked session must survive unchanged
     $before = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
     $baseline = Get-PendingRenames $Programs
