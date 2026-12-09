@@ -115,10 +115,29 @@ function Stop-GameOrbit() {
     Start-Sleep -Seconds 2
 }
 
+# Pending file operations for the test install folder left by an earlier scenario (nothing reboots the
+# runner) would hide the ones a later scenario creates, because identical entries are compared as equal.
+# Only pairs (source, target) that mention the test install folder are removed; others stay.
+function Clear-PendingRenames([string]$root) {
+    $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager'
+    $ops = @((Get-ItemProperty $key -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations)
+    if (-not $ops -or $ops.Count -eq 0) { return }
+    $keep = @()
+    for ($i = 0; $i -lt $ops.Count; $i += 2) {
+        $pair = @($ops[$i], $ops[$i + 1])
+        if (-not (($pair -join '') -and ($pair | Where-Object { $_ -and $_.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 }))) { $keep += $pair }
+    }
+    if ($keep.Count -ne $ops.Count) {
+        if ($keep.Count -eq 0) { Remove-ItemProperty $key -Name PendingFileRenameOperations -ErrorAction SilentlyContinue }
+        else { Set-ItemProperty $key -Name PendingFileRenameOperations -Value ([string[]]$keep) -Type MultiString }
+    }
+}
+
 function Reset-Runner() {
     Stop-GameOrbit
     Uninstall-All "reset"
     foreach ($d in $Data, $Recovery, $Programs, $Legacy) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+    Clear-PendingRenames $Programs
     Remove-ItemProperty $RunKey -Name GameOrbit -ErrorAction SilentlyContinue
     Remove-ItemProperty $ApprovedKey -Name GameOrbit -ErrorAction SilentlyContinue
 }
