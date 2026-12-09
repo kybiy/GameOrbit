@@ -9,53 +9,60 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Beta 2 -> Beta 3 regression: upgrading while GameOrbit was open asked for a Windows restart. The jpackage
- * launcher process has no window, so Restart Manager would not close GameOrbit without MSIRMSHUTDOWN=1
- * (scripts/new-installer-resources.ps1); the real upgrade is checked by scripts/installer-lifecycle-test.ps1.
+ * Files in use during an upgrade (Beta 2 -> Beta 3 asked for a Windows restart). The installer never
+ * force-closes programs: it asks GameOrbit itself to close (close-for-update.request) and lets Restart
+ * Manager only detect files in use. The real behaviour is checked by scripts/installer-lifecycle-test.ps1.
  */
 final class InstallerRestartTest {
     private static String script() throws Exception {
         return Files.readString(Path.of("scripts", "new-installer-resources.ps1"), StandardCharsets.UTF_8);
     }
 
-    @Test
-    void theInstallerLetsRestartManagerCloseARunningGameOrbit() throws Exception {
+    /** The part of the script that becomes main.wxs, and the close script, without the explanatory comments. */
+    private static String generated() throws Exception {
         String s = script();
-        int declarations = s.indexOf("$declarations = @\"");
-        int property = s.indexOf("<Property Id=\"MSIRMSHUTDOWN\" Value=\"1\" />");
-        assertTrue(declarations > 0 && property > declarations, "MSIRMSHUTDOWN=1 is declared in the generated main.wxs");
-        assertEquals(s.indexOf("Id=\"MSIRMSHUTDOWN\""), s.lastIndexOf("Id=\"MSIRMSHUTDOWN\""), "declared once");
-        assertFalse(s.contains("MSIDISABLERMRESTART"), "applications registered for restart are reopened");
-        assertFalse(s.contains("REBOOT=ReallySuppress") || s.contains("Id=\"REBOOT\""), "a genuinely needed restart is never suppressed");
+        return s.substring(s.indexOf("$closeScript = @'"));
     }
 
     @Test
-    void theInspectorFailsWhenTheBuiltInstallerLacksTheProperty() throws Exception {
+    void noForcedShutdownAndRestartManagerOnlyDetects() throws Exception {
+        String g = generated();
+        assertFalse(g.contains("MSIRMSHUTDOWN"), "MSIRMSHUTDOWN 1/2 force-close any program holding a file");
+        assertTrue(g.contains("<Property Id=\"MSIRESTARTMANAGERCONTROL\" Value=\"DisableShutdown\" />"));
+        assertFalse(g.contains("REBOOT=ReallySuppress") || g.contains("Id=\"REBOOT\""), "a genuinely needed restart is never suppressed");
+    }
+
+    @Test
+    void theCloseStepOnlyAsksAndWaitsForThisInstallationsGameOrbit() throws Exception {
+        String s = script();
+        String close = s.substring(s.indexOf("$closeScript = @'"), s.indexOf("'@", s.indexOf("$closeScript = @'")));
+        assertTrue(close.contains(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), "the request the app reads");
+        assertTrue(close.contains("$_.Path -ieq $exe"), "identified by the full path of this installation's GameOrbit.exe");
+        for (String kill : new String[]{"Stop-Process", "Kill(", "taskkill", "TerminateProcess", "-Force -Id"}) {
+            assertFalse(close.contains(kill), "never kills: " + kill);
+        }
+        assertTrue(close.contains("AddSeconds(60)"), "bounded wait");
+        assertTrue(close.contains("exit 0"), "never fails the installation");
+        assertFalse(close.contains("\""), "passed inside -Command \"...\"");
+
+        String g = generated();
+        assertTrue(g.contains("<CustomAction Id=\"GameOrbitCloseForUpdate\" Directory=\"TARGETDIR\" Execute=\"immediate\" Return=\"ignore\""));
+        assertTrue(g.contains("<Custom Action=\"GameOrbitCloseForUpdate\" Before=\"InstallValidate\">JP_UPGRADABLE_FOUND OR REMOVE=\"ALL\"</Custom>"),
+                "before Restart Manager checks files in use; upgrades and uninstalls only");
+    }
+
+    @Test
+    void theInspectorRejectsForcedShutdownAndAMissingCloseStep() throws Exception {
         String inspector = Files.readString(Path.of("scripts", "inspect-installer.ps1"), StandardCharsets.UTF_8);
-        assertTrue(inspector.contains("MSIRMSHUTDOWN"));
+        assertTrue(inspector.contains("if ($rmShutdown) { $problems +="));
+        assertTrue(inspector.contains("-ne 'DisableShutdown'"));
+        assertTrue(inspector.contains("GameOrbitCloseForUpdate"));
     }
 
     @Test
-    void restartRegistrationIsOnlyForTheRealProgramAndOnlyAfterAnInstallerClosedIt() {
-        assertTrue(UpdateRestart.shouldRegister(true, false, "C:\\Programs\\GameOrbit\\GameOrbit.exe"));
-        assertFalse(UpdateRestart.shouldRegister(true, true, "C:\\Programs\\GameOrbit\\GameOrbit.exe"),
-                "an isolated test copy would restart without GAMEORBIT_DATA_DIR, on the real data");
-        assertFalse(UpdateRestart.shouldRegister(true, false, null), "development run (no jpackage launcher)");
-        assertFalse(UpdateRestart.shouldRegister(true, false, " "));
-        assertFalse(UpdateRestart.shouldRegister(false, false, "/opt/gameorbit"));
-
-        int flags = UpdateRestart.FLAGS;
-        assertNotEquals(0, flags & UpdateRestart.RESTART_NO_REBOOT, "never reopened after a Windows Update reboot");
-        assertNotEquals(0, flags & UpdateRestart.RESTART_NO_CRASH);
-        assertNotEquals(0, flags & UpdateRestart.RESTART_NO_HANG);
-        assertEquals(0, flags & UpdateRestart.RESTART_NO_PATCH, "reopened after an installer update");
-    }
-
-    @Test
-    void startupRegistersForRestartBeforeLoadingTheLibrary() throws Exception {
+    void noRestartRegistration() throws Exception {
         String app = Files.readString(Path.of("src", "main", "java", "br", "com", "gameorbit", "GameOrbitApp.java"), StandardCharsets.UTF_8);
-        int register = app.indexOf("UpdateRestart.register(isolated);");
-        int guard = app.indexOf("guard = InstanceGuard.acquireAndMigrate");
-        assertTrue(guard > 0 && register > guard, "only the instance that owns the data folder registers");
+        assertFalse(app.contains("RegisterApplicationRestart") || app.contains("UpdateRestart"),
+                "nothing is reopened by Restart Manager: it no longer closes GameOrbit");
     }
 }

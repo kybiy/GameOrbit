@@ -17,6 +17,11 @@ import java.nio.file.StandardOpenOption;
 final class InstanceGuard implements AutoCloseable {
     static final String LOCK_FILE = "instance.lock";
     static final String SHOW_REQUEST = "show-window.request";
+    /**
+     * Written by the installer before it replaces or removes the program (scripts/new-installer-resources.ps1).
+     * Only the instance that holds this folder's lock reads it, saves, and exits normally; nothing is killed.
+     */
+    static final String CLOSE_FOR_UPDATE_REQUEST = "close-for-update.request";
 
     private final FileChannel channel;
     private final FileLock lock;

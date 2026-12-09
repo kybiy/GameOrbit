@@ -89,6 +89,11 @@ public final class MainWindow {
     private ReleaseInfo availableUpdate;
 
     private final Path showRequest;
+    /** The installer's request to close before it replaces the program ({@link InstanceGuard#CLOSE_FOR_UPDATE_REQUEST}). */
+    private final Path closeRequest;
+    private volatile boolean closingForUpdate;
+    /** How the application ends; replaced in tests, where the JavaFX toolkit must keep running. */
+    Runnable exitAction = Platform::exit;
     private boolean revealed;
     /** Windows startup entry; package-private and replaceable so tests never touch the real Run key. */
     /** Isolated test copies ({@link GameOrbitApp#isolated}) never read or write the Windows startup entry. */
@@ -101,6 +106,9 @@ public final class MainWindow {
     br.com.gameorbit.directlaunch.MinecraftLauncherSettings minecraftLauncherSettings;
     MainWindow(Stage stage, Library library, Path data) {
         showRequest=data.resolve("show-window.request");
+        closeRequest=data.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST);
+        // A request left from an installation that ran while GameOrbit was closed must not close this start.
+        try { Files.deleteIfExists(closeRequest); } catch (java.io.IOException ignored) { /* checked again by the monitor */ }
         dataDir = data;
         minecraftLauncherSettings = br.com.gameorbit.directlaunch.MinecraftLauncherSettings.forDataDir(
                 br.com.gameorbit.directlaunch.MinecraftLauncherSettings.defaultFile(), data, MainWindow::minecraftLauncherRunning);
@@ -229,6 +237,7 @@ public final class MainWindow {
         monitor.scheduleWithFixedDelay(() -> {
             try {
                 if(Files.deleteIfExists(showRequest))Platform.runLater(this::reveal);
+                if(!closingForUpdate&&Files.deleteIfExists(closeRequest))Platform.runLater(this::closeForUpdate);
                 tracker.poll();
                 monitorFinished(true);
             } catch (Exception e) {
@@ -1029,6 +1038,20 @@ public final class MainWindow {
         }
     }
 
+    /**
+     * The installer asked GameOrbit to close before it replaces the program: the normal exit (no
+     * confirmation), which stops tracking, closes the services and saves the library in {@link #stop}.
+     */
+    void closeForUpdate() {
+        closingForUpdate = true;
+        logger.info("App", "Closing for an update (requested by the installer)");
+        exitAction.run();
+    }
+
+    boolean closingForUpdate() {
+        return closingForUpdate;
+    }
+
     void stop() throws Exception {
         closing = true;
         statusManager.dispose();
@@ -1044,5 +1067,7 @@ public final class MainWindow {
         worker.awaitTermination(6, TimeUnit.SECONDS);
         monitor.awaitTermination(3, TimeUnit.SECONDS);
         library.save();
+        // Only after the save succeeded: the installer lifecycle test reads this line as proof.
+        logger.info("App", closingForUpdate ? "Closed for an update: final checkpoint saved" : "Closed: final checkpoint saved");
     }
 }

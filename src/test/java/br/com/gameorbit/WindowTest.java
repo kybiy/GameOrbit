@@ -1061,6 +1061,45 @@ final class WindowTest {
     }
 
     @Test
+    void theInstallersCloseRequestClosesNormallyAndTheFinalSaveIsLogged() throws Exception {
+        Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), ""); // left by an earlier installation
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("scanOnStart", "false");
+        lib.settingValue("offline", "true");
+        var exits = new java.util.concurrent.atomic.AtomicInteger();
+        var window = fx(() -> {
+            var app = new MainWindow(new Stage(), lib, dir);
+            app.exitAction = exits::incrementAndGet;
+            app.startup = new StartupRegistration(new StartupRegistrationTest.FakeRunKey(), null);
+            app.show(false);
+            return app;
+        });
+        boolean stopped = false;
+        try {
+            assertFalse(Files.exists(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST)), "a stale request is discarded at startup");
+            Thread.sleep(2500); // at least one monitor cycle: nothing asked this instance to close
+            assertEquals(0, exits.get(), "a request from before this start never closes it");
+
+            lib.settingValue("accent", "#123456"); // unsaved change, saved by the normal exit
+            Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), ""); // what the installer writes
+            awaitCondition(() -> exits.get() == 1);
+            assertTrue(window.closingForUpdate());
+            assertFalse(Files.exists(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST)), "the request is consumed");
+
+            fx(() -> { window.stop(); window.stage.hide(); return null; }); // what Platform.exit runs
+            stopped = true;
+            assertEquals("#123456", new Library(dir.resolve("library.properties")).setting("accent", ""), "saved before exiting");
+            String log = Files.readString(dir.resolve("logs/gameorbit.log"));
+            assertTrue(log.indexOf("Closing for an update") >= 0
+                    && log.indexOf("Closed for an update: final checkpoint saved") > log.indexOf("Closing for an update"), log);
+        } finally {
+            if (!stopped) fx(() -> { window.stop(); window.stage.hide(); return null; });
+            NetworkPolicy.offline(false);
+        }
+    }
+
+    @Test
     void activityArtFallsBackFromBannerToCoverToPlaceholder() throws Exception {
         Path wide = dir.resolve("wide.png"), tall = dir.resolve("tall.png");
         ImageIO.write(new BufferedImage(920, 430, BufferedImage.TYPE_INT_RGB), "png", wide.toFile());

@@ -477,20 +477,40 @@ function Assert-NoWindowsRestart([datetime]$since, [int]$code) {
     Assert ($restart.Count -eq 0) "a restart or shutdown was requested: $($restart[0].Message)"
 }
 
+# An unrelated program (an antivirus, a backup tool) that keeps one of GameOrbit's program files open.
+# It must never be closed by the installer.
+function Start-FileHolder([string]$file) {
+    $hold = "`$f = [IO.File]::Open('$($file -replace "'", "''")', 'Open', 'Read', 'Read'); Start-Sleep -Seconds 900"
+    $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand',
+        ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hold))) -WindowStyle Hidden -PassThru
+    for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep -Milliseconds 500
+        try { $s = [IO.File]::Open($file, 'Open', 'ReadWrite', 'ReadWrite'); $s.Dispose() } catch { return $p }
+    }
+    $p.Kill(); throw "test setup: the holder did not open $file"
+}
+
 # Upgrade while GameOrbit runs in the tray after "Start with Windows", with a game being tracked.
-# $expectShutdownLog: the closed version logs its Windows-requested shutdown (Beta 4 and later).
-function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$expectShutdownLog, [bool]$expectRelaunch) {
+#  $closes: the running version honours the installer's close request (Beta 4 and later); otherwise it
+#           keeps running and the files it uses can only be replaced at the next restart (3010).
+#  $holder: an unrelated process also holds a program file: it is never closed, so a restart is required.
+# No process is ever force-closed by the installer; only the test harness stops its own processes afterwards.
+function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$closes, [bool]$holder) {
     New-TrackedGameFile
     Start-FromRunKey 30
     $gameStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $game = Start-TrackedGame
     $sentinels = Start-Sentinels
-    Start-Sleep -Seconds 45   # the game is tracked; a running app is reopened only after 60 s
+    $held = $null
+    if ($holder) { $held = Start-FileHolder (Get-ChildItem (Join-Path $Programs 'app') -Filter '*.jar' | Select-Object -First 1).FullName }
+    Start-Sleep -Seconds 30
     # Precondition, so a later failure means the upgrade lost playtime, not that tracking never began.
     $tracked = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
+    $trackedCode = $LASTEXITCODE
     Write-Host "    tracked before the upgrade: $tracked"
-    if ($LASTEXITCODE -ne 0) { $sentinels + $game | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() } }
-    Assert ($LASTEXITCODE -eq 0) "test setup: GameOrbit did not track the game before the upgrade ($tracked)"
+    $mine = @($sentinels + $game + $held | Where-Object { $_ })
+    if ($trackedCode -ne 0) { $mine | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() } }
+    Assert ($trackedCode -eq 0) "test setup: GameOrbit did not track the game before the upgrade ($tracked)"
     Fixture snapshot $Data $Programs   # everything but the tracked session must survive unchanged
     $before = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
     $baseline = Get-PendingRenames $Programs
@@ -501,66 +521,83 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     try {
         $code = Invoke-Installer $installer "$label-running" $extra
         $pending = Get-PendingRenames $Programs $baseline
-        Start-Sleep -Seconds 20   # Restart Manager reopens registered applications after the installation
-        $after = @(Get-RunningFrom $Programs)
+        Start-Sleep -Seconds 5
+        $after = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
         $alive = @($sentinels | Where-Object { -not $_.HasExited })
         $gameAlive = -not $game.HasExited
+        $holderAlive = $held -and -not $held.HasExited
     } finally {
-        $sentinels + $game | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() }
+        $mine | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() }   # the harness's own processes
     }
     $newLines = if (Test-Path $log) { @(Get-Content $log | Select-Object -Skip $logBefore) } else { @() }
-    Assert ($code -eq 0) "exit $code (3010 = restart required: the running GameOrbit was not closed)"
+    $closedLog = @($newLines | Select-String 'Closed for an update: final checkpoint saved').Count
+    Write-Host "    exit $code; pending: $($pending.Count); GameOrbit before: $($before.Count), after: $($after.Count); closed-for-update logged: $closedLog"
+
     Assert-NoWindowsRestart $since $code
-    Assert ($pending.Count -eq 0) "file operations left for the next restart: $($pending -join ', ')"
     Assert ($alive.Count -eq 2) "an unrelated process was terminated by the installer"
     Assert $gameAlive "the tracked game was terminated by the installer"
-    Assert (-not (@($after | ForEach-Object ProcessId) | Where-Object { $_ -in $before })) "the previous GameOrbit process kept running"
+    if ($holder) { Assert $holderAlive "the unrelated process holding a GameOrbit file was terminated by the installer" }
     $now = @(Installed)
     Assert ($now.Count -eq 1 -and $now[0].Version -eq $expectedVersion) "installed after upgrade: $($now.Version -join ', ')"
-    Assert-SameTree $CandidateAppImage $Programs
-
-    # Relaunch: one GameOrbit (launcher + its JVM) at most; a second start must not add an instance.
-    if ($expectRelaunch) {
-        Assert ($after.Count -ge 1) "GameOrbit was not reopened after the upgrade"
-        $extraStart = Start-Process (Join-Path $Programs 'GameOrbit.exe') -PassThru
+    if ($closes) {
+        Assert ($closedLog -ge 1) "GameOrbit did not log 'Closed for an update: final checkpoint saved'"
+        Assert ($after.Count -eq 0) "GameOrbit still running after the upgrade (nothing reopens it)"
+    } else {
+        Assert (@($after | Where-Object { $_ -in $before }).Count -eq $before.Count) "the running previous version was closed although it cannot be asked to"
+    }
+    if ($closes -and -not $holder) {
+        Assert ($code -eq 0) "exit $code (3010 = restart required although GameOrbit closed)"
+        Assert ($pending.Count -eq 0) "file operations left for the next restart: $($pending -join ', ')"
+        Assert-SameTree $CandidateAppImage $Programs
+        # One instance: a start, then a second start that hands over and exits.
+        Start-Process (Join-Path $Programs 'GameOrbit.exe') | Out-Null
         Start-Sleep -Seconds 15
+        $extraStart = Start-Process (Join-Path $Programs 'GameOrbit.exe') -PassThru
+        Start-Sleep -Seconds 10
         $instances = @(Get-RunningFrom $Programs)
         $launchers = @($instances | Where-Object { $p = $_.ParentProcessId; -not ($instances | Where-Object ProcessId -eq $p) })
-        Assert ($launchers.Count -eq 1) "GameOrbit instances after the relaunch and a second start: $($launchers.Count)"
+        Assert ($launchers.Count -eq 1) "GameOrbit instances after two starts: $($launchers.Count)"
         Assert $extraStart.HasExited "the second start did not hand over to the running instance and exit"
+    } else {
+        # Files still in use: the restart is required and reported, never suppressed.
+        Assert ($code -eq 3010) "exit $code with files in use (expected 3010, restart required)"
+        Assert ($pending.Count -gt 0) "3010 without a file operation registered for the restart"
     }
-    Stop-GameOrbit
+    Stop-GameOrbit   # the harness's own GameOrbit (the previous version, or the instance started above)
 
     # Data: unchanged except the tracked session; SQLite consistent; playtime of the running game kept.
     # Allowed to change while GameOrbit runs: the tracked session and the game's total, and the time of the
     # last update check (written by the app itself). Everything else, every other setting included, must match.
     $running = 'session,game,setting.update.lastCheck'
-    $vx = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-except $Data $Expected $running 2>$null
+    $vx = & java -cp "$CandidateAppImage\app\*;$CandidateAppImage\app\lib\*" $Fixture verify-except $Data $Expected $running 2>$null
     Assert ($LASTEXITCODE -eq 0) "data changed beyond the tracked session: $vx"
-    $played = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
+    $played = & java -cp "$CandidateAppImage\app\*;$CandidateAppImage\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
     Write-Host "    played: $played"
     Assert ($LASTEXITCODE -eq 0) "no recorded session for the tracked game, or integrity_check failed: $played"
     $seconds = [long](([regex]::Match("$played", 'seconds=(\d+)')).Groups[1].Value)
     $expectedSeconds = [math]::Floor(($installStart - $gameStart) / 1000)
-    Assert ($seconds -ge $expectedSeconds - 12) "tracked playtime $seconds s, expected about $expectedSeconds s before the installer closed GameOrbit"
+    Assert ($seconds -ge $expectedSeconds - 12) "tracked playtime $seconds s, expected about $expectedSeconds s before the upgrade"
     # The installer's recovery copy was taken after the snapshot, while the game was still being tracked.
-    $vc = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-copy-except $Recovery $Expected $running 2>&1 |
+    $vc = & java -cp "$CandidateAppImage\app\*;$CandidateAppImage\app\lib\*" $Fixture verify-copy-except $Recovery $Expected $running 2>&1 |
         ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^WARNING:' }
-    $vcCode = $LASTEXITCODE
-    Get-ChildItem $Recovery -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-        $m = Join-Path $_.FullName 'recovery-manifest.properties'
-        Write-Host "    recovery copy $($_.Name): $(if (Test-Path $m) { (Select-String -Path $m -Pattern '^status=').Line } else { 'no manifest' })"
-    }
-    Assert ($vcCode -eq 0) "the installer's recovery copy differs: $(($vc | Select-Object -Last 6) -join ' | ')"
+    Assert ($LASTEXITCODE -eq 0) "the installer's recovery copy differs: $(($vc | Select-Object -Last 6) -join ' | ')"
     Assert-StartupKept
-    $shutdown = @($newLines | Select-String 'Shutdown requested by Windows: final checkpoint saved')
-    if ($expectShutdownLog) { Assert ($shutdown.Count -ge 1) "no 'final checkpoint saved' in the log: the shutdown routine did not complete" }
-    $relaunched = @($newLines | Select-String 'GameOrbit initialized').Count
-    $Results.Add([pscustomobject]@{ Scenario = "$label (info)"; Result = 'INFO'; Detail = "exit $code; tracked $seconds s of ~$expectedSeconds s; shutdown logged: $($shutdown.Count); processes after: $($after.Count); started after install: $relaunched" })
+    $Results.Add([pscustomobject]@{ Scenario = "$label (info)"; Result = 'INFO'; Detail = "exit $code; pending for restart: $($pending.Count); tracked $seconds s of ~$expectedSeconds s; closed-for-update logged: $closedLog; GameOrbit after: $($after.Count); unrelated holder kept: $(if ($holder) { $holderAlive } else { 'n/a' })" })
 }
 
+function Install-CandidateWithData([string]$name) {
+    Reset-Runner
+    Assert ((Invoke-Installer $CandidateInstaller $name) -in 0, 3010) "install failed"
+    Fixture seed $Data $Programs
+    Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Programs\GameOrbit.exe`" --startup"
+    New-Item $ApprovedKey -Force -ErrorAction SilentlyContinue | Out-Null
+    Set-ItemProperty $ApprovedKey -Name GameOrbit -Value $Disabled -Type Binary   # turned off in Task Manager, as in 13
+}
+
+# Beta 3 and older do not read the close request: upgrading while they run still requires a restart,
+# reported as 3010; the previous version keeps running and nothing is lost.
 if ($PreviousInstaller) {
-    Scenario "13. Upgrade while $PreviousName runs in the tray after Start with Windows, a game being tracked" {
+    Scenario "13. Upgrade while $PreviousName runs (tray, Start with Windows, game tracked): restart reported, nothing closed" {
         Reset-Runner
         Install-OfficialWithData $PreviousInstaller $PreviousVersion $PreviousName
         Test-RunningUpgrade '13' $CandidateInstaller $CandidateVersion @() $false $false
@@ -569,20 +606,21 @@ if ($PreviousInstaller) {
 
 # REINSTALLMODE=amus makes Windows Installer replace every file even though the next-test build has the same
 # program files, so files in use by the running candidate must really be released.
-Scenario "14. Upgrade while $CandidateName runs in the tray after Start with Windows, a game being tracked" {
-    Reset-Runner
-    Assert ((Invoke-Installer $CandidateInstaller 'candidate-for-running') -in 0, 3010) "install failed"
-    Fixture seed $Data $Programs
-    Set-ItemProperty $RunKey -Name GameOrbit -Value "`"$Programs\GameOrbit.exe`" --startup"
-    New-Item $ApprovedKey -Force -ErrorAction SilentlyContinue | Out-Null
-    Set-ItemProperty $ApprovedKey -Name GameOrbit -Value $Disabled -Type Binary   # turned off in Task Manager, as in 13
-    Test-RunningUpgrade '14' $NextInstaller $NextVersion @('REINSTALLMODE=amus') $true $true
+Scenario "14. Upgrade while $CandidateName runs (tray, Start with Windows, game tracked): closes itself, no restart" {
+    Install-CandidateWithData 'candidate-for-running'
+    Test-RunningUpgrade '14' $NextInstaller $NextVersion @('REINSTALLMODE=amus') $true $false
 }
-# A process Restart Manager may not close (SYSTEM, session 0) holds a program file while GameOrbit is
-# uninstalled. Either it was closed anyway (exit 0, nothing pending) or the restart is requested (3010)
-# with the file operation registered. Exit 0 with a file operation left for a restart would be a
-# suppressed restart and fails.
-Scenario "15. A genuinely required restart is reported, not suppressed" {
+
+# An unrelated process holds a GameOrbit file while GameOrbit runs: GameOrbit closes itself, the other
+# process is not touched, and the restart that is then genuinely required is reported (3010).
+Scenario "15. Upgrade while $CandidateName runs and another program holds one of its files: that program is not closed, restart reported" {
+    Install-CandidateWithData 'candidate-for-held-upgrade'
+    Test-RunningUpgrade '15' $NextInstaller $NextVersion @('REINSTALLMODE=amus') $true $true
+}
+
+# Uninstall while a SYSTEM process (session 0) holds a program file: it is not closed and the restart is
+# reported with the file operation registered. The data folder stays.
+Scenario "16. Uninstall while a SYSTEM process holds a program file: not closed, restart reported" {
     Reset-Runner
     Assert ((Invoke-Installer $CandidateInstaller 'candidate-for-held-file') -in 0, 3010) "install failed"
     Fixture seed $Data $Programs
@@ -600,6 +638,7 @@ Scenario "15. A genuinely required restart is reported, not suppressed" {
         }
         Assert $held "the SYSTEM process did not open $jar"
         $baseline = Get-PendingRenames $Programs
+        $since = Get-Date
         $log = Join-Path $OutDir 'uninstall-held-file.log'
         $p = Start-Process msiexec.exe -ArgumentList @('/x', (Installed)[0].Code, '/qn', '/norestart', '/l*v', "`"$log`"") -PassThru
         if (-not $p.WaitForExit(900000)) { $p.Kill(); throw "uninstall did not finish" }
@@ -607,13 +646,14 @@ Scenario "15. A genuinely required restart is reported, not suppressed" {
         $pending = Get-PendingRenames $Programs $baseline
         $stillHeld = (Get-ScheduledTask -TaskName $task).State -eq 'Running'
         Write-Host "  uninstall with a held file -> exit $code; holder running: $stillHeld; pending: $($pending.Count)"
-        Assert ($code -in 0, 3010) "uninstall failed ($code)"
+        Assert-NoWindowsRestart $since $code
+        Assert $stillHeld "the SYSTEM process holding a GameOrbit file was terminated by the installer"
+        Assert ($code -eq 3010) "exit $code with a file in use (expected 3010, restart required)"
+        Assert ($pending.Count -gt 0) "3010 without a file operation registered for the restart"
         Assert (-not (Installed)) "still installed"
-        if ($code -eq 0) { Assert ($pending.Count -eq 0) "exit 0 with file operations left for the next restart (suppressed restart): $($pending -join ', ')" }
-        else { Assert ($pending.Count -gt 0) "exit 3010 without a pending file operation in $Programs" }
         Assert (Test-Path (Join-Path $Data 'library.db')) "the data folder was removed"
         Fixture verify $Data $CandidateAppImage
-        $Results.Add([pscustomobject]@{ Scenario = '15a. (info) held file'; Result = 'INFO'; Detail = "exit $code; holder still running: $stillHeld; file operations pending for the restart: $($pending.Count)" })
+        $Results.Add([pscustomobject]@{ Scenario = '16a. (info) held file'; Result = 'INFO'; Detail = "exit $code; holder still running: $stillHeld; file operations pending for the restart: $($pending.Count)" })
     } finally {
         Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue

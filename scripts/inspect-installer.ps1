@@ -90,11 +90,18 @@ if ($folderProps.Count -gt 0) {
     if (-not ($seq['GameOrbitKeepDataInOldUninstall'] -lt $seq['RemoveExistingProducts'])) { $problems += "GameOrbitKeepDataInOldUninstall não roda antes de RemoveExistingProducts" }
 }
 "Linhas WixRemoveFolderEx: $($folderProps -join ', ')"
-# Files in use: without MSIRMSHUTDOWN=1, Restart Manager cannot close a running GameOrbit (the jpackage
-# launcher has no window) and every upgrade while it is open asks for a Windows restart.
+# Files in use: no forced shutdown. MSIRMSHUTDOWN (1 or 2 force-close programs holding files) must be
+# absent; Restart Manager only detects (DisableShutdown); GameOrbitCloseForUpdate asks GameOrbit itself
+# to close before InstallValidate checks files in use.
 $rmShutdown = @(Query "SELECT Value FROM Property WHERE Property='MSIRMSHUTDOWN'" 1 | Where-Object { $_ })   # COM calls emit empty values in PowerShell 7
-"MSIRMSHUTDOWN: $(if ($rmShutdown) { $rmShutdown -join ',' } else { '(ausente)' })"
-if (($rmShutdown -join ',') -ne '1') { $problems += "MSIRMSHUTDOWN ausente ou diferente de 1 (atualizar com o GameOrbit aberto exigiria reiniciar o Windows)" }
+$rmControl = @(Query "SELECT Value FROM Property WHERE Property='MSIRESTARTMANAGERCONTROL'" 1 | Where-Object { $_ })
+"MSIRMSHUTDOWN: $(if ($rmShutdown) { $rmShutdown -join ',' } else { '(ausente)' }); MSIRESTARTMANAGERCONTROL: $($rmControl -join ',')"
+if ($rmShutdown) { $problems += "MSIRMSHUTDOWN presente ($($rmShutdown -join ',')): fecharia à força outros programas" }
+if (($rmControl -join ',') -ne 'DisableShutdown') { $problems += "MSIRESTARTMANAGERCONTROL diferente de DisableShutdown" }
+if (-not ($seq['GameOrbitCloseForUpdate'] -and $seq['GameOrbitCloseForUpdate'] -lt $seq['InstallValidate'])) { $problems += "GameOrbitCloseForUpdate ausente ou depois de InstallValidate" }
+$closeCa = @(Query "SELECT Target FROM CustomAction WHERE Action='GameOrbitCloseForUpdate'" 1 | Where-Object { $_ }) -join ''
+$closeScript = @(Query "SELECT Value FROM Property WHERE Property='GAMEORBIT_CLOSE_SCRIPT'" 1 | Where-Object { $_ }) -join ''
+if ($closeScript -match 'Stop-Process|Kill\(|taskkill' -or $closeCa -match 'Stop-Process|taskkill') { $problems += "o fechamento para atualização não pode encerrar processos" }
 "Sequência: AppSearch=$($seq['AppSearch']) KeepDataInThisUninstall=$($seq['GameOrbitKeepDataInThisUninstall']) KeepDataInOldUninstall=$($seq['GameOrbitKeepDataInOldUninstall']) RemoveExistingProducts=$($seq['RemoveExistingProducts']) WixRemoveFoldersEx=$($seq['WixRemoveFoldersEx'])"
 [void][Runtime.InteropServices.Marshal]::ReleaseComObject($db)
 if ($problems) { throw "Instalador reprovado (dados do usuário ou arquivos em uso): $($problems -join '; ')" }

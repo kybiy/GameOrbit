@@ -36,7 +36,7 @@ on:
       - 'src/main/java/br/com/gameorbit/StartupRegistration.java'
       - 'src/main/java/br/com/gameorbit/DataMigration.java'
       - 'src/main/java/br/com/gameorbit/Main.java'
-      - 'src/main/java/br/com/gameorbit/UpdateRestart.java'
+      - 'src/main/java/br/com/gameorbit/MainWindow.java'
       - 'src/main/java/br/com/gameorbit/GameOrbitApp.java'
       - '.github/workflows/installer-lifecycle.yml'
 

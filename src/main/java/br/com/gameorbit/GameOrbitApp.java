@@ -87,7 +87,6 @@ public final class GameOrbitApp extends Application {
                         // Best effort: leftover program files are not user data and are retried at the next start.
                     }
                 }
-                UpdateRestart.register(isolated);
                 library = new Library(directory.resolve("library.properties"));
                 Path logDir = directory;
                 saveHook = new Thread(() -> {
