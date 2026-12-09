@@ -137,6 +137,9 @@ public final class LifecycleFixture {
         lib.add(new Game("steam:620", "Portal 2", "Steam", "C:/Games/Portal 2", "", "steam://rungameid/620", true, "", 5400, true));
         lib.add(new Game("minecraft:java", "Minecraft", "Minecraft", "", "", "", true, "", 3600, false));
         lib.add(new Game("custom:1", "Lifecycle Test Game", "Custom", "C:/Games/Test", "C:/Games/Test/test.exe", "", true, "", 120, true));
+        // Added by the user (manual): kept and tracked while its executable exists, which the running-upgrade
+        // scenarios provide. A launcher game like custom:1 is dropped when no launcher reports it.
+        lib.add(new Game("local:lifecycle", "Tracked Test Game", "Local", "C:/Games/Tracked", "C:/Games/Tracked/tracked.exe", "", true, "", 0, false));
         lib.checkpoint(new Session("s1", "steam:620", 1_700_000_000_000L, 1_700_000_900_000L, 900), 900);
         lib.checkpoint(new Session("s2", "minecraft:java", 1_700_001_000_000L, 1_700_001_600_000L, 600), 600);
         lib.settingValue("language", "pt-BR");

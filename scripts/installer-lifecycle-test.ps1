@@ -452,15 +452,16 @@ function Start-FromRunKey([int]$seconds) {
     Assert ($visible.Count -eq 0) "GameOrbit shows a window; expected only the tray ($($visible.MainWindowTitle -join ', '))"
 }
 
-# A "game" GameOrbit tracks: the seeded custom:1 executable (C:\Games\Test\test.exe), a copy of ping.exe.
-# The file must exist before GameOrbit starts: startup reconciliation marks a game whose executable is
-# missing as not installed, and a game that is not installed is not tracked.
+# A "game" GameOrbit tracks: the seeded manual game local:lifecycle (C:\Games\Tracked\tracked.exe), a copy
+# of ping.exe. The file exists before GameOrbit starts, as an installed game's would. A copy left running by
+# an earlier scenario is stopped first.
 function New-TrackedGameFile() {
-    New-Item -ItemType Directory -Force 'C:\Games\Test' | Out-Null
-    Copy-Item "$env:SystemRoot\System32\PING.EXE" 'C:\Games\Test\test.exe' -Force
+    Get-Process tracked -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 'C:\Games\Tracked\*' } | Stop-Process -Force
+    New-Item -ItemType Directory -Force 'C:\Games\Tracked' | Out-Null
+    Copy-Item "$env:SystemRoot\System32\PING.EXE" 'C:\Games\Tracked\tracked.exe' -Force
 }
 function Start-TrackedGame() {
-    return Start-Process 'C:\Games\Test\test.exe' -ArgumentList '-n', '3000', '127.0.0.1' -WindowStyle Hidden -PassThru
+    return Start-Process 'C:\Games\Tracked\tracked.exe' -ArgumentList '-n', '3000', '127.0.0.1' -WindowStyle Hidden -PassThru
 }
 
 # Unrelated processes that must survive the installation: a console process and a GUI application.
@@ -486,8 +487,9 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     $sentinels = Start-Sentinels
     Start-Sleep -Seconds 45   # the game is tracked; a running app is reopened only after 60 s
     # Precondition, so a later failure means the upgrade lost playtime, not that tracking never began.
-    $tracked = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'custom:1' $gameStart 2>$null
+    $tracked = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
     Write-Host "    tracked before the upgrade: $tracked"
+    if ($LASTEXITCODE -ne 0) { $sentinels + $game | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() } }
     Assert ($LASTEXITCODE -eq 0) "test setup: GameOrbit did not track the game before the upgrade ($tracked)"
     Fixture snapshot $Data $Programs   # everything but the tracked session must survive unchanged
     $before = @(Get-RunningFrom $Programs | ForEach-Object ProcessId)
@@ -532,7 +534,7 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     # Data: unchanged except the tracked session; SQLite consistent; playtime of the running game kept.
     $vx = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture verify-except $Data $Expected "session,game" 2>$null
     Assert ($LASTEXITCODE -eq 0) "data changed beyond the tracked session: $vx"
-    $played = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'custom:1' $gameStart 2>$null
+    $played = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
     Write-Host "    played: $played"
     Assert ($LASTEXITCODE -eq 0) "no recorded session for the tracked game, or integrity_check failed: $played"
     $seconds = [long](([regex]::Match("$played", 'seconds=(\d+)')).Groups[1].Value)
