@@ -236,6 +236,11 @@ public final class StorageService implements AutoCloseable {
         return scheduler.busy();
     }
 
+    /** Folder walks running right now (queued ones excluded): zero once a pause has stopped them. */
+    public int walksRunning() {
+        return scheduler.runningCount();
+    }
+
     public void setPaused(boolean paused) {
         scheduler.setPaused(paused);
     }

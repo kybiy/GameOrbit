@@ -1,7 +1,7 @@
 name: Installer lifecycle
 
 # Real install / upgrade / uninstall of the Windows installer on a disposable runner, with synthetic
-# data only (scripts/installer-lifecycle-test.ps1). The official Beta 1 and Beta 2 installers are
+# data only (scripts/installer-lifecycle-test.ps1). The official Beta 1, Beta 2 and Beta 3 installers are
 # downloaded from their releases and checked against their published SHA-256. The candidate (the
 # release being prepared) is built from this commit at the pom.xml version, or - with release_run_id -
 # is the exact installer produced by that release.yml run (checked against its SHA256SUMS). A next-test
@@ -36,6 +36,8 @@ on:
       - 'src/main/java/br/com/gameorbit/StartupRegistration.java'
       - 'src/main/java/br/com/gameorbit/DataMigration.java'
       - 'src/main/java/br/com/gameorbit/Main.java'
+      - 'src/main/java/br/com/gameorbit/MainWindow.java'
+      - 'src/main/java/br/com/gameorbit/GameOrbitApp.java'
       - '.github/workflows/installer-lifecycle.yml'
 
 permissions:
@@ -50,7 +52,7 @@ jobs:
   lifecycle:
     name: Installer lifecycle (synthetic data)
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       BETA1_TAG: v0.1.0-beta.1
       BETA1_ASSET: GameOrbit-0.1.0-beta.1-win-x64.exe
@@ -58,6 +60,9 @@ jobs:
       BETA2_TAG: v0.1.0-beta.2
       BETA2_ASSET: GameOrbit-0.1.0-beta.2-win-x64.exe
       BETA2_SHA256: 689ce4020de406940c6b53f7a391a76c73220192d78535b10de256877c9c5062
+      BETA3_TAG: v0.1.0-beta.3
+      BETA3_ASSET: GameOrbit-0.1.0-beta.3-win-x64.exe
+      BETA3_SHA256: 04b030366ac38c6234434d05a617cd07a3cfdd0ca8a2233e0e0c615ad7a45c05
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,6 +105,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "download failed" }
           $hash = (Get-FileHash "beta2\$env:BETA2_ASSET" -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $env:BETA2_SHA256) { throw "Beta 2 installer SHA-256 mismatch: $hash" }
+
+      - name: Download the official Beta 3 installer and check its SHA-256
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:BETA3_TAG --repo "${{ github.repository }}" --pattern $env:BETA3_ASSET --dir beta3
+          if ($LASTEXITCODE -ne 0) { throw "download failed" }
+          $hash = (Get-FileHash "beta3\$env:BETA3_ASSET" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:BETA3_SHA256) { throw "Beta 3 installer SHA-256 mismatch: $hash" }
 
       - name: Versions under test
         id: v
@@ -168,9 +183,12 @@ jobs:
             -CandidateVersion ${{ steps.v.outputs.msi }} `
             -NextVersion ${{ steps.v.outputs.nextmsi }} `
             -CandidateName "${{ steps.v.outputs.version }}" `
-            -PreviousInstaller "beta2\$env:BETA2_ASSET" `
-            -PreviousVersion 0.1.202 `
-            -PreviousName "Beta 2" `
+            -OlderInstaller "beta2\$env:BETA2_ASSET" `
+            -OlderVersion 0.1.202 `
+            -OlderName "Beta 2" `
+            -PreviousInstaller "beta3\$env:BETA3_ASSET" `
+            -PreviousVersion 0.1.203 `
+            -PreviousName "Beta 3" `
             -OutDir lifecycle-out
 
       - name: Upload installer logs and summary

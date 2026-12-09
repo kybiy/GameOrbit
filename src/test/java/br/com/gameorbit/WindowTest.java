@@ -36,8 +36,7 @@ final class WindowTest {
 
     @BeforeAll
     static void initFx() {
-        Platform.startup(() -> {});
-        Platform.setImplicitExit(false);
+        FxToolkit.start();
     }
 
     @AfterAll
@@ -423,16 +422,14 @@ final class WindowTest {
                 window.root.applyCss();
                 window.root.layout();
 
-                // Verify only Platform and Sort filters remain (no Installation filter exposed)
-                assertEquals(2, window.shelfView().filterControlCount());
+                // Platform, Installation (default: installed games only) and Sort
+                assertEquals(3, window.shelfView().filterControlCount());
                 var combos = window.shelfView().lookupAll(".combo-box").stream()
                         .map(n -> (ComboBox<?>) n).toList();
-                assertEquals(2, combos.size(), "Only Platform and Sort ComboBoxes should exist in LibraryView");
-                for (ComboBox<?> cb : combos) {
-                    assertFalse(cb.getItems().stream().anyMatch(item ->
-                            "Desinstalados".equals(item) || "Qualquer instalação".equals(item)
-                                    || "Uninstalled".equals(item) || "Any installation".equals(item)));
-                }
+                assertEquals(3, combos.size());
+                ComboBox<?> installFilter = combos.stream().filter(cb -> cb.getItems().contains("Indisponíveis")).findFirst().orElseThrow();
+                assertEquals(List.of("Instalados", "Indisponíveis", "Desinstalados", "Qualquer instalação"), installFilter.getItems());
+                assertEquals("Instalados", installFilter.getValue());
                 assertEquals(2, window.shelfView().shownCount());
 
                 // Simulate Beast of Reincarnation uninstalled on Steam
@@ -495,6 +492,138 @@ final class WindowTest {
                 assertEquals(0.0, sampleCard.getTranslateY(), 1e-6);
                 assertEquals(1.0, sampleCard.getScaleX(), 1e-6);
                 assertEquals(0.0, sampleCard.getRotate(), 1e-6);
+                return null;
+            });
+        } finally {
+            fx(() -> {
+                window.stop();
+                window.stage.close();
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void isolatedTestDataShowsAnUnmistakableBanner() throws Exception {
+        Path uiDir = Files.createDirectories(dir.resolve("isolated-ui"));
+        Library lib = new Library(uiDir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        boolean before = GameOrbitApp.isolated;
+        GameOrbitApp.isolated = true;
+        MainWindow window = null;
+        try {
+            window = fx(() -> new MainWindow(new Stage(), lib, uiDir));
+            MainWindow w = window;
+            fx(() -> {
+                Label banner = (Label) w.root.getTop();
+                assertNotNull(banner, "isolated copies show a banner on every page");
+                assertEquals("isolated-banner", banner.getId());
+                assertTrue(banner.getText().startsWith("BUILD DE TESTE"), banner.getText());
+                assertTrue(banner.getText().contains(uiDir.toString()), "names the data folder in use");
+                assertTrue(w.stage.getTitle().contains("dados de teste isolados"));
+                return null;
+            });
+        } finally {
+            GameOrbitApp.isolated = before;
+            if (window != null) {
+                MainWindow w = window;
+                fx(() -> {
+                    w.stop();
+                    w.stage.close();
+                    return null;
+                });
+            }
+        }
+        MainWindow normal = fx(() -> new MainWindow(new Stage(), lib, uiDir));
+        try {
+            fx(() -> {
+                assertNull(normal.root.getTop(), "the normal app shows no test banner");
+                return null;
+            });
+        } finally {
+            fx(() -> {
+                normal.stop();
+                normal.stage.close();
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void gamesOnARemovedDriveLeaveTheInstalledViewAndCannotBePlayed() throws Exception {
+        Path uiDir = Files.createDirectories(dir.resolve("removed-drive-ui"));
+        Library lib = new Library(uiDir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        lib.settingValue("list", "true");
+        Game onC = new Game("steam:10", "Jogo no C", "Steam", "C:\\GameOrbitSimulated\\Steam\\steamapps\\common\\C", "", "steam://rungameid/10", true, "", 60, false);
+        Game onD = new Game("steam:20", "Jogo no SSD removido", "Steam", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\D", "", "steam://rungameid/20", true, "", 19_440, true);
+        // Never played, favorite: hidden everywhere while its drive is gone, back when it returns.
+        Game onDZero = new Game("steam:30", "Nunca jogado no SSD", "Steam", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Z", "", "steam://rungameid/30", true, "", 0, true);
+        Set<Character> mounted = new HashSet<>(List.of('C', 'D'));
+        java.util.function.Predicate<Path> drives = p -> p.getRoot() == null || mounted.contains(Character.toUpperCase(p.getRoot().toString().charAt(0)));
+        lib.reconcile(new Detector.Result(List.of(onC, onD, onDZero), List.of(), Detector.ALL_DETECTED_PLATFORMS, Set.of(), Set.of()), drives, WindowsShortcut.SHELL);
+
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, uiDir));
+        try {
+            fx(() -> {
+                window.stage.show();
+                window.navigate(Page.ALL_GAMES);
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(3, window.shelfView().shownCount());
+
+                mounted.remove('D');
+                lib.refreshAvailability(drives, WindowsShortcut.SHELL);
+                window.availabilityChanged();
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(1, window.shelfView().shownCount(), "the removed drive's game is not shown as installed");
+                assertTrue(window.shelfView().lookupAll(".label").stream()
+                        .anyMatch(n -> n instanceof Label l && "1 jogo   /   Todas as plataformas".equals(l.getText())), "count reflects available games");
+
+                // Optional filter: the unavailable game is still there, marked and not playable.
+                ComboBox<?> install = window.shelfView().lookupAll(".combo-box").stream().map(n -> (ComboBox<?>) n)
+                        .filter(cb -> cb.getItems().contains("Indisponíveis")).findFirst().orElseThrow();
+                install.getSelectionModel().select(1);
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(1, window.shelfView().shownCount(), "only the played one: the never-played game is hidden");
+                assertTrue(window.shelfView().lookupAll(".game-tile").stream()
+                        .noneMatch(n -> n.getAccessibleText() != null && n.getAccessibleText().contains("Nunca jogado")));
+                assertTrue(window.shelfView().lookupAll(".label").stream().anyMatch(n -> n instanceof Label l && "Indisponível".equals(l.getText())));
+                assertTrue(window.shelfView().lookupAll(".game-tile").stream()
+                        .anyMatch(n -> n.getAccessibleText() != null && n.getAccessibleText().contains("Jogo no SSD removido") && n.getAccessibleText().endsWith("Indisponível")));
+                var menu = window.actions.menu(lib.get(onD.id()));
+                assertTrue(menu.getItems().getFirst().isDisable(), "Play is disabled for an unavailable installation");
+                install.getSelectionModel().select(3);
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(2, window.shelfView().shownCount(), "any installation: installed + played history only");
+                assertTrue(lib.get(onDZero.id()).favorite(), "the hidden record keeps its favorite");
+
+                // History is untouched; Favorites follow the same rule by default.
+                Game kept = lib.get(onD.id());
+                assertTrue(kept.installed());
+                assertTrue(kept.favorite());
+                assertEquals(19_440, kept.seconds());
+                window.navigate(Page.FAVORITES);
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(0, window.shelfView().shownCount());
+
+                // Drive reconnected.
+                mounted.add('D');
+                lib.refreshAvailability(drives, WindowsShortcut.SHELL);
+                window.availabilityChanged();
+                window.navigate(Page.ALL_GAMES);
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(3, window.shelfView().shownCount(), "reconnected: the never-played game is back");
+                assertFalse(window.actions.menu(lib.get(onD.id())).getItems().getFirst().isDisable());
                 return null;
             });
         } finally {
@@ -932,6 +1061,50 @@ final class WindowTest {
     }
 
     @Test
+    void theInstallersCloseRequestClosesNormallyAndTheFinalSaveIsLogged() throws Exception {
+        Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), ""); // left by an earlier installation
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("scanOnStart", "false");
+        lib.settingValue("offline", "true");
+        var exits = new java.util.concurrent.atomic.AtomicInteger();
+        var window = fx(() -> {
+            var app = new MainWindow(new Stage(), lib, dir);
+            app.exitAction = exits::incrementAndGet;
+            app.ownExecutable = dir.resolve("Programs/GameOrbit/GameOrbit.exe").toString();
+            app.startup = new StartupRegistration(new StartupRegistrationTest.FakeRunKey(), null);
+            app.show(false);
+            return app;
+        });
+        boolean stopped = false;
+        try {
+            assertFalse(Files.exists(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST)), "a stale request is discarded at startup");
+            Thread.sleep(2500); // at least one monitor cycle: nothing asked this instance to close
+            assertEquals(0, exits.get(), "a request from before this start never closes it");
+
+            lib.settingValue("accent", "#123456"); // unsaved change, saved by the normal exit
+            Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), dir.resolve("Other/GameOrbit.exe").toString()); // another installation's update
+            Thread.sleep(2500);
+            assertEquals(0, exits.get(), "a request for another installation never closes it");
+            assertFalse(Files.exists(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST)), "and is removed");
+            Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), window.ownExecutable); // what the installer writes
+            awaitCondition(() -> exits.get() == 1);
+            assertTrue(window.closingForUpdate());
+            assertFalse(Files.exists(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST)), "the request is consumed");
+
+            fx(() -> { window.stop(); window.stage.hide(); return null; }); // what Platform.exit runs
+            stopped = true;
+            assertEquals("#123456", new Library(dir.resolve("library.properties")).setting("accent", ""), "saved before exiting");
+            String log = Files.readString(dir.resolve("logs/gameorbit.log"));
+            assertTrue(log.indexOf("Closing for an update") >= 0
+                    && log.indexOf("Closed for an update: final checkpoint saved") > log.indexOf("Closing for an update"), log);
+        } finally {
+            if (!stopped) fx(() -> { window.stop(); window.stage.hide(); return null; });
+            NetworkPolicy.offline(false);
+        }
+    }
+
+    @Test
     void activityArtFallsBackFromBannerToCoverToPlaceholder() throws Exception {
         Path wide = dir.resolve("wide.png"), tall = dir.resolve("tall.png");
         ImageIO.write(new BufferedImage(920, 430, BufferedImage.TYPE_INT_RGB), "png", wide.toFile());
@@ -1146,6 +1319,8 @@ final class WindowTest {
 
             fx(() -> {
                 StorageView view = (StorageView) window.root.getCenter();
+                // The wait rendered before reading "not busy": a measurement finishing in between left those rows stale.
+                view.render();
                 snapshot(window.stage.getScene(), "storage-dark-pt");
                 var rows = view.listView().getItems();
                 var byId = new HashMap<String, StorageView.Row>();
@@ -1268,7 +1443,8 @@ final class WindowTest {
             fixture = new ProcessBuilder(executable.toString(), "-t", "127.0.0.1").redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
             awaitCondition(() -> window.tracker.sessions().containsKey("local:fixture"));
             awaitCondition(() -> fx(() -> window.storage().paused()));
-            Thread.sleep(300); // the running walk stops at its next folder
+            // The running walk stops at its next folder and goes back to the queue.
+            awaitCondition(() -> fx(() -> window.storage().walksRunning() == 0));
             int frozen = listings.get();
             awaitCondition(() -> lib.get("local:fixture").seconds() >= 2);
             assertEquals(frozen, listings.get(), "no folder is read while a game runs");

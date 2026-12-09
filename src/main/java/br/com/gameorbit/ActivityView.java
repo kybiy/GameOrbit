@@ -177,7 +177,7 @@ final class ActivityView extends ScrollPane {
                 metric(app.i18n.t("stats.metric.gamesPlayed"), app.i18n.formatInt(stats.games.size())),
                 metric(app.i18n.t("activity.metric.sessions"), app.i18n.formatInt(stats.sessions)),
                 metric(app.i18n.t("activity.metric.longestSession"), app.i18n.formatDurationShort(stats.longestSession)),
-                metric(app.i18n.t("activity.metric.installed"), app.i18n.formatInt(catalog.stream().filter(Game::installed).count()))
+                metric(app.i18n.t("activity.metric.installed"), app.i18n.formatInt(catalog.stream().filter(g -> app.library.state(g).available()).count()))
         );
 
         List<Node> rows = new ArrayList<>();
@@ -227,7 +227,7 @@ final class ActivityView extends ScrollPane {
     private String signature(PlayStats s, List<Game> catalog) {
         StringBuilder b = new StringBuilder(256).append(s.period).append('|').append(s.now.toLocalDate()).append('|')
                 .append(s.total / 60).append('|').append(s.sessions).append('|').append(s.longestSession / 60).append('|')
-                .append(catalog.stream().filter(Game::installed).count()).append('|').append(app.i18n.preference());
+                .append(catalog.stream().filter(g -> app.library.state(g).available()).count()).append('|').append(app.i18n.preference());
         for (PlayStats.GameStat g : s.games.stream().limit(10).toList())
             b.append('|').append(g.game().id()).append(':').append(g.seconds() / 60).append(':').append(g.game().seconds() / 60)
                     .append(':').append(g.lastActivity() / 86_400).append(':').append(g.game().name());
@@ -305,11 +305,17 @@ final class ActivityView extends ScrollPane {
         if (g == null) return;
         var active = app.tracker.sessions();
         boolean live = active.containsKey(id);
-        String stateText = app.i18n.t(live ? "library.tile.running" : g.installed() ? "library.tile.installed" : "library.tile.notInstalled");
+        InstallState install = app.library.state(g);
+        String stateText = app.i18n.t(live ? "library.tile.running" : switch (install) {
+            case INSTALLED -> "library.tile.installed";
+            case UNAVAILABLE -> "library.tile.unavailable";
+            case UNKNOWN -> "library.tile.unverified";
+            case NOT_INSTALLED -> "library.tile.notInstalled";
+        });
         state.setText(app.i18n.platformName(g.platform()) + "   ·   " + stateText);
         state.getStyleClass().setAll("label", live ? "live" : "muted");
         play.setText(app.i18n.t(live ? "activity.playingNow" : "activity.play"));
-        play.setDisable(live || !g.installed());
+        play.setDisable(live || !install.available());
         liveDuration = label(live ? app.i18n.formatDurationClock(active.get(id)) : "—", "metric-value");
         metrics.getChildren().addAll(
                 metric(app.i18n.t("activity.metric.totalTime"), app.i18n.formatDurationShort(g.seconds())),

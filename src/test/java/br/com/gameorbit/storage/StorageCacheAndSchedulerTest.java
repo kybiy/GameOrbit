@@ -91,7 +91,9 @@ class StorageCacheAndSchedulerTest {
                 }));
             }
             assertFalse(s.submit("c2", "C:\\", c -> null), "already queued: no overlapping refresh");
-            Thread.sleep(150);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (total.get() < 2 && System.nanoTime() < deadline) Thread.sleep(5); // both walks started
+            assertEquals(2, total.get(), "c1 and d1 started");
             assertEquals(2, s.runningCount(), "c1 and d1 run; c2/c3 wait for C:");
             assertFalse(s.submit("c1", "C:\\", c -> null), "already running");
             release.countDown();

@@ -10,9 +10,11 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
-import java.text.NumberFormat;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -54,7 +56,7 @@ public final class LocalizationService {
     private volatile ResourceBundle bundle;
 
     public LocalizationService(LanguagePreference initialPreference) {
-        this(initialPreference, Locale.getDefault());
+        this(initialPreference, systemLanguage());
     }
 
     public LocalizationService(LanguagePreference initialPreference, Locale systemDefault) {
@@ -62,7 +64,7 @@ public final class LocalizationService {
     }
 
     public synchronized void setPreference(LanguagePreference pref) {
-        setPreference(pref, Locale.getDefault());
+        setPreference(pref, systemLanguage());
     }
 
     public synchronized void setPreference(LanguagePreference pref, Locale systemDefault) {
@@ -137,51 +139,103 @@ public final class LocalizationService {
         return canonical;
     }
 
+    /**
+     * The Windows display language (what menus are shown in), not the regional format: an English
+     * Windows with Brazilian date and number settings keeps an English interface.
+     */
+    static Locale systemLanguage() {
+        return Locale.getDefault(Locale.Category.DISPLAY);
+    }
+
+    // Dates and numbers are built from this app's own bundles and separators, never from the Java
+    // runtime's locale data: a trimmed runtime without it would otherwise fall back to English month and
+    // weekday names and to "1,234.5" in Portuguese.
+
+    private boolean portuguese() {
+        return locale().getLanguage().equals("pt");
+    }
+
     public String formatDate(Instant instant) {
         if (instant == null) return "—";
-        Locale loc = locale();
-        String pattern = loc.getLanguage().equals("pt") ? "dd MMM yyyy" : "MMM d, yyyy";
-        return DateTimeFormatter.ofPattern(pattern, loc).withZone(ZoneId.systemDefault()).format(instant);
+        return formatDate(instant.atZone(ZoneId.systemDefault()).toLocalDate());
+    }
+
+    /** "08 dez 2026" / "Dec 8, 2026". */
+    public String formatDate(LocalDate d) {
+        if (d == null) return "—";
+        String month = t("date.month.short." + d.getMonthValue());
+        return portuguese()
+                ? String.format(Locale.ROOT, "%02d %s %d", d.getDayOfMonth(), month, d.getYear())
+                : String.format(Locale.ROOT, "%s %d, %d", month, d.getDayOfMonth(), d.getYear());
     }
 
     public String formatTime(Instant instant) {
         if (instant == null) return "—";
-        Locale loc = locale();
-        String pattern = loc.getLanguage().equals("pt") ? "HH:mm" : "h:mm a";
-        return DateTimeFormatter.ofPattern(pattern, loc).withZone(ZoneId.systemDefault()).format(instant);
+        return formatTime(instant.atZone(ZoneId.systemDefault()).toLocalDateTime());
+    }
+
+    /** "21:05" / "9:05 PM". */
+    private String formatTime(LocalDateTime t) {
+        if (portuguese()) return String.format(Locale.ROOT, "%02d:%02d", t.getHour(), t.getMinute());
+        int h = t.getHour() % 12 == 0 ? 12 : t.getHour() % 12;
+        return String.format(Locale.ROOT, "%d:%02d %s", h, t.getMinute(), t.getHour() < 12 ? "AM" : "PM");
     }
 
     public String formatTimeWithSeconds(Instant instant) {
         if (instant == null) return "—";
-        Locale loc = locale();
-        return DateTimeFormatter.ofPattern("HH:mm:ss", loc).withZone(ZoneId.systemDefault()).format(instant);
+        return DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT).withZone(ZoneId.systemDefault()).format(instant);
     }
 
     public String formatDateTime(Instant instant) {
         if (instant == null) return "—";
-        Locale loc = locale();
-        String pattern = loc.getLanguage().equals("pt") ? "dd MMM yyyy, HH:mm" : "MMM d, yyyy, h:mm a";
-        return DateTimeFormatter.ofPattern(pattern, loc).withZone(ZoneId.systemDefault()).format(instant);
+        return formatDateTime(instant.atZone(ZoneId.systemDefault()).toLocalDateTime());
+    }
+
+    /** A wall-clock date and time as published (no time zone), e.g. a giveaway's end. */
+    public String formatDateTime(LocalDateTime t) {
+        if (t == null) return "—";
+        return formatDate(t.toLocalDate()) + ", " + formatTime(t);
     }
 
     public String formatWeekdayShort(LocalDate day) {
-        return day.format(DateTimeFormatter.ofPattern("EEE", locale()));
+        return t("date.weekday.short." + day.getDayOfWeek().getValue());
     }
 
     public String formatMonthShort(LocalDate month) {
-        return month.format(DateTimeFormatter.ofPattern("MMM", locale()));
+        return t("date.month.short." + month.getMonthValue());
+    }
+
+    /** Grouping and decimal separators of the interface language: "1.234,5" / "1,234.5". */
+    private DecimalFormatSymbols symbols() {
+        return separators(portuguese());
+    }
+
+    static DecimalFormatSymbols separators(boolean portuguese) {
+        DecimalFormatSymbols s = DecimalFormatSymbols.getInstance(Locale.ROOT);
+        s.setDecimalSeparator(portuguese ? ',' : '.');
+        s.setGroupingSeparator(portuguese ? '.' : ',');
+        s.setMonetaryDecimalSeparator(portuguese ? ',' : '.');
+        s.setMonetaryGroupingSeparator(portuguese ? '.' : ',');
+        return s;
     }
 
     public String formatInt(long value) {
-        NumberFormat nf = NumberFormat.getIntegerInstance(locale());
-        return nf.format(value);
+        return new DecimalFormat("#,##0", symbols()).format(value);
     }
 
     public String formatDecimal(double value, int fractionDigits) {
-        NumberFormat nf = NumberFormat.getNumberInstance(locale());
-        nf.setMinimumFractionDigits(fractionDigits);
-        nf.setMaximumFractionDigits(fractionDigits);
-        return nf.format(value);
+        String pattern = fractionDigits > 0 ? "#,##0." + "0".repeat(fractionDigits) : "#,##0";
+        return new DecimalFormat(pattern, symbols()).format(value);
+    }
+
+    /**
+     * Brazilian reais as Brazilians write them, whatever the interface language (the prices are
+     * Brazilian): "R$ 1.299,90" with a non-breaking space, two decimals, half-up.
+     */
+    public static String formatBrl(java.math.BigDecimal amount) {
+        DecimalFormat f = new DecimalFormat("#,##0.00", separators(true));
+        f.setRoundingMode(java.math.RoundingMode.HALF_UP);
+        return "R$ " + f.format(amount);
     }
 
     public String formatDurationShort(long seconds) {

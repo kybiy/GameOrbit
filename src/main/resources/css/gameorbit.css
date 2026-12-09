@@ -96,6 +96,8 @@
 .empty-panel { -fx-padding: 24; }
 .cover-heart, .running-badge { -fx-background-radius: 14; -fx-padding: 3 7; -fx-background-color: #222537; -fx-text-fill: #e0d6ff; }
 .running-badge { -fx-background-color: #163a2f; -fx-text-fill: #9ce3bd; -fx-font-size: 11px; }
+.state-badge { -fx-background-radius: 14; -fx-padding: 3 7; -fx-background-color: rgba(17, 20, 28, 0.88); -fx-text-fill: #e6e8f0; -fx-font-size: 11px; }
+.isolated-banner { -fx-background-color: #f2b705; -fx-text-fill: #1b1400; -fx-font-weight: bold; -fx-font-size: 12px; -fx-padding: 5 14; -fx-alignment: center-left; }
 .live, .monitor-label { -fx-text-fill: -orbit-green; }
 .accent-text { -fx-text-fill: -orbit-accent; }
 .footer { -fx-background-color: -orbit-side; -fx-border-color: -orbit-line transparent transparent transparent; -fx-padding: 7 18; }
@@ -283,3 +285,26 @@
 .storage-chip { -fx-background-color: -orbit-warning-soft; -fx-text-fill: #f4c15d; }
 .storage-chip-info { -fx-background-color: -orbit-field; -fx-text-fill: -orbit-ink; }
 .root.light .storage-chip { -fx-text-fill: #7a5100; }
+/* Beta 4 (experimental): Deals page. Same list, panel and chip language as Storage; every colour comes
+   from the -orbit-* variables or has a light-theme override, so both themes keep text >= 4.5:1 (checked in
+   DealsLogicTest). The free-to-keep chip uses the user's accent with its computed on-accent text. */
+.deals-page { -fx-background-color: -orbit-bg; }
+.deals-badge { -fx-font-size: 11px; }
+.deals-price { -fx-font-size: 16px; -fx-font-weight: bold; }
+.deals-thumb { -fx-background-color: -orbit-field; -fx-background-radius: 6; }
+.deals-thumb .glyph { -fx-stroke: -orbit-muted; }
+.deals-chip { -fx-background-radius: 10; -fx-padding: 1 8; -fx-font-size: 11px; -fx-font-weight: bold; }
+.deals-chip-low { -fx-background-color: rgba(113, 214, 166, 0.16); -fx-text-fill: -orbit-green; }
+.deals-chip-free-to-keep { -fx-background-color: -orbit-accent; -fx-text-fill: -orbit-on-accent; }
+.deals-chip-temporary-free-trial { -fx-background-color: -orbit-warning-soft; -fx-text-fill: #f4c15d; }
+.deals-chip-free-to-play { -fx-background-color: -orbit-field; -fx-text-fill: -orbit-ink; -fx-border-color: -orbit-line; -fx-border-radius: 10; }
+.deals-chip-unknown { -fx-background-color: -orbit-field; -fx-text-fill: -orbit-muted; }
+.root.light .deals-chip-temporary-free-trial { -fx-text-fill: #7a5100; }
+.deals-stale { -fx-background-color: -orbit-warning-soft; -fx-background-radius: 8; -fx-padding: 8 12; -fx-text-fill: #f4c15d; -fx-graphic-text-gap: 8; }
+.deals-stale .glyph { -fx-stroke: #f4c15d; }
+.root.light .deals-stale { -fx-text-fill: #7a5100; }
+.root.light .deals-stale .glyph { -fx-stroke: #7a5100; }
+.deals-problem { -fx-text-fill: -orbit-danger-ink; }
+.deals-attribution { -fx-padding: 0 4 0 4; }
+.deals-attribution-link { -fx-text-fill: -orbit-accent; -fx-padding: 0; -fx-font-size: 12px; }
+.root.light .deals-attribution-link { -fx-text-fill: derive(-orbit-accent, -50%); }

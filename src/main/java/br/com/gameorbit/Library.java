@@ -102,6 +102,110 @@ public final class Library {
             add(g.withInstalled(false));
         }
     }
+    private volatile InstallAvailability.Snapshot availability = InstallAvailability.Snapshot.EMPTY;
+    private volatile InstallAvailability.Evidence evidence = InstallAvailability.Evidence.NONE;
+    private volatile long availabilityVersion;
+
+    /** Whether this game can be played from this computer now; history and favorites never depend on it. */
+    public InstallState state(Game g) {
+        return availability.of(g);
+    }
+
+    /** Changes whenever a reconciliation changed some game's {@link InstallState}. */
+    public long availabilityVersion() {
+        return availabilityVersion;
+    }
+
+    /**
+     * Applies a finished scan ({@link #merge(Detector.Result)}) and recomputes availability. Games on a
+     * drive that is not mounted are never marked uninstalled: their stored state stays and they are shown
+     * as {@link InstallState#UNAVAILABLE} until the drive returns or a launcher reports them elsewhere.
+     */
+    public void reconcile(Detector.Result scan) {
+        reconcile(scan, Detector::isDriveRootAvailable, WindowsShortcut.SHELL);
+    }
+
+    void reconcile(Detector.Result scan, java.util.function.Predicate<Path> driveAvailable, WindowsShortcut.Resolver shortcuts) {
+        Set<String> uncertain;
+        synchronized (this) {
+            merge(scan, driveAvailable);
+            uncertain = new HashSet<>(scan.uncertainGameIds() == null ? Set.of() : scan.uncertainGameIds());
+            Set<String> healthy = scan.healthyPlatforms() == null ? Set.of() : scan.healthyPlatforms();
+            Set<String> found = new HashSet<>();
+            for (Game g : scan.games()) found.add(g.id());
+            uncertain.removeAll(found); // another reachable installation was found: nothing uncertain about it
+            for (Game g : games.values()) {
+                // A platform that could not be read confirms nothing about its games.
+                if (g.installed() && !g.manual() && !found.contains(g.id()) && !healthy.contains(g.robloxPlayer() ? "Roblox" : g.platform()))
+                    uncertain.add(g.id());
+            }
+        }
+        evidence = new InstallAvailability.Evidence(uncertain, scan.unavailableRoots() == null ? Set.of() : scan.unavailableRoots(),
+                scan.healthyPlatforms() == null ? Set.of() : scan.healthyPlatforms());
+        refreshAvailability(driveAvailable, shortcuts);
+    }
+
+    /** Recomputes availability from the drives mounted now and the last scan's evidence (no launcher scan). */
+    public void refreshAvailability() {
+        refreshAvailability(Detector::isDriveRootAvailable, WindowsShortcut.SHELL);
+    }
+
+    void refreshAvailability(java.util.function.Predicate<Path> driveAvailable, WindowsShortcut.Resolver shortcuts) {
+        // File system checks run without holding this monitor (the UI reads the library meanwhile).
+        List<Game> current;
+        Map<String, String> arguments = new HashMap<>();
+        synchronized (this) {
+            current = List.copyOf(games.values());
+            for (Game g : current) if (g.manual()) arguments.put(g.id(), settings.getOrDefault("args." + g.id(), ""));
+        }
+        InstallAvailability.Snapshot next = InstallAvailability.compute(current, evidence, driveAvailable, shortcuts,
+                id -> arguments.getOrDefault(id, ""));
+        synchronized (this) {
+            if (!next.equals(availability)) {
+                availability = next;
+                availabilityVersion++;
+                catalogVersion++;
+            }
+        }
+    }
+
+    /**
+     * The library as Storage sees it: a game whose installation is not available now is listed with
+     * {@code installed} false, so Storage and the library count the same games. Nothing is stored.
+     */
+    public synchronized List<Game> availabilityView() {
+        List<Game> out = new ArrayList<>(games.size());
+        for (Game g : games.values()) out.add(g.installed() && !state(g).available() ? g.withInstalled(false) : g);
+        return out;
+    }
+
+    /**
+     * Whether this game was ever played: stored playtime or a recorded session with any duration (a
+     * three-second session counts, even though it rounds to "0 min" on screen).
+     */
+    public synchronized boolean played(Game g) {
+        if (g == null) return false;
+        if (g.seconds() > 0) return true;
+        for (Session s : sessions.values()) if (s.gameId().equals(g.id()) && (s.seconds() > 0 || s.end() > s.start())) return true;
+        return false;
+    }
+
+    /**
+     * Whether the game is shown in the user-facing library: installed (or not verifiable right now), or
+     * gone but played, so its history stays reachable. A game that is gone and was never played is only
+     * hidden: its record, favorite and artwork stay and it returns as soon as it is installed again.
+     */
+    public boolean listed(Game g) {
+        return g != null && (state(g).available() || played(g));
+    }
+
+    /** Stored games by state, for diagnostics and counts. */
+    public synchronized Map<InstallState, Integer> stateCounts() {
+        Map<InstallState, Integer> out = new EnumMap<>(InstallState.class);
+        for (Game g : games.values()) out.merge(state(g), 1, Integer::sum);
+        return out;
+    }
+
     private static boolean isPathVerifiable(String rawPath, Set<Path> unavailableRoots, java.util.function.Predicate<Path> driveAvailable) {
         if (rawPath == null || rawPath.isBlank()) return true;
         try {
@@ -244,6 +348,7 @@ public final class Library {
                 }
                 catalogVersion++;
             }
+            refreshAvailability();
             updateCredentialStatus();
             return safety;
         }

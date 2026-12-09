@@ -37,9 +37,9 @@ $msi = (Get-ChildItem (Join-Path $OutDir "*.msi") | Select-Object -First 1).Full
 $wi = New-Object -ComObject WindowsInstaller.Installer
 $db = $wi.OpenDatabase($msi, 0)   # 0 = read-only
 function Query([string]$sql, [int]$cols) {
-    $view = $db.OpenView($sql); $view.Execute()
+    $view = $db.OpenView($sql); [void]$view.Execute()
     while ($rec = $view.Fetch()) { (1..$cols | ForEach-Object { $rec.StringData($_) }) -join " | " }
-    $view.Close()
+    [void]$view.Close()
 }
 "== CustomAction (GameOrbit*)"; Query "SELECT Action,Type,Source,Target FROM CustomAction" 4 | Where-Object { $_ -like "GameOrbit*" }
 "`n== InstallExecuteSequence (ordem)"
@@ -90,8 +90,20 @@ if ($folderProps.Count -gt 0) {
     if (-not ($seq['GameOrbitKeepDataInOldUninstall'] -lt $seq['RemoveExistingProducts'])) { $problems += "GameOrbitKeepDataInOldUninstall não roda antes de RemoveExistingProducts" }
 }
 "Linhas WixRemoveFolderEx: $($folderProps -join ', ')"
+# Files in use: no forced shutdown. MSIRMSHUTDOWN (1 or 2 force-close programs holding files) must be
+# absent; Restart Manager is not used (Disable); GameOrbitCloseForUpdate asks GameOrbit itself
+# to close before InstallValidate checks files in use.
+$rmShutdown = @(Query "SELECT Value FROM Property WHERE Property='MSIRMSHUTDOWN'" 1 | Where-Object { $_ })   # COM calls emit empty values in PowerShell 7
+$rmControl = @(Query "SELECT Value FROM Property WHERE Property='MSIRESTARTMANAGERCONTROL'" 1 | Where-Object { $_ })
+"MSIRMSHUTDOWN: $(if ($rmShutdown) { $rmShutdown -join ',' } else { '(ausente)' }); MSIRESTARTMANAGERCONTROL: $($rmControl -join ',')"
+if ($rmShutdown) { $problems += "MSIRMSHUTDOWN presente ($($rmShutdown -join ',')): fecharia à força outros programas" }
+if (($rmControl -join ',') -ne 'Disable') { $problems += "MSIRESTARTMANAGERCONTROL diferente de Disable (o Restart Manager fecharia outros programas na instalação silenciosa)" }
+if (-not ($seq['GameOrbitCloseForUpdate'] -and $seq['GameOrbitCloseForUpdate'] -lt $seq['InstallValidate'])) { $problems += "GameOrbitCloseForUpdate ausente ou depois de InstallValidate" }
+$closeCa = @(Query "SELECT Target FROM CustomAction WHERE Action='GameOrbitCloseForUpdate'" 1 | Where-Object { $_ }) -join ''
+$closeScript = @(Query "SELECT Value FROM Property WHERE Property='GAMEORBIT_CLOSE_SCRIPT'" 1 | Where-Object { $_ }) -join ''
+if ($closeScript -match 'Stop-Process|Kill\(|taskkill' -or $closeCa -match 'Stop-Process|taskkill') { $problems += "o fechamento para atualização não pode encerrar processos" }
 "Sequência: AppSearch=$($seq['AppSearch']) KeepDataInThisUninstall=$($seq['GameOrbitKeepDataInThisUninstall']) KeepDataInOldUninstall=$($seq['GameOrbitKeepDataInOldUninstall']) RemoveExistingProducts=$($seq['RemoveExistingProducts']) WixRemoveFoldersEx=$($seq['WixRemoveFoldersEx'])"
 [void][Runtime.InteropServices.Marshal]::ReleaseComObject($db)
-if ($problems) { throw "Dados do usuário NÃO protegidos: $($problems -join '; ')" }
+if ($problems) { throw "Instalador reprovado (dados do usuário ou arquivos em uso): $($problems -join '; ')" }
 "Tabelas conferidas: nenhuma linha WixRemoveFolderEx pode apagar a pasta de dados, programa fora dela, cópia verificada antes de remover a versão anterior (não substitui o teste real de instalação)."
 "`nMSI: $msi (não instalado)"

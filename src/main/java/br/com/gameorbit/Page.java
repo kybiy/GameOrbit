@@ -11,7 +11,7 @@ import java.util.Objects;
  * the value stored in the database and is never translated.
  */
 public record Page(Kind kind, String platform) {
-    public enum Kind { ALL_GAMES, FAVORITES, RECENT, STATS, STORAGE, DIAGNOSTICS, SETTINGS, ABOUT, PLATFORM }
+    public enum Kind { ALL_GAMES, FAVORITES, RECENT, STATS, STORAGE, DEALS, DIAGNOSTICS, SETTINGS, ABOUT, PLATFORM }
 
     public static final Page ALL_GAMES = new Page(Kind.ALL_GAMES, null);
     public static final Page FAVORITES = new Page(Kind.FAVORITES, null);
@@ -19,6 +19,8 @@ public record Page(Kind kind, String platform) {
     public static final Page STATS = new Page(Kind.STATS, null);
     /** Beta 3: installed games on every local drive ({@link StorageView}). */
     public static final Page STORAGE = new Page(Kind.STORAGE, null);
+    /** Beta 4 (experimental): prices and free games from a GameOrbit Deals feed ({@link DealsView}). */
+    public static final Page DEALS = new Page(Kind.DEALS, null);
     public static final Page DIAGNOSTICS = new Page(Kind.DIAGNOSTICS, null);
     public static final Page SETTINGS = new Page(Kind.SETTINGS, null);
     public static final Page ABOUT = new Page(Kind.ABOUT, null);

@@ -41,6 +41,10 @@ GameOrbit only makes outbound HTTPS requests in the following cases:
    - Contacted **only** when you manually enter your own personal SteamGridDB API key in **Settings → SteamGridDB** and click **Test connection**, **Find missing covers**, or **Search on SteamGridDB**. Sends your `Authorization: Bearer <key>` header and the game title query to SteamGridDB, and downloads `600×900` grids or selected static images from `cdn2.steamgriddb.com`.
 4. **Roblox Web Catalog (`https://www.roblox.com/games`)**:
    - Opened in your default web browser **only** if the Roblox desktop client is missing and you explicitly choose to open the website fallback.
+5. **Deals page (experimental, Beta 4)**:
+   - Nothing is contacted until you open **Deals**. The page reads the GameOrbit Deals feed you configure (a local file or an `https://` address); no account, key or personal data is sent. Automatic reads happen at most every 15 minutes while the page is opened, plus when you click **Refresh**. A copy of the last valid feed is kept in `%LOCALAPPDATA%\GameOrbit\deals`.
+   - Thumbnails of free games are downloaded from `www.gamerpower.com` and cached in `%LOCALAPPDATA%\GameOrbit\cache\deals` (at most 16 MB). Covers of games with prices use the same Steam image hosts listed in item 2.
+   - Offer links open in your browser only when you click them. Offline mode blocks all of these requests.
 
 Diagnostic reports generated in the **Diagnostics** panel are **never** sent automatically to GitHub or any server. Export or copy is always manual after a sanitization preview (which removes Windows usernames, user profile paths, API keys, tokens, process arguments, and full game history).
 
@@ -94,6 +98,10 @@ O GameOrbit realiza conexões HTTPS externas somente nas seguintes situações:
    - Acionada **somente** quando você cadastra sua chave pessoal em **Configurações → SteamGridDB** e utiliza **Testar conexão**, **Buscar capas ausentes** ou **Pesquisar no SteamGridDB**. Envia o cabeçalho `Authorization: Bearer <chave>` e o título pesquisado, e baixa capas `600×900` ou imagens estáticas de `cdn2.steamgriddb.com`.
 4. **Catálogo web do Roblox (`https://www.roblox.com/games`)**:
    - Aberto no navegador padrão **somente** se o cliente desktop do Roblox não for encontrado e você optar pela alternativa web.
+5. **Página Promoções (experimental, Beta 4)**:
+   - Nada é contatado até você abrir **Promoções**. A página lê o feed do GameOrbit Deals que você configurar (um arquivo local ou um endereço `https://`); nenhuma conta, chave ou dado pessoal é enviado. Leituras automáticas acontecem no máximo a cada 15 minutos com a página aberta, além de quando você clica em **Atualizar**. Uma cópia do último feed válido fica em `%LOCALAPPDATA%\GameOrbit\deals`.
+   - As miniaturas dos jogos grátis são baixadas de `www.gamerpower.com` e guardadas em `%LOCALAPPDATA%\GameOrbit\cache\deals` (no máximo 16 MB). As capas dos jogos com preço usam os mesmos hosts de imagens da Steam do item 2.
+   - Os links das ofertas abrem no navegador só quando você clica neles. O modo offline bloqueia todas essas requisições.
 
 Os relatórios gerados no painel de **Diagnóstico** **nunca** são enviados automaticamente para o GitHub ou qualquer servidor. A cópia ou exportação é sempre manual após prévia sanitizada (que remove nomes de usuário do Windows, caminhos pessoais, chaves de API, tokens, argumentos de processo e o histórico completo de jogos).
 

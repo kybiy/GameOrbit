@@ -113,6 +113,11 @@ final class StartupRegistration {
         this.executable = executable == null ? null : executable.toAbsolutePath().normalize();
     }
 
+    /** No executable: every query answers UNSUPPORTED and nothing is read or written (isolated test copies). */
+    static StartupRegistration disabled() {
+        return new StartupRegistration(new WindowsRunKey(RUN_KEY), new WindowsApprovalKey(APPROVED_KEY), null);
+    }
+
     static StartupRegistration forCurrentProcess() {
         return new StartupRegistration(new WindowsRunKey(RUN_KEY), new WindowsApprovalKey(APPROVED_KEY),
                 packagedExecutable(System.getProperty("jpackage.app-path")).orElse(null));
