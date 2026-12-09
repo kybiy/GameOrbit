@@ -512,10 +512,10 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
         Assert (@(Get-RunningFrom $Programs).Count -ge 1) "GameOrbit is not running"
     } else { Start-FromRunKey 30 }
     # An isolated portable copy with its own profile: another installation, never asked to close.
-    $portable = Join-Path $OutDir "portable-$label"
+    $portable = Join-Path (Resolve-Path $OutDir).Path "portable-$label"   # absolute: process paths are compared with it
     Remove-Item $portable -Recurse -Force -ErrorAction SilentlyContinue
     Copy-Item $CandidateAppImage $portable -Recurse
-    $env:GAMEORBIT_DATA_DIR = Join-Path $OutDir "portable-$label-data"
+    $env:GAMEORBIT_DATA_DIR = Join-Path (Resolve-Path $OutDir).Path "portable-$label-data"
     New-Item -ItemType Directory -Force $env:GAMEORBIT_DATA_DIR | Out-Null
     try { $other = Start-Process (Join-Path $portable 'GameOrbit.exe') -ArgumentList '--startup' -PassThru } finally { Remove-Item Env:GAMEORBIT_DATA_DIR }
     $gameStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
