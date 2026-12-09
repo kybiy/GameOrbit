@@ -52,18 +52,18 @@ final class InstallReconciliationTest {
     @Test
     void removedDriveHidesItsGamesWithoutTouchingHistoryAndReconnectionRestoresThem() throws Exception {
         Library lib = library();
-        Game onC = steam("10", "On C", "C:\\Steam\\steamapps\\common\\OnC");
-        Game onD = steam("20", "On D", "D:\\SteamLibrary\\steamapps\\common\\OnD");
+        Game onC = steam("10", "On C", "C:\\GameOrbitSimulated\\Steam\\steamapps\\common\\OnC");
+        Game onD = steam("20", "On D", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\OnD");
         lib.reconcile(healthyScan(onC, onD), drives, shortcuts);
         lib.checkpoint(new Session("s1", onD.id(), 1_000, 4_600, 3_600), 3_600);
         lib.favorite(onD.id());
-        lib.settingValue("cover." + onD.id(), "C:\\art\\cover.png");
+        lib.settingValue("cover." + onD.id(), "C:\\GameOrbitSimulated\\art\\cover.png");
         assertEquals(2, installedCount(lib));
 
         // The SSD is removed: Steam still lists the library but cannot reach it.
         mounted.remove('D');
         lib.reconcile(new Detector.Result(List.of(onC), List.of("Steam library unavailable: D:\\SteamLibrary"),
-                Detector.ALL_DETECTED_PLATFORMS, Set.of(Path.of("D:\\SteamLibrary")), Set.of()), drives, shortcuts);
+                Detector.ALL_DETECTED_PLATFORMS, Set.of(Path.of("D:\\GameOrbitSimulated\\SteamLibrary")), Set.of()), drives, shortcuts);
         Game kept = lib.get(onD.id());
         assertEquals(InstallState.UNAVAILABLE, lib.state(kept));
         assertTrue(kept.installed(), "a missing drive is never stored as an uninstall");
@@ -71,7 +71,7 @@ final class InstallReconciliationTest {
         assertEquals(3_600, kept.seconds());
         assertTrue(kept.favorite());
         assertEquals(1, lib.history(onD.id()).size());
-        assertEquals("C:\\art\\cover.png", lib.setting("cover." + onD.id(), ""));
+        assertEquals("C:\\GameOrbitSimulated\\art\\cover.png", lib.setting("cover." + onD.id(), ""));
 
         // Reconnected: Steam reads the library again.
         mounted.add('D');
@@ -86,7 +86,7 @@ final class InstallReconciliationTest {
     @Test
     void driveChangeIsReflectedWithoutALauncherScan() throws Exception {
         Library lib = library();
-        lib.reconcile(healthyScan(steam("20", "On D", "D:\\Games\\OnD")), drives, shortcuts);
+        lib.reconcile(healthyScan(steam("20", "On D", "D:\\GameOrbitSimulated\\Games\\OnD")), drives, shortcuts);
         mounted.remove('D');
         lib.refreshAvailability(drives, shortcuts);
         assertEquals(InstallState.UNAVAILABLE, lib.state(lib.get("steam:20")));
@@ -98,7 +98,7 @@ final class InstallReconciliationTest {
     @Test
     void stateIsNeverStoredSoARestartWithTheDriveBackShowsTheGameInstalled() throws Exception {
         Library lib = library();
-        lib.reconcile(healthyScan(steam("20", "On D", "D:\\Games\\OnD")), drives, shortcuts);
+        lib.reconcile(healthyScan(steam("20", "On D", "D:\\GameOrbitSimulated\\Games\\OnD")), drives, shortcuts);
         mounted.remove('D');
         lib.reconcile(new Detector.Result(List.of(), List.of(), Detector.ALL_DETECTED_PLATFORMS, Set.of(), Set.of()), drives, shortcuts);
         assertEquals(InstallState.UNAVAILABLE, lib.state(lib.get("steam:20")));
@@ -115,13 +115,13 @@ final class InstallReconciliationTest {
     @Test
     void changedDriveLetterUpdatesThePathOfTheSameGame() throws Exception {
         Library lib = library();
-        lib.reconcile(healthyScan(steam("30", "Moved", "D:\\SteamLibrary\\steamapps\\common\\Moved")), drives, shortcuts);
+        lib.reconcile(healthyScan(steam("30", "Moved", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Moved")), drives, shortcuts);
         lib.checkpoint(new Session("s", "steam:30", 1, 601, 600), 600);
         mounted.remove('D');
         mounted.add('F');
-        lib.reconcile(healthyScan(steam("30", "Moved", "F:\\SteamLibrary\\steamapps\\common\\Moved")), drives, shortcuts);
+        lib.reconcile(healthyScan(steam("30", "Moved", "F:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Moved")), drives, shortcuts);
         Game g = lib.get("steam:30");
-        assertEquals("F:\\SteamLibrary\\steamapps\\common\\Moved", g.folder());
+        assertEquals("F:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Moved", g.folder());
         assertEquals(InstallState.INSTALLED, lib.state(g));
         assertEquals(600, g.seconds());
         assertEquals(1, lib.snapshot().size());
@@ -141,18 +141,18 @@ final class InstallReconciliationTest {
     @Test
     void anotherInstallationKeepsTheGameAvailable() throws Exception {
         Library lib = library();
-        lib.reconcile(healthyScan(steam("40", "Twice", "D:\\SteamLibrary\\steamapps\\common\\Twice")), drives, shortcuts);
+        lib.reconcile(healthyScan(steam("40", "Twice", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Twice")), drives, shortcuts);
         mounted.remove('D');
         // The D: copy is gone, the C: copy is found: the found installation wins.
-        lib.reconcile(new Detector.Result(List.of(steam("40", "Twice", "C:\\Steam\\steamapps\\common\\Twice")), List.of(),
-                Detector.ALL_DETECTED_PLATFORMS, Set.of(Path.of("D:\\SteamLibrary")), Set.of("steam:40")), drives, shortcuts);
+        lib.reconcile(new Detector.Result(List.of(steam("40", "Twice", "C:\\GameOrbitSimulated\\Steam\\steamapps\\common\\Twice")), List.of(),
+                Detector.ALL_DETECTED_PLATFORMS, Set.of(Path.of("D:\\GameOrbitSimulated\\SteamLibrary")), Set.of("steam:40")), drives, shortcuts);
         assertEquals(InstallState.INSTALLED, lib.state(lib.get("steam:40")));
-        assertEquals("C:\\Steam\\steamapps\\common\\Twice", lib.get("steam:40").folder());
+        assertEquals("C:\\GameOrbitSimulated\\Steam\\steamapps\\common\\Twice", lib.get("steam:40").folder());
 
         // Detection order: the first reachable copy is the one kept.
         Detector.Result merged = DetectionRunner.run(List.of(
-                fixed("Steam", steam("41", "Dup", "C:\\A\\steamapps\\common\\Dup")),
-                fixed("Epic Games", steam("41", "Dup", "E:\\B\\steamapps\\common\\Dup"))), new PlatformDetector.Context(List.of()));
+                fixed("Steam", steam("41", "Dup", "C:\\GameOrbitSimulated\\A\\steamapps\\common\\Dup")),
+                fixed("Epic Games", steam("41", "Dup", "E:\\GameOrbitSimulated\\B\\steamapps\\common\\Dup"))), new PlatformDetector.Context(List.of()));
         assertEquals(1, merged.games().size());
     }
 
@@ -170,13 +170,13 @@ final class InstallReconciliationTest {
     @Test
     void uninstallAndReinstallKeepTheOriginalRecord() throws Exception {
         Library lib = library();
-        Game g = steam("50", "Gone", "C:\\Steam\\steamapps\\common\\Gone");
+        Game g = steam("50", "Gone", "C:\\GameOrbitSimulated\\Steam\\steamapps\\common\\Gone");
         lib.reconcile(healthyScan(g), drives, shortcuts);
         lib.checkpoint(new Session("s", g.id(), 1, 121, 120), 120);
         lib.reconcile(healthyScan(), drives, shortcuts);
         assertEquals(InstallState.NOT_INSTALLED, lib.state(lib.get(g.id())));
         assertEquals(0, installedCount(lib));
-        lib.reconcile(healthyScan(steam("50", "Gone", "E:\\Other\\steamapps\\common\\Gone")), drives, shortcuts);
+        lib.reconcile(healthyScan(steam("50", "Gone", "E:\\GameOrbitSimulated\\Other\\steamapps\\common\\Gone")), drives, shortcuts);
         assertEquals(InstallState.INSTALLED, lib.state(lib.get(g.id())));
         assertEquals(120, lib.get(g.id()).seconds());
         assertEquals(1, lib.history(g.id()).size());
@@ -185,7 +185,7 @@ final class InstallReconciliationTest {
     @Test
     void incompleteOrFailedScansNeverUninstall() throws Exception {
         Library lib = library();
-        Game g = new Game("epic:x", "Epic game", "Epic Games", "C:\\Epic\\X", "C:\\Epic\\X\\x.exe", "", true, "", 10, false);
+        Game g = new Game("epic:x", "Epic game", "Epic Games", "C:\\GameOrbitSimulated\\Epic\\X", "C:\\GameOrbitSimulated\\Epic\\X\\x.exe", "", true, "", 10, false);
         lib.reconcile(healthyScan(g), drives, shortcuts);
         // Epic could not be read at all (platform not healthy).
         lib.reconcile(new Detector.Result(List.of(), List.of("Epic: access denied"), Set.of("Steam"), Set.of(), Set.of()), drives, shortcuts);
@@ -300,7 +300,7 @@ final class InstallReconciliationTest {
         assertEquals(InstallState.INSTALLED, lib.state(lib.get("local:1")));
         assertEquals(900, lib.get("local:1").seconds());
 
-        Game onD = new Game("local:2", "Manual on D", "Local", "D:\\Games\\M", "D:\\Games\\M\\m.exe", "", true, "", 0, false);
+        Game onD = new Game("local:2", "Manual on D", "Local", "D:\\GameOrbitSimulated\\Games\\M", "D:\\GameOrbitSimulated\\Games\\M\\m.exe", "", true, "", 0, false);
         lib.add(onD);
         mounted.remove('D');
         lib.reconcile(healthyScan(), drives, shortcuts);
@@ -318,7 +318,7 @@ final class InstallReconciliationTest {
             games.put(name, new Game("local:" + name, name, "Local", "", lnk.toString(), "", true, "", 60, false));
         }
         links.put("valid.lnk", new WindowsShortcut.Target(WindowsShortcut.Kind.FILE, target));
-        links.put("removedDrive.lnk", new WindowsShortcut.Target(WindowsShortcut.Kind.FILE, Path.of("D:\\Games\\Old\\old.exe")));
+        links.put("removedDrive.lnk", new WindowsShortcut.Target(WindowsShortcut.Kind.FILE, Path.of("D:\\GameOrbitSimulated\\Games\\Old\\old.exe")));
         links.put("missingTarget.lnk", new WindowsShortcut.Target(WindowsShortcut.Kind.FILE, dir.resolve("Deleted\\gone.exe")));
         links.put("launcherUri.lnk", WindowsShortcut.Target.NO_PATH);
         // damaged.lnk is not in the map: unreadable
@@ -339,7 +339,7 @@ final class InstallReconciliationTest {
         assertEquals("L", Files.readString(desktop.resolve("valid.lnk")));
         assertEquals(WindowsShortcut.Kind.NO_PATH, WindowsShortcut.target("steam://rungameid/10").kind());
         assertEquals(WindowsShortcut.Kind.NO_PATH, WindowsShortcut.target("relative\\x.exe").kind());
-        assertEquals(WindowsShortcut.Kind.FILE, WindowsShortcut.target("D:\\Games\\x.exe").kind());
+        assertEquals(WindowsShortcut.Kind.FILE, WindowsShortcut.target("D:\\GameOrbitSimulated\\Games\\x.exe").kind());
     }
 
     // ---- counts and Storage --------------------------------------------------------------------
@@ -347,9 +347,9 @@ final class InstallReconciliationTest {
     @Test
     void countsAndStorageAgreeWithTheLibrary() throws Exception {
         Library lib = library();
-        lib.reconcile(healthyScan(steam("1", "C game", "C:\\S\\steamapps\\common\\A"), steam("2", "D game", "D:\\S\\steamapps\\common\\B"),
-                steam("3", "E game", "E:\\S\\steamapps\\common\\C")), drives, shortcuts);
-        lib.add(steam("4", "Old", "C:\\S\\steamapps\\common\\Old").withInstalled(false));
+        lib.reconcile(healthyScan(steam("1", "C game", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\A"), steam("2", "D game", "D:\\GameOrbitSimulated\\S\\steamapps\\common\\B"),
+                steam("3", "E game", "E:\\GameOrbitSimulated\\S\\steamapps\\common\\C")), drives, shortcuts);
+        lib.add(steam("4", "Old", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\Old").withInstalled(false));
         mounted.remove('D');
         lib.refreshAvailability(drives, shortcuts);
         assertEquals(Map.of(InstallState.INSTALLED, 2, InstallState.UNAVAILABLE, 1, InstallState.NOT_INSTALLED, 1), lib.stateCounts());

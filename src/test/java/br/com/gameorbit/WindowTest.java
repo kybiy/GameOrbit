@@ -559,10 +559,10 @@ final class WindowTest {
         lib.settingValue("update.auto", "false");
         lib.settingValue("animations", "false");
         lib.settingValue("list", "true");
-        Game onC = new Game("steam:10", "Jogo no C", "Steam", "C:\\Steam\\steamapps\\common\\C", "", "steam://rungameid/10", true, "", 60, false);
-        Game onD = new Game("steam:20", "Jogo no SSD removido", "Steam", "D:\\SteamLibrary\\steamapps\\common\\D", "", "steam://rungameid/20", true, "", 19_440, true);
+        Game onC = new Game("steam:10", "Jogo no C", "Steam", "C:\\GameOrbitSimulated\\Steam\\steamapps\\common\\C", "", "steam://rungameid/10", true, "", 60, false);
+        Game onD = new Game("steam:20", "Jogo no SSD removido", "Steam", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\D", "", "steam://rungameid/20", true, "", 19_440, true);
         // Never played, favorite: hidden everywhere while its drive is gone, back when it returns.
-        Game onDZero = new Game("steam:30", "Nunca jogado no SSD", "Steam", "D:\\SteamLibrary\\steamapps\\common\\Z", "", "steam://rungameid/30", true, "", 0, true);
+        Game onDZero = new Game("steam:30", "Nunca jogado no SSD", "Steam", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Z", "", "steam://rungameid/30", true, "", 0, true);
         Set<Character> mounted = new HashSet<>(List.of('C', 'D'));
         java.util.function.Predicate<Path> drives = p -> p.getRoot() == null || mounted.contains(Character.toUpperCase(p.getRoot().toString().charAt(0)));
         lib.reconcile(new Detector.Result(List.of(onC, onD, onDZero), List.of(), Detector.ALL_DETECTED_PLATFORMS, Set.of(), Set.of()), drives, WindowsShortcut.SHELL);
@@ -1399,7 +1399,8 @@ final class WindowTest {
             fixture = new ProcessBuilder(executable.toString(), "-t", "127.0.0.1").redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
             awaitCondition(() -> window.tracker.sessions().containsKey("local:fixture"));
             awaitCondition(() -> fx(() -> window.storage().paused()));
-            Thread.sleep(300); // the running walk stops at its next folder
+            // The running walk stops at its next folder and goes back to the queue.
+            awaitCondition(() -> fx(() -> window.storage().walksRunning() == 0));
             int frozen = listings.get();
             awaitCondition(() -> lib.get("local:fixture").seconds() >= 2);
             assertEquals(frozen, listings.get(), "no folder is read while a game runs");

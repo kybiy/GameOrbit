@@ -40,7 +40,7 @@ final class RemovedGameVisibilityTest {
 
     private static Detector.Result driveDRemoved(Game... found) {
         return new Detector.Result(List.of(found), List.of("Steam library unavailable: D:\\SteamLibrary"),
-                Detector.ALL_DETECTED_PLATFORMS, Set.of(Path.of("D:\\SteamLibrary")), Set.of());
+                Detector.ALL_DETECTED_PLATFORMS, Set.of(Path.of("D:\\GameOrbitSimulated\\SteamLibrary")), Set.of());
     }
 
     private Library library() throws Exception {
@@ -56,19 +56,19 @@ final class RemovedGameVisibilityTest {
     @Test
     void removedGamesAreHiddenOnlyWhenTheyWereNeverPlayed() throws Exception {
         Library lib = library();
-        Game installed = steam("1", "Installed, never played", "C:\\S\\steamapps\\common\\A");
-        Game neverPlayed = steam("2", "Removed, never played", "D:\\SteamLibrary\\steamapps\\common\\B");
-        Game played = steam("3", "Removed, played", "D:\\SteamLibrary\\steamapps\\common\\C");
-        Game brief = steam("4", "Removed, 3-second session", "D:\\SteamLibrary\\steamapps\\common\\D");
-        Game favorite = steam("5", "Removed favorite, never played", "D:\\SteamLibrary\\steamapps\\common\\E");
-        Game uninstalled = steam("6", "Uninstalled, never played", "C:\\S\\steamapps\\common\\F");
-        Game uninstalledPlayed = steam("7", "Uninstalled, played", "C:\\S\\steamapps\\common\\G");
+        Game installed = steam("1", "Installed, never played", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\A");
+        Game neverPlayed = steam("2", "Removed, never played", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\B");
+        Game played = steam("3", "Removed, played", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\C");
+        Game brief = steam("4", "Removed, 3-second session", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\D");
+        Game favorite = steam("5", "Removed favorite, never played", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\E");
+        Game uninstalled = steam("6", "Uninstalled, never played", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\F");
+        Game uninstalledPlayed = steam("7", "Uninstalled, played", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\G");
         lib.reconcile(healthyScan(installed, neverPlayed, played, brief, favorite, uninstalled, uninstalledPlayed), drives, shortcuts);
         lib.checkpoint(new Session("p", played.id(), 1_000, 4_600, 3_600), 3_600);
         lib.checkpoint(new Session("b", brief.id(), 9_000, 9_003, 3), 3);
         lib.checkpoint(new Session("u", uninstalledPlayed.id(), 10_000, 10_060, 60), 60);
         lib.favorite(favorite.id());
-        lib.settingValue("cover." + favorite.id(), "C:\\art\\fav.png");
+        lib.settingValue("cover." + favorite.id(), "C:\\GameOrbitSimulated\\art\\fav.png");
 
         mounted.remove('D');
         lib.reconcile(driveDRemoved(installed), drives, shortcuts);
@@ -83,7 +83,7 @@ final class RemovedGameVisibilityTest {
         Game fav = lib.get(favorite.id());
         assertNotNull(fav);
         assertTrue(fav.favorite());
-        assertEquals("C:\\art\\fav.png", lib.setting("cover." + favorite.id(), ""));
+        assertEquals("C:\\GameOrbitSimulated\\art\\fav.png", lib.setting("cover." + favorite.id(), ""));
         assertEquals(7, lib.snapshot().size(), "nothing is deleted");
         assertEquals(3, lib.sessionsCount());
     }
@@ -91,7 +91,7 @@ final class RemovedGameVisibilityTest {
     @Test
     void sessionsCountEvenWhenTheStoredTotalIsZero() throws Exception {
         Library lib = library();
-        Game g = steam("8", "Session only", "C:\\S\\steamapps\\common\\H");
+        Game g = steam("8", "Session only", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\H");
         lib.add(g.withInstalled(false));
         lib.checkpoint(new Session("s", g.id(), 100, 101, 1), 0);
         Game stored = lib.get(g.id());
@@ -104,10 +104,10 @@ final class RemovedGameVisibilityTest {
     @Test
     void reconnectingTheDriveRestoresHiddenGamesWithTheirMetadata() throws Exception {
         Library lib = library();
-        Game fav = steam("20", "Fav on D", "D:\\SteamLibrary\\steamapps\\common\\Fav");
+        Game fav = steam("20", "Fav on D", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Fav");
         lib.reconcile(healthyScan(fav), drives, shortcuts);
         lib.favorite(fav.id());
-        lib.settingValue("banner." + fav.id(), "C:\\art\\banner.png");
+        lib.settingValue("banner." + fav.id(), "C:\\GameOrbitSimulated\\art\\banner.png");
         mounted.remove('D');
         lib.reconcile(driveDRemoved(), drives, shortcuts);
         assertFalse(lib.listed(lib.get(fav.id())));
@@ -118,13 +118,13 @@ final class RemovedGameVisibilityTest {
         assertEquals(InstallState.INSTALLED, lib.state(back));
         assertTrue(lib.listed(back));
         assertTrue(back.favorite());
-        assertEquals("C:\\art\\banner.png", lib.setting("banner." + fav.id(), ""));
+        assertEquals("C:\\GameOrbitSimulated\\art\\banner.png", lib.setting("banner." + fav.id(), ""));
     }
 
     @Test
     void reinstallingOnAnotherDriveKeepsTheOriginalRecord() throws Exception {
         Library lib = library();
-        Game oni = steam("30", "Moved game", "D:\\SteamLibrary\\steamapps\\common\\Oni");
+        Game oni = steam("30", "Moved game", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Oni");
         lib.reconcile(healthyScan(oni), drives, shortcuts);
         lib.checkpoint(new Session("o1", oni.id(), 1_000, 20_000, 19_000), 19_000);
         lib.favorite(oni.id());
@@ -172,8 +172,8 @@ final class RemovedGameVisibilityTest {
     @Test
     void temporaryLauncherAndFileSystemFailuresNeverHideAGame() throws Exception {
         Library lib = library();
-        Game a = steam("50", "Unread launcher", "C:\\S\\steamapps\\common\\A");
-        Game b = steam("51", "Uncertain", "C:\\S\\steamapps\\common\\B");
+        Game a = steam("50", "Unread launcher", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\A");
+        Game b = steam("51", "Uncertain", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\B");
         lib.reconcile(healthyScan(a, b), drives, shortcuts);
         // Steam could not be read at all, and one game could not be verified.
         lib.reconcile(new Detector.Result(List.of(), List.of("Steam: access denied"), Set.of(), Set.of(), Set.of(b.id())), drives, shortcuts);
@@ -270,9 +270,9 @@ final class RemovedGameVisibilityTest {
     @Test
     void libraryStorageAndStatisticsAgree() throws Exception {
         Library lib = library();
-        Game c = steam("60", "Installed", "C:\\S\\steamapps\\common\\A");
-        Game d = steam("61", "On removed drive, played", "D:\\SteamLibrary\\steamapps\\common\\B");
-        Game z = steam("62", "On removed drive, never played", "D:\\SteamLibrary\\steamapps\\common\\C");
+        Game c = steam("60", "Installed", "C:\\GameOrbitSimulated\\S\\steamapps\\common\\A");
+        Game d = steam("61", "On removed drive, played", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\B");
+        Game z = steam("62", "On removed drive, never played", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\C");
         lib.reconcile(healthyScan(c, d, z), drives, shortcuts);
         lib.checkpoint(new Session("d1", d.id(), 1_000_000, 1_003_600, 3_600), 3_600);
         mounted.remove('D');

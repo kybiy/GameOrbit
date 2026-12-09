@@ -69,14 +69,14 @@ final class LauncherLinkEvidenceTest {
         lib.add(exeWithArgs);
         lib.settingValue("args.local:exeArgs", "-applaunch 20");
 
-        Game steam10 = new Game("steam:10", "Ten", "Steam", "C:\\Steam\\steamapps\\common\\Ten", "", "steam://rungameid/10", true, "", 0, false);
-        Game steam20 = new Game("steam:20", "Twenty", "Steam", "D:\\SteamLibrary\\steamapps\\common\\Twenty", "", "steam://rungameid/20", true, "", 0, false);
+        Game steam10 = new Game("steam:10", "Ten", "Steam", "C:\\GameOrbitSimulated\\Steam\\steamapps\\common\\Ten", "", "steam://rungameid/10", true, "", 0, false);
+        Game steam20 = new Game("steam:20", "Twenty", "Steam", "D:\\GameOrbitSimulated\\SteamLibrary\\steamapps\\common\\Twenty", "", "steam://rungameid/20", true, "", 0, false);
         Game solitaire = new Game("xbox:microsoft.microsoftsolitairecollection", "Solitaire", "Xbox", InstallReconciliationTest.existing(dir, "Solitaire"), "", SOLITAIRE_AUMID, true, "", 0, false);
-        Game lol = new Game("riot:league_of_legends", "League of Legends", "Riot Games", "D:\\Riot Games\\League of Legends", "D:\\Riot Games\\League of Legends\\Game\\League of Legends.exe", "", true, "", 0, false);
-        Game marvel = new Game("loadingbay:31", "Marvel Rivals", "Loading Bay", "D:\\Loading Bay Games\\Marvel Rivals", "", "loadingbay://mygame/?gameId=31", true, "", 0, false);
+        Game lol = new Game("riot:league_of_legends", "League of Legends", "Riot Games", "D:\\GameOrbitSimulated\\Riot Games\\League of Legends", "D:\\GameOrbitSimulated\\Riot Games\\League of Legends\\Game\\League of Legends.exe", "", true, "", 0, false);
+        Game marvel = new Game("loadingbay:31", "Marvel Rivals", "Loading Bay", "D:\\GameOrbitSimulated\\Loading Bay Games\\Marvel Rivals", "", "loadingbay://mygame/?gameId=31", true, "", 0, false);
         mounted.remove('D');
         lib.reconcile(new Detector.Result(List.of(steam10, solitaire), List.of(), Detector.ALL_DETECTED_PLATFORMS,
-                Set.of(Path.of("D:\\SteamLibrary")), Set.of()), drives, shortcuts);
+                Set.of(Path.of("D:\\GameOrbitSimulated\\SteamLibrary")), Set.of()), drives, shortcuts);
         // D: games known from before the drive was removed.
         lib.add(steam20);
         lib.add(lol);
