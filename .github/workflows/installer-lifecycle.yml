@@ -52,7 +52,7 @@ jobs:
   lifecycle:
     name: Installer lifecycle (synthetic data)
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       BETA1_TAG: v0.1.0-beta.1
       BETA1_ASSET: GameOrbit-0.1.0-beta.1-win-x64.exe

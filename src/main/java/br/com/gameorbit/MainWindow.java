@@ -94,6 +94,8 @@ public final class MainWindow {
     private volatile boolean closingForUpdate;
     /** How the application ends; replaced in tests, where the JavaFX toolkit must keep running. */
     Runnable exitAction = Platform::exit;
+    /** This program's executable; a close request names the installation it is for. */
+    String ownExecutable = System.getProperty("jpackage.app-path");
     private boolean revealed;
     /** Windows startup entry; package-private and replaceable so tests never touch the real Run key. */
     /** Isolated test copies ({@link GameOrbitApp#isolated}) never read or write the Windows startup entry. */
@@ -237,7 +239,7 @@ public final class MainWindow {
         monitor.scheduleWithFixedDelay(() -> {
             try {
                 if(Files.deleteIfExists(showRequest))Platform.runLater(this::reveal);
-                if(!closingForUpdate&&Files.deleteIfExists(closeRequest))Platform.runLater(this::closeForUpdate);
+                if(!closingForUpdate&&InstanceGuard.takeCloseRequest(closeRequest, ownExecutable, java.time.Instant.now()))Platform.runLater(this::closeForUpdate);
                 tracker.poll();
                 monitorFinished(true);
             } catch (Exception e) {

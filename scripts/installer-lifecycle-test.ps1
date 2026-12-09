@@ -347,7 +347,11 @@ Scenario "9. Upgrade while Beta 1 is running" {
     Start-Sleep -Seconds 30
     Assert (-not $app.HasExited) "Beta 1 did not keep running (exit $($app.ExitCode))"
     Fixture snapshot $Data $Data   # what the running app has written so far is the data to keep
+    $since = Get-Date
     $code = Invoke-Installer $CandidateInstaller 'upgrade-while-running'
+    $beta1Alive = -not $app.HasExited
+    Assert-NoWindowsRestart $since $code
+    Assert $beta1Alive "the running Beta 1 was terminated by the installer (it cannot be asked to close)"
     Stop-GameOrbit
     $now = @(Installed)
     if ($code -in 0, 3010) {
@@ -468,7 +472,10 @@ function Start-TrackedGame() {
 function Start-Sentinels() {
     $console = Start-Process powershell.exe -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 1800' -WindowStyle Hidden -PassThru
     $gui = Start-Process notepad.exe -PassThru
-    return @($console, $gui)
+    $sleep = Join-Path $OutDir 'Sentinel.java'
+    Set-Content $sleep 'class Sentinel { public static void main(String[] a) throws Exception { Thread.sleep(1800000); } }'
+    $java = Start-Process java -ArgumentList $sleep -WindowStyle Hidden -PassThru
+    return @($console, $gui, $java)
 }
 
 function Assert-NoWindowsRestart([datetime]$since, [int]$code) {
@@ -495,9 +502,19 @@ function Start-FileHolder([string]$file) {
 #           keeps running and the files it uses can only be replaced at the next restart (3010).
 #  $holder: an unrelated process also holds a program file: it is never closed, so a restart is required.
 # No process is ever force-closed by the installer; only the test harness stops its own processes afterwards.
-function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$closes, [bool]$holder) {
+function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$closes, [bool]$holder, [bool]$normal = $false) {
     New-TrackedGameFile
-    Start-FromRunKey 30
+    if ($normal) {   # opened by the user, window shown
+        Start-Process (Join-Path $Programs 'GameOrbit.exe') | Out-Null
+        Start-Sleep -Seconds 30
+        Assert (@(Get-RunningFrom $Programs).Count -ge 1) "GameOrbit is not running"
+    } else { Start-FromRunKey 30 }
+    # An isolated portable copy with its own profile: another installation, never asked to close.
+    $portable = Join-Path $OutDir "portable-$label"
+    Remove-Item $portable -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item $CandidateAppImage $portable -Recurse
+    $env:GAMEORBIT_DATA_DIR = Join-Path $OutDir "portable-$label-data"
+    try { $other = Start-Process (Join-Path $portable 'GameOrbit.exe') -ArgumentList '--startup' -PassThru } finally { Remove-Item Env:GAMEORBIT_DATA_DIR }
     $gameStart = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $game = Start-TrackedGame
     $sentinels = Start-Sentinels
@@ -508,7 +525,7 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     $tracked = & java -cp "$Programs\app\*;$Programs\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
     $trackedCode = $LASTEXITCODE
     Write-Host "    tracked before the upgrade: $tracked"
-    $mine = @($sentinels + $game + $held | Where-Object { $_ })
+    $mine = @($sentinels + $game + $held + $other | Where-Object { $_ })
     if ($trackedCode -ne 0) { $mine | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() } }
     Assert ($trackedCode -eq 0) "test setup: GameOrbit did not track the game before the upgrade ($tracked)"
     Fixture snapshot $Data $Programs   # everything but the tracked session must survive unchanged
@@ -526,16 +543,19 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
         $alive = @($sentinels | Where-Object { -not $_.HasExited })
         $gameAlive = -not $game.HasExited
         $holderAlive = $held -and -not $held.HasExited
+        $portableAlive = @(Get-RunningFrom $portable).Count -ge 1
     } finally {
         $mine | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Kill() }   # the harness's own processes
+        Get-RunningFrom $portable | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
     }
     $newLines = if (Test-Path $log) { @(Get-Content $log | Select-Object -Skip $logBefore) } else { @() }
     $closedLog = @($newLines | Select-String 'Closed for an update: final checkpoint saved').Count
     Write-Host "    exit $code; pending: $($pending.Count); GameOrbit before: $($before.Count), after: $($after.Count); closed-for-update logged: $closedLog"
 
     Assert-NoWindowsRestart $since $code
-    Assert ($alive.Count -eq 2) "an unrelated process was terminated by the installer"
+    Assert ($alive.Count -eq 3) "an unrelated process (PowerShell, Notepad or Java) was terminated by the installer"
     Assert $gameAlive "the tracked game was terminated by the installer"
+    Assert $portableAlive "a separate portable GameOrbit with its own profile was closed by the installer"
     if ($holder) { Assert $holderAlive "the unrelated process holding a GameOrbit file was terminated by the installer" }
     $now = @(Installed)
     Assert ($now.Count -eq 1 -and $now[0].Version -eq $expectedVersion) "installed after upgrade: $($now.Version -join ', ')"
@@ -596,11 +616,16 @@ function Install-CandidateWithData([string]$name) {
 
 # Beta 3 and older do not read the close request: upgrading while they run still requires a restart,
 # reported as 3010; the previous version keeps running and nothing is lost.
-if ($PreviousInstaller) {
-    Scenario "13. Upgrade while $PreviousName runs (tray, Start with Windows, game tracked): restart reported, nothing closed" {
+$older = @()
+if ($PreviousInstaller) { $older += , @('13', $PreviousInstaller, $PreviousVersion, $PreviousName, $false) ; $older += , @('13n', $PreviousInstaller, $PreviousVersion, $PreviousName, $true) }
+if ($OlderInstaller) { $older += , @('13o', $OlderInstaller, $OlderVersion, $OlderName, $false) }
+foreach ($o in $older) {
+    $label, $inst, $ver, $name, $normal = $o
+    $how = if ($normal) { 'opened normally (window)' } else { 'in the tray after Start with Windows' }
+    Scenario "$label. Upgrade while $name runs $how, a game tracked: restart reported, nothing closed" {
         Reset-Runner
-        Install-OfficialWithData $PreviousInstaller $PreviousVersion $PreviousName
-        Test-RunningUpgrade '13' $CandidateInstaller $CandidateVersion @() $false $false
+        Install-OfficialWithData $inst $ver $name
+        Test-RunningUpgrade $label $CandidateInstaller $CandidateVersion @() $false $false $normal
     }
 }
 

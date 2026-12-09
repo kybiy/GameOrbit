@@ -1071,6 +1071,7 @@ final class WindowTest {
         var window = fx(() -> {
             var app = new MainWindow(new Stage(), lib, dir);
             app.exitAction = exits::incrementAndGet;
+            app.ownExecutable = dir.resolve("Programs/GameOrbit/GameOrbit.exe").toString();
             app.startup = new StartupRegistration(new StartupRegistrationTest.FakeRunKey(), null);
             app.show(false);
             return app;
@@ -1082,7 +1083,11 @@ final class WindowTest {
             assertEquals(0, exits.get(), "a request from before this start never closes it");
 
             lib.settingValue("accent", "#123456"); // unsaved change, saved by the normal exit
-            Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), ""); // what the installer writes
+            Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), dir.resolve("Other/GameOrbit.exe").toString()); // another installation's update
+            Thread.sleep(2500);
+            assertEquals(0, exits.get(), "a request for another installation never closes it");
+            assertFalse(Files.exists(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST)), "and is removed");
+            Files.writeString(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST), window.ownExecutable); // what the installer writes
             awaitCondition(() -> exits.get() == 1);
             assertTrue(window.closingForUpdate());
             assertFalse(Files.exists(dir.resolve(InstanceGuard.CLOSE_FOR_UPDATE_REQUEST)), "the request is consumed");

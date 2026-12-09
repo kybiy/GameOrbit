@@ -104,7 +104,7 @@ $exe = Join-Path $dir 'GameOrbit.exe'
 $req = Join-Path (Join-Path $env:LOCALAPPDATA 'GameOrbit') 'close-for-update.request'
 function Own { @(Get-Process -Name GameOrbit -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ieq $exe }) }
 if ((Own).Count -eq 0) { exit 0 }
-New-Item -ItemType File -Force -Path $req | Out-Null
+try { [IO.File]::WriteAllText($req, $exe) } catch { exit 0 }
 $end = (Get-Date).AddSeconds(60)
 while ((Own).Count -gt 0 -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 250 }
 Remove-Item -Path $req -ErrorAction SilentlyContinue

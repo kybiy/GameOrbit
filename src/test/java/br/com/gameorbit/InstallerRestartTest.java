@@ -42,6 +42,7 @@ final class InstallerRestartTest {
             assertFalse(close.contains(kill), "never kills: " + kill);
         }
         assertTrue(close.contains("AddSeconds(60)"), "bounded wait");
+        assertTrue(close.contains("WriteAllText($req, $exe)"), "the request names this installation");
         assertTrue(close.contains("exit 0"), "never fails the installation");
         assertFalse(close.contains("\""), "passed inside -Command \"...\"");
 
