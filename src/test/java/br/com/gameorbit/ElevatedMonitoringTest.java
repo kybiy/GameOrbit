@@ -8,18 +8,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * An administrator game is invisible to a normal program except by name: Windows will not give GameOrbit its
- * path or start time. Playtime then follows the executable name alone, which the process list shows to every
- * program, and never asks for more privileges. This pins that behaviour, and its limit.
+ * Windows may hide an elevated process's path from a normal program. A process known only by its name is credited
+ * to a game only when GameOrbit itself launched that game as administrator and the process is the new one; otherwise
+ * it is reported as unverified and earns no playtime. Synthetic process lists only.
  */
 final class ElevatedMonitoringTest {
     @TempDir Path dir;
@@ -43,36 +43,159 @@ final class ElevatedMonitoringTest {
         t.poll();
     }
 
-    @Test
-    void anElevatedGameVisibleOnlyByNameStillCountsPlaytime() throws Exception {
-        Library lib = new Library(dir.resolve("library.properties"));
-        Path exe = dir.resolve("Admin Game/AdminGame.exe");
-        Game g = new Game("local:admin", "Admin Game", "Local", exe.getParent().toString(), exe.toString(), "", true, "", 0, false);
+    private static Playtime.ObservedProcess nameOnly(long pid, String name) {
+        return new Playtime.ObservedProcess(pid, Optional.empty(), "", name, "", "Toolhelp32", false);
+    }
+
+    private static Playtime.ObservedProcess withPath(long pid, String path, Instant start) {
+        return new Playtime.ObservedProcess(pid, Optional.of(start), path, path.substring(path.lastIndexOf('\\') + 1), "", "ProcessHandle", true);
+    }
+
+    private Game game(Library lib, String id, String folder, String exe) {
+        Path e = dir.resolve(folder).resolve(exe);
+        Game g = new Game(id, id, "Local", e.getParent().toString(), e.toString(), "", true, "", 0, false);
         lib.add(g);
-        Playtime t = tracker(lib);
-        // Windows hides path and start time of an elevated process from a normal one: only the name is known.
-        running.set(List.of(new Playtime.ObservedProcess(4242, Optional.empty(), "", "AdminGame.exe", "", "Toolhelp32", false)));
-        step(t, 2);
-        step(t, 10);
-        step(t, 10);
-        assertTrue(t.sessions().containsKey("local:admin"), "tracked by executable name");
-        running.set(List.of());
-        step(t, 2);
-        step(t, 2);
-        assertTrue(lib.get("local:admin").seconds() >= 10, "playtime recorded: " + lib.get("local:admin").seconds());
-        assertEquals(0, t.sessions().size(), "the session ended when the process disappeared");
+        return g;
+    }
+
+    private void runFor(Playtime t, int steps) {
+        for (int i = 0; i < steps; i++) step(t, 10);
     }
 
     @Test
-    void aDifferentProgramWithOtherNameIsNeverMistakenForTheElevatedGame() throws Exception {
-        Library lib = new Library(dir.resolve("library2.properties"));
-        Path exe = dir.resolve("Admin Game/AdminGame.exe");
-        lib.add(new Game("local:admin", "Admin Game", "Local", exe.getParent().toString(), exe.toString(), "", true, "", 0, false));
+    void aNameOnlyProcessThatGameOrbitDidNotLaunchAsAdministratorIsNeverCounted() throws Exception {
+        Library lib = new Library(dir.resolve("a.properties"));
+        game(lib, "local:admin", "Admin Game", "AdminGame.exe");
         Playtime t = tracker(lib);
-        running.set(List.of(new Playtime.ObservedProcess(7, Optional.empty(), "", "Notepad.exe", "", "Toolhelp32", false)));
-        step(t, 2);
-        step(t, 10);
+        running.set(List.of(nameOnly(4242, "AdminGame.exe")));
+        runFor(t, 4);
         assertEquals(0, lib.get("local:admin").seconds());
         assertTrue(t.sessions().isEmpty());
+        assertEquals(1, t.lastUnverified());
+        assertTrue(t.lastInspections().stream().anyMatch(i -> i.status().equals("UNVERIFIED") && i.associatedGameId().equals("local:admin")),
+                "a clear status explains why nothing is counted");
+    }
+
+    @Test
+    void anAdministratorLaunchByGameOrbitMakesTheNewProcessVerifiable() throws Exception {
+        Library lib = new Library(dir.resolve("b.properties"));
+        Game g = game(lib, "local:admin", "Admin Game", "AdminGame.exe");
+        Playtime t = tracker(lib);
+        step(t, 2);
+        t.expectElevatedLaunch(g);
+        running.set(List.of(nameOnly(4242, "AdminGame.exe")));
+        runFor(t, 4);
+        assertTrue(t.sessions().containsKey("local:admin"));
+        running.set(List.of());
+        runFor(t, 2);
+        assertTrue(lib.get("local:admin").seconds() >= 20, "counted: " + lib.get("local:admin").seconds());
+        assertEquals(0, t.sessions().size());
+    }
+
+    @Test
+    void aProcessAlreadyRunningBeforeTheLaunchIsNotTheLaunchedGame() throws Exception {
+        Library lib = new Library(dir.resolve("c.properties"));
+        Game g = game(lib, "local:admin", "Admin Game", "AdminGame.exe");
+        Playtime t = tracker(lib);
+        running.set(List.of(nameOnly(100, "AdminGame.exe"))); // an unrelated copy of the same filename, already running
+        step(t, 2);
+        t.expectElevatedLaunch(g);
+        runFor(t, 4);
+        assertEquals(0, lib.get("local:admin").seconds(), "the older same-named process is not credited");
+        assertEquals(1, t.lastUnverified());
+    }
+
+    @Test
+    void twoNewProcessesWithTheSameNameAreAmbiguousAndNeitherIsCounted() throws Exception {
+        Library lib = new Library(dir.resolve("d.properties"));
+        Game g = game(lib, "local:admin", "Admin Game", "AdminGame.exe");
+        Playtime t = tracker(lib);
+        step(t, 2);
+        t.expectElevatedLaunch(g);
+        running.set(List.of(nameOnly(200, "AdminGame.exe"), nameOnly(201, "AdminGame.exe")));
+        runFor(t, 4);
+        assertEquals(0, lib.get("local:admin").seconds());
+    }
+
+    @Test
+    void theLaunchClaimExpiresAndIsUsedUpByTheFirstMatch() throws Exception {
+        Library lib = new Library(dir.resolve("e.properties"));
+        Game g = game(lib, "local:admin", "Admin Game", "AdminGame.exe");
+        Playtime t = tracker(lib);
+        step(t, 2);
+        t.expectElevatedLaunch(g);
+        step(t, (int) Playtime.ELEVATED_CLAIM_WINDOW.toSeconds() + 5); // the game never appeared in time
+        running.set(List.of(nameOnly(300, "AdminGame.exe")));
+        runFor(t, 3);
+        assertEquals(0, lib.get("local:admin").seconds(), "an expired claim verifies nothing");
+    }
+
+    @Test
+    void aReusedPidIsNeverCreditedToTheEndedSession() throws Exception {
+        Library lib = new Library(dir.resolve("f.properties"));
+        Game g = game(lib, "local:admin", "Admin Game", "AdminGame.exe");
+        Playtime t = tracker(lib);
+        step(t, 2);
+        t.expectElevatedLaunch(g);
+        running.set(List.of(nameOnly(500, "AdminGame.exe")));
+        runFor(t, 3);
+        long earned = lib.get("local:admin").seconds();
+        assertTrue(earned > 0);
+        running.set(List.of());
+        runFor(t, 2); // the session ends
+        running.set(List.of(nameOnly(500, "AdminGame.exe"))); // Windows hands the same PID to another program of the same name
+        runFor(t, 5);
+        assertEquals(earned, lib.get("local:admin").seconds(), "time did not keep growing for a different process");
+        assertTrue(t.lastUnverified() >= 1);
+    }
+
+    @Test
+    void twoGamesLaunchedAsAdministratorAtTheSameTimeAreTrackedIndependently() throws Exception {
+        Library lib = new Library(dir.resolve("g.properties"));
+        Game a = game(lib, "local:a", "A", "A.exe");
+        Game b = game(lib, "local:b", "B", "B.exe");
+        Playtime t = tracker(lib);
+        step(t, 2);
+        t.expectElevatedLaunch(a);
+        t.expectElevatedLaunch(b);
+        running.set(List.of(nameOnly(1, "A.exe"), nameOnly(2, "B.exe"), nameOnly(3, "Notepad.exe")));
+        runFor(t, 4);
+        assertTrue(lib.get("local:a").seconds() > 0 && lib.get("local:b").seconds() > 0);
+        assertEquals(2, t.sessions().size());
+    }
+
+    @Test
+    void sameFilenameInAnotherFolderIsNotMistakenForTheGameWhenThePathIsKnown() throws Exception {
+        Library lib = new Library(dir.resolve("h.properties"));
+        game(lib, "local:real", "Real", "game.exe");
+        Playtime t = tracker(lib);
+        Instant start = BOOT.minusSeconds(60);
+        running.set(List.of(withPath(10, dir.resolve("Other Place").resolve("game.exe").toString().replace('/', '\\'), start)));
+        runFor(t, 4);
+        assertEquals(0, lib.get("local:real").seconds(), "a verified path in another folder is a different program");
+    }
+
+    @Test
+    void ordinaryGamesWithAReadablePathAreUnaffected() throws Exception {
+        Library lib = new Library(dir.resolve("i.properties"));
+        Game g = game(lib, "local:ok", "Ok Game", "ok.exe");
+        Playtime t = tracker(lib);
+        running.set(List.of(withPath(11, g.executable(), BOOT.minusSeconds(60))));
+        runFor(t, 4);
+        assertTrue(lib.get("local:ok").seconds() >= 20);
+        assertEquals(0, t.lastUnverified());
+    }
+
+    @Test
+    void aSessionContinuesWhenThePathBecomesUnreadableForTheSameProcess() throws Exception {
+        Library lib = new Library(dir.resolve("j.properties"));
+        Game g = game(lib, "local:ok", "Ok Game", "ok.exe");
+        Playtime t = tracker(lib);
+        Instant start = BOOT.minusSeconds(60);
+        running.set(List.of(withPath(12, g.executable(), start)));
+        runFor(t, 2);
+        running.set(List.of(new Playtime.ObservedProcess(12, Optional.of(start), "", "ok.exe", "", "Toolhelp32", false)));
+        runFor(t, 3);
+        assertTrue(lib.get("local:ok").seconds() >= 40, "verified earlier, same PID and start: kept: " + lib.get("local:ok").seconds());
     }
 }

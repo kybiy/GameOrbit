@@ -140,6 +140,7 @@ final class GameActions {
                 // Administrator launch exists only for manual games and only after the user turned it on for this game.
                 boolean elevated = g.manual() && adminRequested(g);
                 Launcher.LaunchAttempt attempt = elevated ? Launcher.open(g, args, workDir, app.i18n, true) : Launcher.open(g, args, workDir, app.i18n);
+                if (elevated) app.tracker.expectElevatedLaunch(g); // only after Windows accepted the launch: a declined UAC prompt registers nothing
                 app.diagnosticsService.recordLaunch(attempt);
                 app.logger.info("Launcher", "Launch requested: " + g.id() + " (" + attempt.method() + ")");
                 return true;
