@@ -214,6 +214,13 @@ final class StorageView extends BorderPane {
         pageScroll.setFocusTraversable(false);
         list.prefHeightProperty().bind(javafx.beans.binding.Bindings.max(320, pageScroll.heightProperty().subtract(150)));
         pageScroll.addEventFilter(KeyEvent.KEY_PRESSED, this::pageKeys);
+        // A click on the page background (not on a control) takes the keyboard focus, so the page keys work afterwards.
+        content.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
+            for (Object t = e.getTarget(); t instanceof javafx.scene.Node n && n != content; t = n.getParent()) {
+                if (n instanceof Control) return;
+            }
+            pageScroll.requestFocus();
+        });
         pageScroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, this::pageWheel);
         setCenter(pageScroll);
 
@@ -311,7 +318,10 @@ final class StorageView extends BorderPane {
     private void pageKeys(KeyEvent e) {
         if (e.isConsumed() || e.isControlDown() || e.isAltDown()) return;
         Object target = e.getTarget();
-        if (target instanceof TextInputControl || target instanceof ComboBoxBase<?> || target instanceof ListView<?> || target instanceof TreeView<?>) return;
+        // Text fields use Home/End for the caret, lists and trees page their own rows, and an open drop-down pages its items;
+        // a closed combo box, a button or the page itself does not use these keys, so they scroll the page.
+        if (target instanceof TextInputControl || target instanceof ListView<?> || target instanceof TreeView<?>) return;
+        if (target instanceof ComboBoxBase<?> c && c.isShowing()) return;
         if (target instanceof javafx.scene.Node n && n != pageScroll && n.getParent() instanceof ListView<?>) return;
         double h = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
         if (h <= 0) return;

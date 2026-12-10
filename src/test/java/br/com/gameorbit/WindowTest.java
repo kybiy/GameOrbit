@@ -1461,6 +1461,36 @@ final class WindowTest {
                         "the games list is visible at the bottom after real wheel input");
                 return null;
             });
+            // Real keyboard: a click on the page background gives the page the focus; End, Home and Page Down scroll it.
+            fx(() -> {
+                page.setVvalue(0);
+                window.root.layout();
+                var title = window.root.lookup(".storage-page .page-title");
+                var b = title.localToScreen(title.getBoundsInLocal());
+                var robot = new javafx.scene.robot.Robot();
+                robot.mouseMove(b.getMaxX() + 40, b.getCenterY());
+                robot.mouseClick(javafx.scene.input.MouseButton.PRIMARY);
+                return null;
+            });
+            Thread.sleep(150);
+            fx(() -> { new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.END); return null; });
+            Thread.sleep(150);
+            assertEquals(1.0, fx(() -> page.getVvalue()), 1e-3, "End reaches the bottom");
+            fx(() -> { new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.HOME); return null; });
+            Thread.sleep(150);
+            assertEquals(0.0, fx(() -> page.getVvalue()), 1e-3, "Home returns to the top");
+            fx(() -> { new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.PAGE_DOWN); return null; });
+            Thread.sleep(150);
+            assertTrue(fx(() -> page.getVvalue()) > 0.05, "Page Down scrolls");
+            // With the focus on a closed combo box (the sort order), the page keys still scroll the page.
+            fx(() -> {
+                page.setVvalue(0);
+                window.root.lookup(".storage-detail-panel").lookupAll(".combo-box").stream().findFirst().orElseThrow().requestFocus();
+                new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.END);
+                return null;
+            });
+            Thread.sleep(150);
+            assertEquals(1.0, fx(() -> page.getVvalue()), 1e-3, "End from a closed combo box scrolls the page");
             // A measurement finishing while the user is scrolled down must not jump back to the top.
             fx(() -> {
                 page.setVvalue(0.6);
