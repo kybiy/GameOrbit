@@ -66,6 +66,7 @@ final class StorageView extends BorderPane {
     private final Button refresh, remeasureAll;
     private final ScrollPane barScroll;
     private final GraphicsCachePanel caches;
+    private final StorageDetailPanel detail;
     private String selectedVolume = ""; // "" = all drives
     private boolean renderQueued, disposed;
     private String renderedDrives = "";
@@ -127,7 +128,8 @@ final class StorageView extends BorderPane {
         barPanel.getStyleClass().add("panel");
 
         caches = new GraphicsCachePanel(app, service);
-        top.getChildren().addAll(title, subtitle, actions, barPanel, caches);
+        detail = new StorageDetailPanel(app, service, this::detailVolume, this::detailUsage, this::countedRoots);
+        top.getChildren().addAll(title, subtitle, actions, barPanel, caches, detail);
 
         // List controls
         search.setPromptText(i18n.t("storage.search.prompt"));
@@ -282,6 +284,7 @@ final class StorageView extends BorderPane {
         renderDrives(vols);
         renderBars(vols, games, ms);
         caches.render(games);
+        detail.render();
         renderRows(games, ms);
         renderState(ms);
     }
@@ -361,6 +364,38 @@ final class StorageView extends BorderPane {
             bars.getChildren().add(volumeCard(StorageAggregator.volume(v, games, ms, cacheUsage())));
         }
         fitBars();
+    }
+
+    /** Volume the detailed analysis works on: the selected drive, or the first one when all are shown. */
+    private StorageVolume detailVolume() {
+        List<StorageVolume> vols = service.volumes();
+        for (StorageVolume v : vols) if (v.id().equals(selectedVolume)) return v;
+        return vols.isEmpty() ? null : vols.get(0);
+    }
+
+    private StorageAggregator.VolumeUsage detailUsage() {
+        StorageVolume v = detailVolume();
+        if (v == null) return null;
+        Map<String, Game> games = new HashMap<>();
+        for (Game g : availableGames()) games.put(g.id(), g);
+        return StorageAggregator.volume(v, games, service.measurements(), cacheUsage());
+    }
+
+    /** Folders already counted as games or graphics caches, so the breakdown can leave them out. */
+    private List<StorageBreakdown.Counted> countedRoots() {
+        List<StorageBreakdown.Counted> out = new ArrayList<>();
+        Map<String, Game> games = new HashMap<>();
+        for (Game g : availableGames()) games.put(g.id(), g);
+        for (StorageMeasurement m : service.measurements().values()) {
+            Game g = games.get(m.gameId());
+            if (g == null || !g.installed() || !m.hasSize() || m.installDir().isBlank()) continue;
+            out.add(new StorageBreakdown.Counted(Path.of(m.installDir()), m.diskBytes(), m.accuracy() == StorageMeasurement.Accuracy.EXACT && m.allocatedExact()));
+        }
+        for (StorageMeasurement m : service.cacheMeasurements().values()) {
+            if (!m.hasSize() || m.installDir().isBlank()) continue;
+            out.add(new StorageBreakdown.Counted(Path.of(m.installDir()), m.diskBytes(), m.accuracy() == StorageMeasurement.Accuracy.EXACT && m.allocatedExact()));
+        }
+        return out;
     }
 
     private List<StorageAggregator.CacheUsage> cacheUsage() {
@@ -747,6 +782,10 @@ final class StorageView extends BorderPane {
     }
 
     private String percent(long part, long whole) {
+        return formatPercent(i18n, part, whole);
+    }
+
+    static String formatPercent(LocalizationService i18n, long part, long whole) {
         if (whole <= 0) return "—";
         double p = Math.max(0, Math.min(100, part * 100.0 / whole));
         return i18n.formatDecimal(p, p < 10 ? 1 : 0) + " %";

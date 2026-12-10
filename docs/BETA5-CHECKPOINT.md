@@ -1,0 +1,24 @@
+# Beta 5 development checkpoint
+
+Branch: `feat/beta5-storage-and-local-games` (from `develop` = published Beta 4 content). Nothing here is
+released, tagged or merged. All work uses isolated test data; the official installation is untouched.
+
+| Phase | State | Commit |
+|---|---|---|
+| 0. Deals project maintenance (separate repo `GameOrbit-Deals`) | done, committed locally | `979b7a9` (Deals repo) |
+| 1. Branch from develop | done | - |
+| 2. Graphics caches (NVIDIA, DirectX, Steam, AMD, Intel) | done | `ee15744`, `7961216` |
+| 3. Detailed storage breakdown (read only, on demand) | done | see git log |
+| 4-5. Universal local game detection and identity | pending | |
+| 6. Administrator launch option | pending | |
+| 7. Artwork | pending | |
+| 8. Deals desktop reload | pending | |
+| 9-12. UI polish, performance, final validation, dev build | pending | |
+
+Tests after phase 3: 397 run, 0 failures, 1 skipped (baseline 371).
+
+Real validation on this computer (Phase 2): D3DSCache 73 files, logical 1,858,568,192 B, allocated
+1,806,389,248 B (NTFS-compressed; equals the sum of Windows' GetCompressedFileSize); NVIDIA ComputeCache
+1,758 files, logical 159,159,394 B; DXCache 16 files, 2,646,016 B. Logical sizes and file counts equal an
+independent PowerShell recursive count. NVIDIA GLCache is not present on this computer. AMD and Intel are
+validated on synthetic folders only (no such hardware).

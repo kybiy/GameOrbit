@@ -1246,6 +1246,96 @@ final class WindowTest {
         }
     }
 
+    /** Beta 5: detailed analysis on a fake drive root (a temporary folder), so no real folder is measured. */
+    @Test
+    void detailedAnalysisMeasuresOnDemandAndListsLargestFolders() throws Exception {
+        Path fakeRoot = Files.createDirectories(dir.resolve("FakeDrive"));
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(fakeRoot); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return fakeRoot; }
+            @Override public StoreInfo store(Path r) { return new StoreInfo("Fake", "NTFS", 100L << 20, 40L << 20, 4096); }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) { return br.com.gameorbit.storage.StorageVolume.Media.SSD; }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) { return br.com.gameorbit.storage.StorageVolume.Bus.NVME; }
+        };
+        Path downloads = Files.createDirectories(fakeRoot.resolve("Users/me/Downloads"));
+        Files.write(downloads.resolve("big.iso"), new byte[3_000_000]);
+        Path temp = Files.createDirectories(fakeRoot.resolve("Users/me/Temp"));
+        Files.write(temp.resolve("t.tmp"), new byte[500_000]);
+        Path misc = Files.createDirectories(fakeRoot.resolve("Other/deep/er"));
+        Files.write(misc.resolve("m.bin"), new byte[200_000]);
+        List<br.com.gameorbit.storage.BreakdownLocator.Entry> entries = List.of(
+                new br.com.gameorbit.storage.BreakdownLocator.Entry(br.com.gameorbit.storage.BreakdownCategory.DOWNLOADS, "Downloads", downloads.toRealPath()),
+                new br.com.gameorbit.storage.BreakdownLocator.Entry(br.com.gameorbit.storage.BreakdownCategory.TEMPORARY, "Temp", temp.toRealPath()));
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        window.storageFactory = d -> {
+            var vs = new br.com.gameorbit.storage.VolumeService(probe);
+            var s = new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                    new br.com.gameorbit.storage.ManifestSizes(dir.resolve("Epic")), br.com.gameorbit.storage.DirectorySizer::nio,
+                    br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+            s.breakdownSource(() -> entries);
+            return s;
+        };
+        try {
+            fx(() -> {
+                window.stage.setWidth(window.stage.getMinWidth());
+                window.stage.setHeight(window.stage.getMinHeight());
+                window.stage.show();
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> !window.storage().volumes().isEmpty())));
+            assertEquals(0, window.storage().folderMeasurements().size(), "nothing is measured until the user asks");
+            TitledPane panel = fx(() -> (TitledPane) window.root.lookup(".storage-detail-panel"));
+            fx(() -> { panel.setExpanded(true); return null; });
+            Button analyze = fx(() -> (Button) panel.getContent().lookupAll(".button").stream()
+                    .filter(n -> n instanceof Button b && b.getText().equals("Analisar categorias")).findFirst().orElseThrow());
+            fx(() -> { analyze.fire(); return null; });
+            assertTrue(waitFor(() -> fx(() -> {
+                window.storage().awaitIdle(1, TimeUnit.MILLISECONDS);
+                ((StorageView) window.root.getCenter()).render();
+                return !window.storage().busy() && window.storage().folderMeasurements().values().stream()
+                        .filter(br.com.gameorbit.storage.StorageMeasurement::hasSize).count() == 2;
+            })), "both known folders measured");
+            fx(() -> {
+                ((StorageView) window.root.lookup(".storage-page")).render();
+                window.root.applyCss();
+                window.root.layout();
+                var rows = window.root.lookupAll(".storage-cache-row").stream()
+                        .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".label").stream()).map(n -> ((Label) n).getText()).toList();
+                assertTrue(rows.contains("Downloads"), rows.toString());
+                assertTrue(rows.contains("Temp"), rows.toString());
+                assertTrue(rows.contains("Downloads"), "category chip");
+                assertTrue(rows.contains("Espaço não classificado"), "the remainder is always shown: " + rows);
+                assertTrue(rows.stream().anyMatch(t -> t.startsWith("Medido")) || rows.contains("Medido"), "kind of each number is shown: " + rows);
+                return null;
+            });
+            Button deepScan = fx(() -> (Button) panel.getContent().lookupAll(".button").stream()
+                    .filter(n -> n instanceof Button b && b.getText().startsWith("Varredura profunda")).findFirst().orElseThrow());
+            fx(() -> { deepScan.fire(); return null; });
+            @SuppressWarnings("unchecked")
+            TreeView<Object> tree = fx(() -> (TreeView<Object>) panel.getContent().lookup(".storage-detail-tree"));
+            assertTrue(waitFor(() -> fx(() -> tree.getRoot() != null && tree.getRoot().getChildren().size() == 2)), "top-level folders of the drive: Users and Other");
+            assertTrue(waitFor(() -> fx(() -> {
+                window.storage().awaitIdle(1, TimeUnit.MILLISECONDS);
+                ((StorageView) window.root.lookup(".storage-page")).render();
+                return window.storage().folderJobs() == 0
+                        && window.storage().folderMeasurements().containsKey(br.com.gameorbit.storage.StorageService.folderId(fakeRoot.resolve("Users")));
+            })));
+            fx(() -> {
+                snapshot(window.stage.getScene(), "storage-detail-pt-min");
+                assertTrue(tree.isVisible());
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
     /** Beta 5: graphics caches on the Storage page (fake volume, temporary cache folders, nothing real measured). */
     @Test
     void graphicsCachesShowInTheBarAndInTheCollapsedPanelAtMinimumSize() throws Exception {
