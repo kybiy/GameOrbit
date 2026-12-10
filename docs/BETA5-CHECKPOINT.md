@@ -28,3 +28,19 @@ Real read-only scan timings on this computer (3 runs): graphics caches about 1 s
 - Not validated: real UAC approval; AMD and Intel hardware; WizTree comparison (not installed); detection on a second computer.
 - The packaged build was verified to start, use the isolated profile, close gracefully and keep a valid SQLite database.
   The new pages were exercised by in-process JavaFX tests, not by driving the packaged window.
+
+## Round 3: Storage scrolling (R3)
+- Reported failure: the running development instance was `dist-beta5-dev` (R1, JAR built 15:30), which predates the
+  scroll container (`f9357fe`, 16:02). R2's JAR contains it, and the packaged R2 window does scroll with real mouse
+  input, at 40 px per wheel notch.
+- `2719c55`: page wheel about 100 px per notch; regression test uses the JavaFX Robot (real OS input), fails at 40 px.
+  Dev build id (`build-windows.ps1 -DevBuildId`) shown in the title and banner.
+- `333b955`: Page Up/Down, Home and End work while a closed combo box has focus and after a click on the page
+  background (found while driving the real R3 window).
+- Real packaged R3 validated with OS-level input (SendInput wheel, clicks, keys, thumb drag): restored, maximized
+  and minimum size; bottom with installed games reached; scrolling during an active scan. PT-BR dark theme only in
+  the packaged window; both languages and themes are covered by the Robot test.
+- Tests: 460 run, 0 failures, 1 skipped.
+- Found, not fixed (out of scope): pending rows of the detailed analysis show a "Medido HH:MM" time although never
+  measured; the logical size shown next to a netted allocated size is the whole folder's (e.g. Program Files (x86)
+  "8.7 GiB on disk · 135 GiB logical"), which reads as inconsistent.
