@@ -150,7 +150,8 @@ final class SettingsView {
                     app.message(app.i18n.t("settings.artworkRetried"));
                 })),
                 line(app.i18n.t("settings.customDirs"), addDirBtn),
-                customDirsBox
+                customDirsBox,
+                localDetection(app)
         );
 
         VBox updates = panel(app.i18n.t("update.section"));
@@ -441,6 +442,34 @@ final class SettingsView {
         s.setFitToWidth(true);
         s.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         return s;
+    }
+
+    /** Local game detection: mode and the review dialog (the scan runs only when asked). */
+    private static javafx.scene.Node localDetection(MainWindow app) {
+        ComboBox<br.com.gameorbit.localgames.LocalGameService.Mode> mode = new ComboBox<>();
+        mode.getItems().addAll(br.com.gameorbit.localgames.LocalGameService.Mode.values());
+        mode.setValue(br.com.gameorbit.localgames.LocalGameService.Mode.parse(app.library.setting(br.com.gameorbit.localgames.LocalGameService.MODE_SETTING, "review")));
+        mode.setConverter(new StringConverter<>() {
+            @Override public String toString(br.com.gameorbit.localgames.LocalGameService.Mode m) {
+                if (m == null) return "";
+                return switch (m) {
+                    case OFF -> app.i18n.t("local.detect.mode.off");
+                    case REVIEW -> app.i18n.t("local.detect.mode.review");
+                    case AUTO_HIGH -> app.i18n.t("local.detect.mode.auto");
+                };
+            }
+
+            @Override public br.com.gameorbit.localgames.LocalGameService.Mode fromString(String s) {
+                return br.com.gameorbit.localgames.LocalGameService.Mode.REVIEW;
+            }
+        });
+        mode.setOnAction(e -> {
+            if (mode.getValue() != null) app.prefer(br.com.gameorbit.localgames.LocalGameService.MODE_SETTING, mode.getValue().code());
+        });
+        mode.setTooltip(new Tooltip(app.i18n.t("local.detect.setting.tip")));
+        mode.setAccessibleText(app.i18n.t("local.detect.setting"));
+        Button open = button(app.i18n.t("local.detect.open"), "search", "quiet", () -> new LocalGamesDialog(app, app.localGames()).show());
+        return line(app.i18n.t("local.detect.setting"), new HBox(8, mode, open));
     }
 
     private static HBox line(String name, Node control) {

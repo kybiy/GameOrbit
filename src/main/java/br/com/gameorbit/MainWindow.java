@@ -69,6 +69,14 @@ public final class MainWindow {
     java.util.function.Function<Path, br.com.gameorbit.storage.StorageService> storageFactory =
             br.com.gameorbit.storage.StorageService::systemWithCaches;
     private DealsView dealsView;
+    /** Local game detection used by Settings and the review dialog; replaceable so tests never scan the real computer. */
+    java.util.function.Supplier<br.com.gameorbit.localgames.LocalGameService> localGamesFactory;
+
+    br.com.gameorbit.localgames.LocalGameService localGames() {
+        if (localGamesFactory != null) return localGamesFactory.get();
+        return new br.com.gameorbit.localgames.LocalGameService(library, new br.com.gameorbit.localgames.WindowsLocalGameSources(customSearchDirs()),
+                new br.com.gameorbit.localgames.WindowsMetadataReader());
+    }
     private br.com.gameorbit.deals.DealsService deals;
     private DealImages dealImages;
     /** Setting with the Deals feed location (local file or https URL); empty = not configured. */

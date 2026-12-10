@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * executable with its arguments) into the id of the detected game it opens. A link is never evidence of
  * an installation by itself: it only points at a game whose installation the launcher scan confirms.
  */
-final class LauncherLink {
+public final class LauncherLink {
     private LauncherLink() {}
 
     /** Executables that only open a launcher or the shell: their existence says nothing about a game. */
@@ -27,7 +27,7 @@ final class LauncherLink {
     /** Package family name in "shell:AppsFolder\Name_publisherhash!App" or a parsing name ending the same way. */
     private static final Pattern STORE = Pattern.compile("([A-Za-z0-9.-]+)_[a-z0-9]{13}!", Pattern.CASE_INSENSITIVE);
 
-    static boolean isLauncherExecutable(String fileName) {
+    public static boolean isLauncherExecutable(String fileName) {
         return fileName != null && LAUNCHER_EXECUTABLES.contains(fileName.strip().toLowerCase(Locale.ROOT));
     }
 

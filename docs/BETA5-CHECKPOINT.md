@@ -9,7 +9,7 @@ released, tagged or merged. All work uses isolated test data; the official insta
 | 1. Branch from develop | done | - |
 | 2. Graphics caches (NVIDIA, DirectX, Steam, AMD, Intel) | done | `ee15744`, `7961216` |
 | 3. Detailed storage breakdown (read only, on demand) | done | see git log |
-| 4-5. Universal local game detection and identity | pending | |
+| 4-5. Universal local game detection and identity | done | see git log |
 | 6. Administrator launch option | pending | |
 | 7. Artwork | pending | |
 | 8. Deals desktop reload | pending | |
@@ -22,3 +22,10 @@ Real validation on this computer (Phase 2): D3DSCache 73 files, logical 1,858,56
 1,758 files, logical 159,159,394 B; DXCache 16 files, 2,646,016 B. Logical sizes and file counts equal an
 independent PowerShell recursive count. NVIDIA GLCache is not present on this computer. AMD and Intel are
 validated on synthetic folders only (no such hardware).
+
+Phase 4-5 notes: detection is explicit (Settings > Library > "Find local games..."), never continuous. Real scan
+of this computer (read only, empty library): 122 shortcuts, 85 uninstall entries, 2.0 s. A first calibration
+offered 31 ordinary programs (AnyDesk, WinRAR, GameOrbit itself...) because shortcut, uninstall entry and
+version information are true of every program; the model now requires a game-specific signal (engine
+layout, game middleware, a folder named Games/Jogos) and caps the presence signals. After the fix the
+real scan offers 1 candidate (an Unreal game that the Riot detector already tracks). Tests: 430.

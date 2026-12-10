@@ -1246,6 +1246,97 @@ final class WindowTest {
         }
     }
 
+    /** Beta 5: local game review dialog on synthetic installations (nothing real is scanned). */
+    @Test
+    void localGamesDialogLetsTheUserAcceptCorrectAndRejectSuggestions() throws Exception {
+        Path games = Files.createDirectories(dir.resolve("Games"));
+        java.util.function.BiFunction<Path, Integer, Path> pe = (file, sub) -> {
+            try {
+                Files.createDirectories(file.getParent());
+                java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(0x300).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                b.put(0, (byte) 'M').put(1, (byte) 'Z');
+                b.putInt(0x3C, 0x80);
+                b.put(0x80, (byte) 'P').put(0x81, (byte) 'E');
+                b.putShort(0x80 + 4 + 20 + 68, (short) (int) sub);
+                Files.write(file, b.array());
+                return file;
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        Path sure = pe.apply(games.resolve("Sure Game/SureGame.exe"), 2);
+        Files.writeString(games.resolve("Sure Game/UnityPlayer.dll"), "x");
+        Files.createDirectories(games.resolve("Sure Game/SureGame_Data/Managed"));
+        Path maybe = pe.apply(games.resolve("Maybe Game/MaybeGame/Binaries/Win64/MaybeGame-Win64-Shipping.exe"), 2);
+        Files.createDirectories(games.resolve("Maybe Game/MaybeGame/Content/Paks"));
+        Files.writeString(games.resolve("Maybe Game/MaybeGame/Content/Paks/p.pak"), "x");
+        var sources = new br.com.gameorbit.localgames.LocalGameSources() {
+            @Override public List<ShortcutRef> shortcuts() { return List.of(new ShortcutRef(dir.resolve("Sure.lnk"), sure, false, false)); }
+            @Override public List<UninstallEntry> uninstallEntries() { return List.of(new UninstallEntry("Sure Game", "Studio", games.resolve("Sure Game"), sure)); }
+            @Override public List<Path> gameFolders() { return List.of(games); }
+        };
+        br.com.gameorbit.localgames.ExecutableMetadata.Reader meta = exe -> exe.equals(sure)
+                ? new br.com.gameorbit.localgames.ExecutableMetadata("Sure Game", "Studio", "Sure Game", "SureGame.exe")
+                : br.com.gameorbit.localgames.ExecutableMetadata.EMPTY;
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        var service = new br.com.gameorbit.localgames.LocalGameService(lib, sources, meta,
+                new br.com.gameorbit.localgames.LocalGameDetector.Config(3000, 400, List.of()));
+        window.localGamesFactory = () -> service;
+        try {
+            fx(() -> { window.stage.show(); return null; });
+            LocalGamesDialog ui = fx(() -> new LocalGamesDialog(window, window.localGames()));
+            var dialog = fx(ui::show);
+            assertTrue(waitFor(() -> fx(() -> ui.rowsForTest().size() == 2)), "two suggestions");
+            fx(() -> {
+                var pane = dialog.getDialogPane();
+                pane.applyCss();
+                pane.layout();
+                var texts = pane.lookupAll(".label").stream().map(n -> ((Label) n).getText()).toList();
+                assertTrue(texts.contains("Alta confiança"), texts.toString());
+                assertTrue(texts.contains("Precisa da sua confirmação"), texts.toString());
+                assertTrue(texts.stream().anyMatch(t -> t.startsWith("Por quê:") && t.contains("Unity")), texts.toString());
+                assertEquals(0, lib.snapshot().size(), "nothing is added until the user confirms");
+                var rows = ui.rowsForTest();
+                assertTrue(rows.get(0).pick().isSelected(), "the high-confidence one is pre-selected");
+                assertFalse(rows.get(1).pick().isSelected(), "the ambiguous one is not");
+                rows.get(0).name().setText("Meu Jogo Certo");
+                rows.get(1).pick().setSelected(true);
+                return null;
+            });
+            fx(() -> {
+                var buttons = dialog.getDialogPane().lookupAll(".button").stream().filter(n -> n instanceof Button).map(n -> (Button) n).toList();
+                // Add only the first row: unselect the second, add; then reject the second.
+                ui.rowsForTest().get(1).pick().setSelected(false);
+                buttons.stream().filter(b -> b.getText().equals("Adicionar selecionados")).findFirst().orElseThrow().fire();
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> lib.snapshot().size() == 1)));
+            Game added = lib.snapshot().get(0);
+            assertEquals("Meu Jogo Certo", added.name());
+            assertEquals("Local", added.platform());
+            assertEquals(sure.toString(), added.executable());
+            fx(() -> {
+                ui.rowsForTest().get(0).pick().setSelected(true);
+                dialog.getDialogPane().lookupAll(".button").stream().filter(n -> n instanceof Button b && b.getText().equals("Rejeitar selecionados"))
+                        .findFirst().map(n -> (Button) n).orElseThrow().fire();
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> ui.rowsForTest().isEmpty())));
+            assertTrue(lib.setting("local.rejected", "").toLowerCase().contains("maybegame-win64-shipping.exe"), "rejection remembered");
+            fx(() -> {
+                snapshot(dialog.getDialogPane().getScene(), "local-games-dialog-pt");
+                dialog.close();
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
     /** Beta 5: detailed analysis on a fake drive root (a temporary folder), so no real folder is measured. */
     @Test
     void detailedAnalysisMeasuresOnDemandAndListsLargestFolders() throws Exception {

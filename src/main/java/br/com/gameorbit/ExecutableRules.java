@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * <p>An executable confirmed by a manifest or by the user is always accepted, even if it matches
  * this rule: the rule only filters the folder fallback.
  */
-final class ExecutableRules {
+public final class ExecutableRules {
     private ExecutableRules() {}
 
     private static final Pattern HELPER = Pattern.compile(String.join("|",
@@ -25,7 +25,7 @@ final class ExecutableRules {
             "(?:^|[_\\-. ])config\\.exe$", "(?:^|[_\\-. ])settings\\.exe$"));
 
     /** @param fileName executable file name (any case) */
-    static boolean isHelper(String fileName) {
+    public static boolean isHelper(String fileName) {
         return fileName != null && HELPER.matcher(fileName.toLowerCase(Locale.ROOT)).find();
     }
 }
