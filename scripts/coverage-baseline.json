@@ -1,7 +1,7 @@
 ﻿{
     "total":  {
-                  "line":  78.6,
-                  "branch":  63.2
+                  "line":  79.3,
+                  "branch":  63.1
               },
     "components":  {
                        "Backups":  {
@@ -65,8 +65,8 @@
                                         "branch":  80.9
                                     },
                        "ProcessMatcher":  {
-                                              "line":  83.6,
-                                              "branch":  72.6
+                                              "line":  85.1,
+                                              "branch":  73.7
                                           },
                        "StartupRegistration":  {
                                                    "line":  89.1,

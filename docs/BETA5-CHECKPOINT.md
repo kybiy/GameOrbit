@@ -1,39 +1,40 @@
 # Beta 5 development checkpoint
 
-Branch: `feat/beta5-storage-and-local-games` (from `develop` = published Beta 4 content). Nothing here is
-released, tagged or merged. All work uses isolated test data; the official installation is untouched.
+Branch `feat/beta5-storage-and-local-games`, cut from `develop` (its tree equals the published Beta 4 tag).
+Nothing here is merged, tagged, released or pushed. All work and validation used isolated profiles; the
+official installation, `library.db`, settings and credentials were not touched (the official `library.db` size
+and modification time were identical before and after every run of the built app).
 
 | Phase | State | Commit |
 |---|---|---|
-| 0. Deals project maintenance (separate repo `GameOrbit-Deals`) | done, committed locally | `979b7a9` (Deals repo) |
+| 0. Deals project (separate repo `GameOrbit-Deals`) | done | `979b7a9` (Deals repo, local) |
 | 1. Branch from develop | done | - |
-| 2. Graphics caches (NVIDIA, DirectX, Steam, AMD, Intel) | done | `ee15744`, `7961216` |
-| 3. Detailed storage breakdown (read only, on demand) | done | see git log |
-| 4-5. Universal local game detection and identity | done | see git log |
-| 6. Administrator launch option | done | see git log |
-| 7. Artwork | pending | |
-| 8. Deals desktop reload | done | see git log |
-| 9-12. UI polish, performance, final validation, dev build | pending | |
+| 2. Graphics caches | done | `ee15744`, `7961216` |
+| 3. Detailed storage breakdown | done | `c3507d3` |
+| 4-5. Local game detection, identity, review | done | `0ca7e4e` |
+| 6. Administrator launch | done (real UAC not validated) | `a23b3a5` |
+| 7. Artwork and metadata | NOT STARTED | - |
+| 8. Deals reload | done | `7ba48b9` |
+| 9. UI and localization | PT-BR/EN and min-size checks for new screens; no redesign | `e3cd179` |
+| 10. Performance | measured, no regression found | - |
+| 11. Tests | 446 tests, 0 failures, 1 skipped; 79.3% lines, 63.1% branches | - |
+| 12. Dev build | built, smoke-tested isolated | `dist-beta5-dev` |
 
-Tests after phase 3: 397 run, 0 failures, 1 skipped (baseline 371).
+## Measurements (isolated profile, same harness, 2 runs each, 20 s settle + 60 s idle)
+| | Beta 4 release | Beta 5 dev |
+|---|---|---|
+| Startup to "initialized" | 3.56 s / 3.31 s | 3.30 s / 3.25 s |
+| Idle CPU (% of all 16 threads) | 0.067 / 0.057 | 0.056 / 0.045 |
+| Working set | 239.9 / 237.6 MB | 243.0 / 242.9 MB |
+| Private bytes | 260.3 / 256.0 MB | 254.3 / 253.9 MB |
+| Threads | 92 | 92 |
+| Disk I/O while idle | 0 KB/min | 0 KB/min |
+Idle numbers do not exercise the new pages: caches, categories and local detection run only on request.
+Real read-only timings on this computer: graphics cache discovery and measurement 17 ms (D3DSCache) to
+147 ms (ComputeCache); "Analyze categories" over 28 known folders 24 s (Windows 16 s); local game scan 2.0-2.6 s.
 
-Real validation on this computer (Phase 2): D3DSCache 73 files, logical 1,858,568,192 B, allocated
-1,806,389,248 B (NTFS-compressed; equals the sum of Windows' GetCompressedFileSize); NVIDIA ComputeCache
-1,758 files, logical 159,159,394 B; DXCache 16 files, 2,646,016 B. Logical sizes and file counts equal an
-independent PowerShell recursive count. NVIDIA GLCache is not present on this computer. AMD and Intel are
-validated on synthetic folders only (no such hardware).
-
-Phase 4-5 notes: detection is explicit (Settings > Library > "Find local games..."), never continuous. Real scan
-of this computer (read only, empty library): 122 shortcuts, 85 uninstall entries, 2.0 s. A first calibration
-offered 31 ordinary programs (AnyDesk, WinRAR, GameOrbit itself...) because shortcut, uninstall entry and
-version information are true of every program; the model now requires a game-specific signal (engine
-layout, game middleware, a folder named Games/Jogos) and caps the presence signals. After the fix the
-real scan offers 1 candidate (an Unreal game that the Riot detector already tracks). Tests: 430.
-
-Phase 6 notes: administrator launch is a per-game choice for manual games (context menu, with an explicit
-confirmation), uses ShellExecuteEx "runas" (normal UAC), never elevates GameOrbit, launcher URIs or
-shortcuts, and a declined prompt is reported without starting the game normally. The real UAC flow could
-not be validated here: it needs interactive consent, and a first attempt at a test with a missing file
-raised a real UAC prompt (about 4.8 minutes, then reported as cancelled); that test was removed. Monitoring of
-an elevated game falls back to the executable name (Windows hides path and start time from a normal
-program); covered with a synthetic name-only process list.
+## Open items
+- Phase 7 (artwork for local games, manual correction, ambiguous-name protection) is not implemented.
+- Real hardware validation: NVIDIA, DirectX and Steam caches only. AMD and Intel are synthetic fixtures.
+- Administrator launch could not be exercised end to end (needs interactive UAC consent).
+- Local detection has no unit coverage of the Windows sources (validated by a real read-only scan only).
