@@ -44,3 +44,17 @@ Real read-only scan timings on this computer (3 runs): graphics caches about 1 s
 - Found, not fixed (out of scope): pending rows of the detailed analysis show a "Medido HH:MM" time although never
   measured; the logical size shown next to a netted allocated size is the whole folder's (e.g. Program Files (x86)
   "8.7 GiB on disk · 135 GiB logical"), which reads as inconsistent.
+
+## Round 4: detailed analysis cards (R4, `f86b69c`)
+- Cause of the "header and box belong to different items" look: each row put a default boxed ProgressBar between the
+  title and the path (3 px spacing inside the row, 6 px between rows, no card background), so the dark box read as the
+  top edge of the next item. The rows are plain VBox nodes (not virtualized cells), so no stale cell state was involved;
+  the folder tree's TreeCell already rebuilds its graphic on every update.
+- Fix: a row is a card (`.storage-detail-card`: background, border, padding); header, path, numbers and a thin size bar
+  that closes the card. Tests: card structure, containment, spacing, header/path pairing before and after re-sorting.
+- Second bug found with the same real-input test: a games list or folder tree that could not scroll further swallowed
+  the mouse wheel (a dead zone under the pointer). The page now keeps the wheel unless the list can still scroll that way.
+- Packaged R4 validated with OS-level input: cards of different sizes and partial/measured states, 210 wheel notches to
+  the bottom, Home/End, maximized, minimum size. Tests: 460 run, 0 failures, 1 skipped.
+- The official `library.db` changed at 17:42:43 local; the official Beta 4's own log shows "Session ended: Roblox" at that
+  second, so it is that app saving a playtime session. "Unchanged" checks are only meaningful while it is idle.
