@@ -318,3 +318,7 @@
 .storage-cache-panel { -fx-padding: 0; }
 .storage-cache-box { -fx-padding: 8 4 4 4; }
 .storage-cache-row { -fx-padding: 4 2 4 2; }
+
+/* Storage page scroll container: transparent like the rest of the page, no border. */
+.storage-page-scroll { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.storage-page-scroll > .viewport { -fx-background-color: transparent; }

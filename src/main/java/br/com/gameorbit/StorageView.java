@@ -65,6 +65,7 @@ final class StorageView extends BorderPane {
     private final ToggleGroup driveGroup = new ToggleGroup();
     private final Button refresh, remeasureAll;
     private final ScrollPane barScroll;
+    private final ScrollPane pageScroll = new ScrollPane();
     private final GraphicsCachePanel caches;
     private final StorageDetailPanel detail;
     private String selectedVolume = ""; // "" = all drives
@@ -193,7 +194,6 @@ final class StorageView extends BorderPane {
         });
         VBox.setVgrow(list, Priority.ALWAYS);
         list.setMinHeight(140);
-        list.setPrefHeight(160); // grows into the remaining space (Vgrow)
 
         Label listTitle = label(i18n.t("storage.list.title"), "section-title");
         VBox listPanel = new VBox(10, row(10, listTitle, spring(), count), recSummary, note, controls, list);
@@ -202,8 +202,19 @@ final class StorageView extends BorderPane {
 
         VBox content = new VBox(16, top, listPanel);
         content.getStyleClass().add("page");
-        VBox.setVgrow(listPanel, Priority.ALWAYS);
-        setCenter(content);
+        // The page scrolls as a whole: with the cache and analysis sections expanded it is taller than the window, and a
+        // bare VBox in the BorderPane centre simply clips what does not fit. The games list stays a virtualized ListView
+        // with a bounded height (it fills the viewport when the page is short), so large libraries never create all cells.
+        pageScroll.setContent(content);
+        pageScroll.setFitToWidth(true);
+        pageScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        pageScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        pageScroll.getStyleClass().add("storage-page-scroll");
+        pageScroll.setPannable(false);
+        pageScroll.setFocusTraversable(false);
+        list.prefHeightProperty().bind(javafx.beans.binding.Bindings.max(320, pageScroll.heightProperty().subtract(150)));
+        pageScroll.addEventFilter(KeyEvent.KEY_PRESSED, this::pageKeys);
+        setCenter(pageScroll);
 
         service.addListener(listener);
         state.setText(i18n.t("storage.state.loading"));
@@ -276,7 +287,46 @@ final class StorageView extends BorderPane {
         });
     }
 
+    /** Page Up, Page Down, Home and End scroll the page unless a text field, list or tree is using the key. */
+    private void pageKeys(KeyEvent e) {
+        if (e.isConsumed() || e.isControlDown() || e.isAltDown()) return;
+        Object target = e.getTarget();
+        if (target instanceof TextInputControl || target instanceof ComboBoxBase<?> || target instanceof ListView<?> || target instanceof TreeView<?>) return;
+        if (target instanceof javafx.scene.Node n && n != pageScroll && n.getParent() instanceof ListView<?>) return;
+        double h = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        if (h <= 0) return;
+        double page = pageScroll.getViewportBounds().getHeight() * 0.9 / h;
+        switch (e.getCode()) {
+            case PAGE_DOWN -> pageScroll.setVvalue(Math.min(1, pageScroll.getVvalue() + page));
+            case PAGE_UP -> pageScroll.setVvalue(Math.max(0, pageScroll.getVvalue() - page));
+            case HOME -> pageScroll.setVvalue(0);
+            case END -> pageScroll.setVvalue(1);
+            default -> { return; }
+        }
+        e.consume();
+    }
+
+    /** Runs a re-render and puts the page back at the same pixel offset: rebuilt sections change its height, so the fraction would drift. */
+    private void keepingScroll(Runnable render) {
+        double max = pageScroll.getContent() == null ? 0 : pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        double offset = max > 0 ? pageScroll.getVvalue() * max : 0;
+        render.run();
+        if (offset <= 0) return;
+        pageScroll.applyCss();
+        pageScroll.layout();
+        double after = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        if (after > 0) pageScroll.setVvalue(Math.min(1, offset / after));
+        Platform.runLater(() -> {
+            double m = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+            if (m > 0) pageScroll.setVvalue(Math.min(1, offset / m));
+        });
+    }
+
     void render() {
+        keepingScroll(this::renderPage);
+    }
+
+    private void renderPage() {
         Map<String, StorageMeasurement> ms = service.measurements();
         List<StorageVolume> vols = service.volumes();
         Map<String, Game> games = new HashMap<>();

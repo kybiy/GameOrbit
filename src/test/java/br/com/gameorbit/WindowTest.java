@@ -1338,6 +1338,124 @@ final class WindowTest {
         }
     }
 
+    /** Beta 5 manual-validation bug: with the analysis sections expanded the page was clipped and could not be scrolled. */
+    @Test
+    void storagePageScrollsToTheBottomWithEverySectionExpanded() throws Exception {
+        scrollScenario(LanguagePreference.PT_BR, false);
+        scrollScenario(LanguagePreference.EN_US, true);
+        scrollScenario(LanguagePreference.EN_US, false);
+        scrollScenario(LanguagePreference.PT_BR, true);
+    }
+
+    private void scrollScenario(LanguagePreference language, boolean light) throws Exception {
+        Path base = Files.createDirectories(dir.resolve("scroll-" + language.code() + (light ? "-light" : "-dark")));
+        Path fakeRoot = Files.createDirectories(base.resolve("FakeDrive"));
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(fakeRoot); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return fakeRoot; }
+            @Override public StoreInfo store(Path r) { return new StoreInfo("Fake", "NTFS", 100L << 20, 40L << 20, 4096); }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) { return br.com.gameorbit.storage.StorageVolume.Media.SSD; }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) { return br.com.gameorbit.storage.StorageVolume.Bus.NVME; }
+        };
+        var caches = new ArrayList<br.com.gameorbit.storage.GraphicsCache>();
+        var entries = new ArrayList<br.com.gameorbit.storage.BreakdownLocator.Entry>();
+        for (int i = 0; i < 12; i++) {
+            Path c = Files.createDirectories(fakeRoot.resolve("caches/c" + i));
+            Files.write(c.resolve("x.bin"), new byte[1000 + i]);
+            caches.add(br.com.gameorbit.storage.GraphicsCache.of(br.com.gameorbit.storage.GraphicsCache.Vendor.STEAM, "" + (100 + i), c.toRealPath(), "" + (100 + i)));
+            Path d = Files.createDirectories(fakeRoot.resolve("known/k" + i));
+            Files.write(d.resolve("y.bin"), new byte[2000 + i]);
+            entries.add(new br.com.gameorbit.storage.BreakdownLocator.Entry(br.com.gameorbit.storage.BreakdownCategory.DOCUMENTS, "Folder " + i, d.toRealPath()));
+        }
+        Library lib = new Library(base.resolve("library.properties"));
+        lib.settingValue("language", language.code());
+        lib.settingValue("light", Boolean.toString(light));
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, base));
+        window.storageFactory = d -> {
+            var vs = new br.com.gameorbit.storage.VolumeService(probe);
+            var s = new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                    new br.com.gameorbit.storage.ManifestSizes(base.resolve("Epic")), br.com.gameorbit.storage.DirectorySizer::nio,
+                    br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+            s.cacheSource(() -> caches);
+            s.breakdownSource(() -> entries);
+            return s;
+        };
+        try {
+            fx(() -> {
+                window.stage.setWidth(window.stage.getMinWidth());
+                window.stage.setHeight(window.stage.getMinHeight());
+                window.stage.show();
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> window.storage().cacheMeasurements().size() == 12 && !window.storage().busy())));
+            fx(() -> {
+                for (String css : List.of(".storage-cache-panel", ".storage-detail-panel")) ((TitledPane) window.root.lookup(css)).setExpanded(true);
+                ((StorageView) window.root.lookup(".storage-page")).render();
+                window.root.applyCss();
+                window.root.layout();
+                return null;
+            });
+            ScrollPane page = fx(() -> (ScrollPane) window.root.lookup(".storage-page-scroll"));
+            assertNotNull(page, "the Storage page must be scrollable: its content is taller than the window");
+            fx(() -> {
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(ScrollPane.ScrollBarPolicy.NEVER, page.getHbarPolicy(), "no horizontal overflow");
+                double content = page.getContent().getLayoutBounds().getHeight(), viewport = page.getViewportBounds().getHeight();
+                assertTrue(content > viewport + 50, "with everything expanded the page is taller than the window: " + content + " vs " + viewport);
+                assertTrue(page.getContent().getLayoutBounds().getWidth() <= page.getViewportBounds().getWidth() + 1, "content never wider than the viewport");
+                // Page Down moves by about a viewport, End reaches the bottom.
+                page.setVvalue(0);
+                page.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.PAGE_DOWN, false, false, false, false));
+                assertTrue(page.getVvalue() > 0.05, "Page Down scrolls: " + page.getVvalue() + " content=" + content + " viewport=" + viewport + " children=" + ((javafx.scene.layout.VBox) page.getContent()).getChildren().stream().map(n -> n.getClass().getSimpleName() + ":" + (int) n.getLayoutBounds().getHeight()).toList());
+                page.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.END, false, false, false, false));
+                assertEquals(1.0, page.getVvalue(), 1e-6);
+                window.root.layout();
+                // The bottom of the page (the installed games panel) is inside the viewport.
+                var panel = window.root.lookup(".storage-list").getParent();
+                var b = panel.localToScene(panel.getBoundsInLocal());
+                var v = page.localToScene(page.getBoundsInLocal());
+                assertTrue(b.getMaxY() <= v.getMaxY() + 2, "bottom of the games list is reachable: " + b + " in " + v);
+                // Mouse wheel over the page content scrolls it.
+                page.setVvalue(0);
+                var tree = window.root.lookup(".storage-detail-panel");
+                tree.fireEvent(new javafx.scene.input.ScrollEvent(javafx.scene.input.ScrollEvent.SCROLL, 5, 5, 5, 5, false, false, false, false, true, false,
+                        0, -300, 0, -300, javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE, 0, javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+                assertTrue(page.getVvalue() > 0, "wheel scrolls the page: " + page.getVvalue());
+                snapshot(window.stage.getScene(), "storage-scroll-bottom-" + language.code() + (light ? "-light" : "-dark"));
+                return null;
+            });
+            // A measurement finishing while the user is scrolled down must not jump back to the top.
+            fx(() -> {
+                page.setVvalue(0.6);
+                window.root.layout();
+                return null;
+            });
+            double before = fx(() -> page.getVvalue() * (page.getContent().getLayoutBounds().getHeight() - page.getViewportBounds().getHeight()));
+            fx(() -> { window.storage().refreshCaches(true); return null; });
+            assertTrue(waitFor(() -> fx(() -> !window.storage().busy())));
+            fx(() -> { ((StorageView) window.root.lookup(".storage-page")).render(); window.root.layout(); return null; });
+            Thread.sleep(300);
+            double after = fx(() -> { window.root.layout(); return page.getVvalue() * (page.getContent().getLayoutBounds().getHeight() - page.getViewportBounds().getHeight()); });
+            assertEquals(before, after, 4.0, "scroll position (px) kept when results arrive");
+            // Maximized / larger window: still scrollable or fully shown, never clipped.
+            fx(() -> { window.stage.setWidth(1400); window.stage.setHeight(900); window.root.applyCss(); window.root.layout(); return null; });
+            fx(() -> {
+                double content = page.getContent().getLayoutBounds().getHeight(), viewport = page.getViewportBounds().getHeight();
+                page.setVvalue(1);
+                var panel = window.root.lookup(".storage-list").getParent();
+                assertTrue(panel.localToScene(panel.getBoundsInLocal()).getMaxY() <= page.localToScene(page.getBoundsInLocal()).getMaxY() + 2, "bottom reachable at 1400x900 (" + content + "/" + viewport + ")");
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
     /** Beta 5: detailed analysis on a fake drive root (a temporary folder), so no real folder is measured. */
     @Test
     void detailedAnalysisMeasuresOnDemandAndListsLargestFolders() throws Exception {
