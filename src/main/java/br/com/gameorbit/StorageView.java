@@ -214,6 +214,7 @@ final class StorageView extends BorderPane {
         pageScroll.setFocusTraversable(false);
         list.prefHeightProperty().bind(javafx.beans.binding.Bindings.max(320, pageScroll.heightProperty().subtract(150)));
         pageScroll.addEventFilter(KeyEvent.KEY_PRESSED, this::pageKeys);
+        pageScroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, this::pageWheel);
         setCenter(pageScroll);
 
         service.addListener(listener);
@@ -285,6 +286,25 @@ final class StorageView extends BorderPane {
             });
             wait.play();
         });
+    }
+
+    /** Pixels per wheel notch on this page (JavaFX moves 40 px per notch, which is too slow for a page of this length). */
+    static final double WHEEL_FACTOR = 2.5;
+
+    /**
+     * Wheel over the page: scrolls it about 100 px per notch. Over the games list or the folder tree the event is left
+     * to them (they scroll their own rows, and pass it on once they reach an end), so there is never a dead zone.
+     */
+    private void pageWheel(javafx.scene.input.ScrollEvent e) {
+        if (e.isConsumed() || e.isControlDown() || e.getDeltaY() == 0) return;
+        for (Object t = e.getTarget(); t instanceof javafx.scene.Node n && n != pageScroll; t = n.getParent()) {
+            if (n instanceof ListView<?> || n instanceof TreeView<?> || n instanceof ComboBoxBase<?>) return;
+        }
+        double max = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        if (max <= 0) return;
+        double v = pageScroll.getVvalue() - e.getDeltaY() * WHEEL_FACTOR / max;
+        pageScroll.setVvalue(Math.max(0, Math.min(1, v)));
+        e.consume();
     }
 
     /** Page Up, Page Down, Home and End scroll the page unless a text field, list or tree is using the key. */

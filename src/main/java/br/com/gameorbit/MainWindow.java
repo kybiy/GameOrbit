@@ -149,16 +149,21 @@ public final class MainWindow {
 
         Scene scene = new Scene(root);
         root.getStyleClass().add("main-shell");
-        if (GameOrbitApp.isolated) {
-            // Unmistakable in screenshots: the system title bar alone is easy to miss.
-            Label banner = label(i18n.t("app.isolated.banner", AppVersion.CURRENT, data.toString()), "isolated-banner");
+        java.util.Optional<String> devBuild = DevBuild.label();
+        if (GameOrbitApp.isolated || devBuild.isPresent()) {
+            // Unmistakable in screenshots: the system title bar alone is easy to miss. A development package also names
+            // its build (R1, R2...), because every development package carries the same version number.
+            String text = GameOrbitApp.isolated ? i18n.t("app.isolated.banner", AppVersion.CURRENT, data.toString()) : "";
+            if (devBuild.isPresent()) text = i18n.t("app.dev.build", devBuild.get()) + (text.isEmpty() ? "" : " — " + text);
+            Label banner = label(text, "isolated-banner");
             banner.setMaxWidth(Double.MAX_VALUE);
             banner.setId("isolated-banner");
             root.setTop(banner);
         }
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/css/gameorbit.css")).toExternalForm());
         stage.setScene(scene);
-        stage.setTitle(GameOrbitApp.isolated ? i18n.t("app.isolated.title", i18n.t("app.name")) : i18n.t("app.name"));
+        String title = GameOrbitApp.isolated ? i18n.t("app.isolated.title", i18n.t("app.name")) : i18n.t("app.name");
+        stage.setTitle(devBuild.map(id -> title + " — " + i18n.t("app.dev.build", id)).orElse(title));
 
         var icon = DesktopTray.logo();
         var fxIcon = new WritableImage(48, 48);

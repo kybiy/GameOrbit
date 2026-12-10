@@ -1429,6 +1429,38 @@ final class WindowTest {
                 snapshot(window.stage.getScene(), "storage-scroll-bottom-" + language.code() + (light ? "-light" : "-dark"));
                 return null;
             });
+            // Real OS input (JavaFX Robot): the wheel goes through hit testing exactly like a person's mouse, over the
+            // cache rows first and then over whatever is under the pointer as the page moves (including the games list).
+            fx(() -> {
+                page.setVvalue(0);
+                window.stage.toFront();
+                window.stage.requestFocus();
+                window.root.layout();
+                var vb = page.localToScreen(page.getBoundsInLocal());
+                new javafx.scene.robot.Robot().mouseMove(vb.getMinX() + vb.getWidth() * 0.45, vb.getMinY() + vb.getHeight() * 0.5);
+                return null;
+            });
+            int notches = 0;
+            double firstStep = -1;
+            while (notches < 60 && fx(() -> page.getVvalue()) < 0.999) {
+                fx(() -> { new javafx.scene.robot.Robot().mouseWheel(1); return null; });
+                notches++;
+                Thread.sleep(40);
+                if (notches == 1) {
+                    Thread.sleep(150);
+                    firstStep = fx(() -> page.getVvalue() * (page.getContent().getLayoutBounds().getHeight() - page.getViewportBounds().getHeight()));
+                }
+            }
+            double reached = fx(() -> page.getVvalue());
+            assertTrue(firstStep >= 60, "one real wheel notch moves the page at least 60 px (was " + firstStep + ")");
+            assertEquals(1.0, reached, 1e-3, "real wheel input reaches the bottom of the page within 60 notches (" + notches + " used)");
+            fx(() -> {
+                window.root.layout();
+                var panel = window.root.lookup(".storage-list").getParent();
+                assertTrue(panel.localToScene(panel.getBoundsInLocal()).getMaxY() <= page.localToScene(page.getBoundsInLocal()).getMaxY() + 2,
+                        "the games list is visible at the bottom after real wheel input");
+                return null;
+            });
             // A measurement finishing while the user is scrolled down must not jump back to the top.
             fx(() -> {
                 page.setVvalue(0.6);
