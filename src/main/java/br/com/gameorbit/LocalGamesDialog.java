@@ -43,7 +43,8 @@ final class LocalGamesDialog {
     private final VBox rows = new VBox(8);
     private final Label status = label("", "muted");
     private final ProgressIndicator spinner = new ProgressIndicator();
-    private final Button scan, stop, add, reject;
+    private final Button scan, stop, add, reject, report;
+    private volatile LocalGameDetector.Result lastResult;
     private final AtomicBoolean cancel = new AtomicBoolean();
     private final List<Row> current = new ArrayList<>();
     private Dialog<Void> dialog;
@@ -57,6 +58,9 @@ final class LocalGamesDialog {
         scan = button(i18n.t("local.detect.scan"), "refresh", "quiet", this::startScan);
         stop = button(i18n.t("local.detect.stop"), "close", "quiet", () -> cancel.set(true));
         add = button(i18n.t("local.detect.add"), "add", "primary", this::addSelected);
+        report = button(i18n.t("local.detect.report"), "diagnostics", "quiet", this::saveReport);
+        report.setTooltip(new Tooltip(i18n.t("local.detect.report.tip")));
+        report.setDisable(true);
         reject = button(i18n.t("local.detect.reject"), "close", "quiet", this::rejectSelected);
         spinner.setPrefSize(18, 18);
         spinner.setMaxSize(18, 18);
@@ -72,7 +76,7 @@ final class LocalGamesDialog {
         status.setWrapText(true);
         status.setMinWidth(0);
         HBox.setHgrow(status, Priority.ALWAYS);
-        HBox bar = row(8, spinner, status, spring(), scan, stop);
+        HBox bar = row(8, spinner, status, spring(), report, scan, stop);
         bar.setAlignment(Pos.CENTER_LEFT);
         ScrollPane scroll = new ScrollPane(rows);
         scroll.setFitToWidth(true);
@@ -108,6 +112,8 @@ final class LocalGamesDialog {
     }
 
     private void showResult(LocalGameDetector.Result r, List<Game> auto) {
+        lastResult = r;
+        report.setDisable(false);
         spinner.setVisible(false);
         stop.setVisible(false);
         stop.setManaged(false);
@@ -178,6 +184,23 @@ final class LocalGamesDialog {
         }
         node.getStyleClass().add("storage-cache-row");
         return new Row(c, pick, name, exe, node);
+    }
+
+    private void saveReport() {
+        LocalGameDetector.Result r = lastResult;
+        if (r == null) return;
+        javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+        fc.setInitialFileName("gameorbit-local-detection-report.txt");
+        fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("Text", "*.txt"));
+        java.io.File f = fc.showSaveDialog(dialog == null ? app.stage : dialog.getDialogPane().getScene().getWindow());
+        if (f == null) return;
+        try {
+            java.nio.file.Files.writeString(f.toPath(), br.com.gameorbit.localgames.LocalDetectionReport.build(r, br.com.gameorbit.service.update.AppVersion.CURRENT,
+                    br.com.gameorbit.localgames.LocalDetectionReport.redactor(System::getenv)));
+            app.message(i18n.t("local.detect.report.saved", f.getName()));
+        } catch (java.io.IOException e) {
+            app.message(i18n.t("local.detect.report.failed"));
+        }
     }
 
     private String keyed(String prefix, String name) {

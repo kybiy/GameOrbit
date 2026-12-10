@@ -71,6 +71,11 @@ final class StorageDetailPanel extends TitledPane {
     private final Label treeHint = label("", "muted");
     private final Button analyze, deep, cancel;
     private final TreeView<Node> tree = new TreeView<>();
+    private enum Sort { SIZE, NAME, CATEGORY }
+    private final javafx.scene.control.ComboBox<Sort> sort = new javafx.scene.control.ComboBox<>();
+    private final javafx.scene.control.ProgressBar progress = new javafx.scene.control.ProgressBar(0);
+    private final Label progressText = label("", "muted");
+    private final List<Path> frozenOrder = new ArrayList<>();
     private volatile List<BreakdownLocator.Entry> entries = List.of();
     private Path deepRoot;
 
@@ -106,6 +111,32 @@ final class StorageDetailPanel extends TitledPane {
         estimateNote.setWrapText(true);
         estimateNote.getStyleClass().add("storage-note");
 
+        sort.getItems().setAll(Sort.values());
+        sort.setValue(Sort.SIZE);
+        sort.setConverter(new javafx.util.StringConverter<>() {
+            @Override public String toString(Sort s) {
+                if (s == null) return "";
+                return switch (s) {
+                    case SIZE -> i18n.t("storage.detail.sort.size");
+                    case NAME -> i18n.t("storage.detail.sort.name");
+                    case CATEGORY -> i18n.t("storage.detail.sort.category");
+                };
+            }
+
+            @Override public Sort fromString(String s) { return Sort.SIZE; }
+        });
+        sort.setAccessibleText(i18n.t("storage.detail.sort"));
+        sort.setOnAction(e -> {
+            frozenOrder.clear();
+            render();
+        });
+        progress.setMaxWidth(Double.MAX_VALUE);
+        progress.setPrefHeight(8);
+        progress.setVisible(false);
+        progress.setManaged(false);
+        progressText.setWrapText(true);
+        progressText.setVisible(false);
+        progressText.setManaged(false);
         tree.setShowRoot(false);
         tree.setPrefHeight(300);
         tree.setMinHeight(160);
@@ -114,7 +145,7 @@ final class StorageDetailPanel extends TitledPane {
         Label treeTitle = label(i18n.t("storage.detail.tree.title"), "section-title");
         treeHint.setText(i18n.t("storage.detail.tree.empty"));
         treeHint.setWrapText(true);
-        VBox box = new VBox(8, note, actions, estimateNote, lines, treeTitle, treeHint, tree);
+        VBox box = new VBox(8, note, actions, progress, progressText, row(8, label(i18n.t("storage.detail.sort"), "muted"), sort), estimateNote, lines, treeTitle, treeHint, tree);
         tree.setVisible(false);
         tree.setManaged(false);
         box.getStyleClass().add("storage-cache-box");
@@ -207,6 +238,17 @@ final class StorageDetailPanel extends TitledPane {
         StorageAggregator.VolumeUsage u = usage.get();
         StorageBreakdown.Result r = StorageBreakdown.compute(v, entries, folders, counted.get(),
                 u == null ? 0 : u.gameBytes(), u == null ? 0 : u.cacheBytes());
+        int tracked = folders.size();
+        boolean showProgress = jobs > 0 && tracked > 0;
+        progress.setVisible(showProgress);
+        progress.setManaged(showProgress);
+        progressText.setVisible(showProgress);
+        progressText.setManaged(showProgress);
+        if (showProgress) {
+            int done = Math.max(0, tracked - jobs);
+            progress.setProgress((double) done / tracked);
+            progressText.setText(i18n.plural("storage.detail.progress", jobs, done, tracked, jobs));
+        }
         if (jobs > 0) {
             state.setText(i18n.plural("storage.detail.measuring", jobs, jobs));
         } else {
@@ -218,14 +260,37 @@ final class StorageDetailPanel extends TitledPane {
         if (entries.isEmpty()) {
             lines.getChildren().add(label(i18n.t("storage.detail.empty"), "muted"));
         } else {
-            for (StorageBreakdown.Line l : r.lines()) lines.getChildren().add(lineRow(l, v));
+            List<StorageBreakdown.Line> ordered = order(r.lines(), jobs > 0);
+            long largest = ordered.stream().mapToLong(StorageBreakdown.Line::bytes).max().orElse(0);
+            for (StorageBreakdown.Line l : ordered) lines.getChildren().add(lineRow(l, v, largest, folders));
             lines.getChildren().add(unclassifiedRow(r, v));
             lines.getChildren().add(label(i18n.t("storage.detail.summary", bytes(r.classifiedBytes()), bytes(r.unclassifiedBytes())), "muted"));
         }
         refreshTree(v);
     }
 
-    private VBox lineRow(StorageBreakdown.Line l, StorageVolume v) {
+    /** Sorted by the chosen key; while a scan runs the order of the first render is kept (new rows go last) so rows do not jump under the pointer. */
+    private List<StorageBreakdown.Line> order(List<StorageBreakdown.Line> input, boolean scanning) {
+        List<StorageBreakdown.Line> out = new ArrayList<>(input);
+        if (scanning && !frozenOrder.isEmpty()) {
+            out.sort(Comparator.comparingInt(l -> {
+                int i = frozenOrder.indexOf(l.dir());
+                return i < 0 ? Integer.MAX_VALUE : i;
+            }));
+            return out;
+        }
+        Comparator<StorageBreakdown.Line> byName = Comparator.comparing(l -> l.label().toLowerCase(Locale.ROOT));
+        out.sort(switch (sort.getValue()) {
+            case SIZE -> Comparator.comparingLong(StorageBreakdown.Line::bytes).reversed().thenComparing(byName);
+            case NAME -> byName;
+            case CATEGORY -> Comparator.comparing((StorageBreakdown.Line l) -> keyed("storage.cat.", l.category().name())).thenComparing(byName);
+        });
+        frozenOrder.clear();
+        for (StorageBreakdown.Line l : out) frozenOrder.add(l.dir());
+        return out;
+    }
+
+    private VBox lineRow(StorageBreakdown.Line l, StorageVolume v, long largest, Map<String, StorageMeasurement> folders) {
         Label cat = label(keyed("storage.cat.", l.category().name()), "storage-chip-info");
         cat.setMinWidth(Region.USE_PREF_SIZE);
         Label name = label(l.label(), "storage-row-name");
@@ -238,14 +303,22 @@ final class StorageDetailPanel extends TitledPane {
         path.setTooltip(new Tooltip(l.dir().toString()));
         path.setMinWidth(0);
         boolean sized = l.kind() != StorageBreakdown.Kind.PENDING && l.kind() != StorageBreakdown.Kind.INACCESSIBLE;
+        StorageMeasurement m = folders.get(StorageService.folderId(l.dir()));
+        // Allocated size (what the folder really occupies) and logical size are different numbers: both are shown when known.
+        String size = !sized ? "—" : m != null && m.hasSize() && m.logicalBytes() != m.diskBytes()
+                ? i18n.t("storage.detail.size.both", bytes(l.bytes()), bytes(m.logicalBytes())) : bytes(l.bytes());
+        javafx.scene.control.ProgressBar bar = new javafx.scene.control.ProgressBar(sized && largest > 0 ? (double) l.bytes() / largest : 0);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        bar.setPrefHeight(6);
+        bar.setFocusTraversable(false);
         // One wrapping line for size, kind of number and share, so nothing is cut at the minimum window width.
-        String metrics = (sized ? bytes(l.bytes()) : "—") + " · " + keyed("storage.detail.kind.", l.kind().name())
+        String metrics = size + " · " + keyed("storage.detail.kind.", l.kind().name())
                 + (sized ? " · " + i18n.t("storage.detail.percent", percent(l.bytes(), v.totalBytes())) : "")
                 + (l.measuredAt() == null ? "" : " · " + i18n.t("storage.detail.measuredAt", i18n.formatTime(l.measuredAt())));
         Label info = label(metrics, "muted");
         info.setWrapText(true);
         info.setMinWidth(0);
-        VBox r = new VBox(2, head, path, info);
+        VBox r = new VBox(3, head, bar, path, info);
         r.getStyleClass().add("storage-cache-row");
         r.setAccessibleText(l.label() + ", " + metrics);
         return r;
@@ -274,7 +347,7 @@ final class StorageDetailPanel extends TitledPane {
         TreeItem<Node> root = tree.getRoot();
         if (root == null) return;
         Map<String, StorageMeasurement> folders = service.folderMeasurements();
-        sort(root, folders);
+        if (service.folderJobs() == 0) sort(root, folders); // not while measuring: rows would move under the pointer
         tree.refresh();
     }
 
@@ -287,8 +360,16 @@ final class StorageDetailPanel extends TitledPane {
         if (item.getValue() != null && item.getValue().loaded) {
             List<TreeItem<Node>> kids = new ArrayList<>(item.getChildren());
             kids.removeIf(k -> k.getValue() == null);
-            kids.sort(Comparator.comparingLong((TreeItem<Node> k) -> size(folders, k.getValue().dir)).reversed()
-                    .thenComparing(k -> k.getValue().dir.toString().toLowerCase(Locale.ROOT)));
+            Comparator<TreeItem<Node>> byName = Comparator.comparing(k -> String.valueOf(k.getValue().dir.getFileName()).toLowerCase(Locale.ROOT));
+            Comparator<TreeItem<Node>> bySize = Comparator.comparingLong((TreeItem<Node> k) -> size(folders, k.getValue().dir)).reversed();
+            kids.sort(switch (this.sort.getValue()) {
+                case SIZE -> bySize.thenComparing(byName);
+                case NAME -> byName;
+                case CATEGORY -> Comparator.comparing((TreeItem<Node> k) -> {
+                    BreakdownCategory c = categoryOf(k.getValue().dir);
+                    return c == null ? "~" : keyed("storage.cat.", c.name());
+                }).thenComparing(bySize).thenComparing(byName);
+            });
             if (!kids.equals(item.getChildren()) && item.getChildren().stream().noneMatch(k -> k.getValue() == null)) {
                 item.getChildren().setAll(kids);
             }
@@ -342,10 +423,14 @@ final class StorageDetailPanel extends TitledPane {
             title.setTooltip(new Tooltip(n.dir.toString()));
             title.setMinWidth(0);
             Label size;
+            double fraction = 0;
+            if (m != null && m.hasSize() && v != null && v.totalBytes() > 0) fraction = Math.min(1, (double) m.diskBytes() / v.totalBytes());
             if (m != null && m.hasSize()) {
                 size = label(bytes(m.diskBytes()) + (v == null ? "" : " · " + i18n.t("storage.detail.percent", percent(m.diskBytes(), v.totalBytes()))), "storage-row-size");
             } else if (m != null && m.status() == StorageMeasurement.Status.INACCESSIBLE) {
                 size = label(i18n.t("storage.detail.kind.INACCESSIBLE"), "muted");
+            } else if (m != null && m.status() == StorageMeasurement.Status.CANCELLED) {
+                size = label(i18n.t("storage.detail.status.CANCELLED"), "muted");
             } else {
                 size = label(i18n.t("storage.detail.tree.measuring"), "muted");
             }
@@ -362,8 +447,12 @@ final class StorageDetailPanel extends TitledPane {
             if (n.truncated) box.getChildren().add(label(i18n.t("storage.detail.tree.truncated", FolderListing.MAX), "muted"));
             box.getChildren().add(explorer(n.dir));
             box.setAlignment(Pos.CENTER_LEFT);
+            javafx.scene.control.ProgressBar bar = new javafx.scene.control.ProgressBar(fraction);
+            bar.setMaxWidth(Double.MAX_VALUE);
+            bar.setPrefHeight(5);
+            bar.setFocusTraversable(false);
             setText(null);
-            setGraphic(box);
+            setGraphic(new VBox(2, box, bar));
         }
     }
 }

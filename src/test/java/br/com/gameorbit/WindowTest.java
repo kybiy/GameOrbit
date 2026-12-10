@@ -1521,6 +1521,19 @@ final class WindowTest {
                 assertTrue(rows.contains("Temp"), rows.toString());
                 assertTrue(rows.contains("Downloads"), "category chip");
                 assertTrue(rows.contains("Espaço não classificado"), "the remainder is always shown: " + rows);
+                var order = (java.util.function.Supplier<List<String>>) () -> window.root.lookupAll(".storage-cache-row").stream()
+                        .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".storage-row-name").stream()).map(n -> ((Label) n).getText())
+                        .filter(t -> t.equals("Downloads") || t.equals("Temp")).toList();
+                assertEquals(List.of("Downloads", "Temp"), order.get(), "default: largest first");
+                @SuppressWarnings("unchecked")
+                ComboBox<Object> sortBox = (ComboBox<Object>) window.root.lookup(".storage-detail-panel").lookupAll(".combo-box").stream().findFirst().orElseThrow();
+                sortBox.setValue(sortBox.getItems().get(2)); // category: "Arquivos temporários" sorts before "Downloads"
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(List.of("Temp", "Downloads"), order.get(), "sorted by category");
+                sortBox.setValue(sortBox.getItems().get(0));
+                window.root.layout();
+                assertEquals(List.of("Downloads", "Temp"), order.get(), "back to size");
                 assertTrue(rows.stream().anyMatch(t -> t.contains("MiB · Medido · ") && t.contains("% da unidade") && t.contains("· Medido ")),
                         "size, kind of number, share of the drive and age are all shown on one wrapping line: " + rows);
                 return null;
