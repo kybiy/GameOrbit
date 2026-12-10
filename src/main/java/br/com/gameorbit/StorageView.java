@@ -65,6 +65,7 @@ final class StorageView extends BorderPane {
     private final ToggleGroup driveGroup = new ToggleGroup();
     private final Button refresh, remeasureAll;
     private final ScrollPane barScroll;
+    private final GraphicsCachePanel caches;
     private String selectedVolume = ""; // "" = all drives
     private boolean renderQueued, disposed;
     private String renderedDrives = "";
@@ -125,7 +126,8 @@ final class StorageView extends BorderPane {
         VBox barPanel = new VBox(10, strip, barScroll, units);
         barPanel.getStyleClass().add("panel");
 
-        top.getChildren().addAll(title, subtitle, actions, barPanel);
+        caches = new GraphicsCachePanel(app, service);
+        top.getChildren().addAll(title, subtitle, actions, barPanel, caches);
 
         // List controls
         search.setPromptText(i18n.t("storage.search.prompt"));
@@ -242,6 +244,7 @@ final class StorageView extends BorderPane {
         app.work(() -> {
             try {
                 service.refresh(games, force);
+                service.refreshCaches(force);
             } finally {
                 Platform.runLater(this::render);
             }
@@ -278,6 +281,7 @@ final class StorageView extends BorderPane {
         for (Game g : availableGames()) games.put(g.id(), g);
         renderDrives(vols);
         renderBars(vols, games, ms);
+        caches.render(games);
         renderRows(games, ms);
         renderState(ms);
     }
@@ -354,9 +358,16 @@ final class StorageView extends BorderPane {
         }
         for (StorageVolume v : vols) {
             if (!selectedVolume.isEmpty() && !v.id().equals(selectedVolume)) continue;
-            bars.getChildren().add(volumeCard(StorageAggregator.volume(v, games, ms)));
+            bars.getChildren().add(volumeCard(StorageAggregator.volume(v, games, ms, cacheUsage())));
         }
         fitBars();
+    }
+
+    private List<StorageAggregator.CacheUsage> cacheUsage() {
+        Map<String, StorageMeasurement> cm = service.cacheMeasurements();
+        List<StorageAggregator.CacheUsage> out = new ArrayList<>();
+        for (GraphicsCache c : service.graphicsCaches()) out.add(new StorageAggregator.CacheUsage(c, cm.get(c.id())));
+        return out;
     }
 
     /** Shows every bar and legend up to 300 px, then scrolls (many drives, small windows). */
@@ -390,6 +401,14 @@ final class StorageView extends BorderPane {
                     i18n.t("storage.legend.item", groupName(s.group()), bytes(s.bytes()), percent(s.bytes(), v.totalBytes()))));
             spoken.append(text).append(". ");
         }
+        for (StorageAggregator.Segment s : u.cacheSegments()) {
+            String cacheName = i18n.t("storage.cache.segmentName", keyed("storage.cache.vendor.", s.group()));
+            String style = "storage-seg-cache-" + s.group().toLowerCase(Locale.ROOT);
+            String text = i18n.t("storage.cache.segment.tooltip", cacheName, bytes(s.bytes()), percent(s.bytes(), v.totalBytes()), s.games());
+            addSegment(bar, s.fraction(), style, "", text);
+            legend.getChildren().add(legendItem(style, "", i18n.t("storage.legend.item", cacheName, bytes(s.bytes()), percent(s.bytes(), v.totalBytes()))));
+            spoken.append(text).append(". ");
+        }
         String otherName = i18n.t("storage.other") + (u.estimate() ? " (" + i18n.t("storage.estimate") + ")" : "");
         String otherText = i18n.t("storage.segment.simple", otherName, bytes(u.otherBytes()), percent(u.otherBytes(), v.totalBytes()));
         addSegment(bar, u.otherFraction(), "storage-seg-other", "", otherText);
@@ -405,6 +424,7 @@ final class StorageView extends BorderPane {
         VBox card = new VBox(8, head, bar, legend);
         if (u.overflow()) card.getChildren().add(wrapped(i18n.t("storage.overflow")));
         if (u.unmeasuredGames() > 0) card.getChildren().add(wrapped(i18n.plural("storage.unmeasured", u.unmeasuredGames(), u.unmeasuredGames())));
+        if (u.unmeasuredCaches() > 0) card.getChildren().add(wrapped(i18n.plural("storage.cache.unmeasured", u.unmeasuredCaches(), u.unmeasuredCaches())));
         card.getStyleClass().add("storage-volume");
         return card;
     }

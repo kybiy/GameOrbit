@@ -217,6 +217,13 @@ public final class StorageService implements AutoCloseable {
     }
 
     /** True while a graphics cache folder is queued or being measured. */
+    /** Graphics cache folders queued or being measured. */
+    public int cacheJobs() {
+        int n = 0;
+        for (String key : scheduler.activeKeys()) if (GraphicsCache.isCacheId(key)) n++;
+        return n;
+    }
+
     public boolean cacheScanBusy() {
         for (String key : scheduler.activeKeys()) if (GraphicsCache.isCacheId(key)) return true;
         return false;
@@ -303,7 +310,9 @@ public final class StorageService implements AutoCloseable {
     }
 
     public Set<String> busyGames() {
-        return scheduler.activeKeys();
+        Set<String> out = new LinkedHashSet<>();
+        for (String key : scheduler.activeKeys()) if (!GraphicsCache.isCacheId(key)) out.add(key);
+        return out;
     }
 
     public boolean busy() {

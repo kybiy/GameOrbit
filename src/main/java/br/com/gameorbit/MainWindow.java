@@ -67,7 +67,7 @@ public final class MainWindow {
     private final Path dataDir;
     /** Creates the Storage page's service on first use; replaceable so tests never measure real folders. */
     java.util.function.Function<Path, br.com.gameorbit.storage.StorageService> storageFactory =
-            br.com.gameorbit.storage.StorageService::system;
+            br.com.gameorbit.storage.StorageService::systemWithCaches;
     private DealsView dealsView;
     private br.com.gameorbit.deals.DealsService deals;
     private DealImages dealImages;

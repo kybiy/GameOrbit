@@ -1246,6 +1246,82 @@ final class WindowTest {
         }
     }
 
+    /** Beta 5: graphics caches on the Storage page (fake volume, temporary cache folders, nothing real measured). */
+    @Test
+    void graphicsCachesShowInTheBarAndInTheCollapsedPanelAtMinimumSize() throws Exception {
+        Path root = dir.toAbsolutePath().getRoot();
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(root); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return p.getRoot(); }
+            @Override public StoreInfo store(Path r) { return new StoreInfo("Jogos", "NTFS", 931L << 30, 210L << 30, 4096); }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) { return br.com.gameorbit.storage.StorageVolume.Media.SSD; }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) { return br.com.gameorbit.storage.StorageVolume.Bus.NVME; }
+        };
+        Path dx = Files.createDirectories(dir.resolve("FakeCaches/NVIDIA/DXCache"));
+        Files.write(dx.resolve("a.bin"), new byte[40_000]);
+        Path steam = Files.createDirectories(dir.resolve("FakeLib/steamapps/shadercache/730"));
+        Files.write(steam.resolve("b.bin"), new byte[10_000]);
+        List<br.com.gameorbit.storage.GraphicsCache> found = List.of(
+                br.com.gameorbit.storage.GraphicsCache.of(br.com.gameorbit.storage.GraphicsCache.Vendor.NVIDIA, "DXCache", dx.toRealPath(), ""),
+                br.com.gameorbit.storage.GraphicsCache.of(br.com.gameorbit.storage.GraphicsCache.Vendor.STEAM, "730", steam.toRealPath(), "730"));
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        window.storageFactory = d -> {
+            var vs = new br.com.gameorbit.storage.VolumeService(probe);
+            var s = new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                    new br.com.gameorbit.storage.ManifestSizes(dir.resolve("Epic")), br.com.gameorbit.storage.DirectorySizer::nio,
+                    br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+            s.cacheSource(() -> found);
+            return s;
+        };
+        try {
+            fx(() -> {
+                window.stage.setWidth(window.stage.getMinWidth());
+                window.stage.setHeight(window.stage.getMinHeight());
+                window.stage.show();
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> {
+                var s = window.storage();
+                s.awaitIdle(1, TimeUnit.MILLISECONDS);
+                return !s.busy() && s.cacheMeasurements().size() == 2
+                        && s.cacheMeasurements().values().stream().allMatch(br.com.gameorbit.storage.StorageMeasurement::hasSize);
+            })), "both cache folders measured");
+            fx(() -> {
+                StorageView view = (StorageView) window.root.getCenter();
+                view.render();
+                var panel = (TitledPane) window.root.lookup(".storage-cache-panel");
+                assertNotNull(panel);
+                assertFalse(panel.isExpanded(), "collapsed until the user opens it");
+                panel.setExpanded(true);
+                view.render();
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(2, window.root.lookupAll(".storage-cache-row").size());
+                var legend = window.root.lookupAll(".storage-legend-text").stream().map(n -> ((Label) n).getText()).toList();
+                assertTrue(legend.stream().anyMatch(t -> t.startsWith("Cache NVIDIA")), legend.toString());
+                assertTrue(legend.stream().anyMatch(t -> t.startsWith("Cache Steam")), legend.toString());
+                var texts = window.root.lookupAll(".storage-cache-row").stream()
+                        .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".label").stream()).map(n -> ((Label) n).getText()).toList();
+                assertTrue(texts.contains("DXCache"), texts.toString());
+                assertTrue(texts.contains("AppID da Steam 730 (fora da sua biblioteca)"), texts.toString());
+                assertTrue(texts.stream().anyMatch(t -> t.startsWith("Medido ")), "age of the measurement is shown");
+                assertTrue(window.root.lookupAll(".storage-note").stream().anyMatch(n -> n instanceof Label l && l.getText().startsWith("Somente leitura")));
+                var cancel = panel.getContent().lookupAll(".button").stream().filter(n -> n instanceof Button b && b.getText().equals("Cancelar")).findFirst().orElseThrow();
+                assertFalse(cancel.isVisible(), "no scan running: nothing to cancel");
+                snapshot(window.stage.getScene(), "storage-caches-pt-min");
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
     /** Beta 3: Storage page with fake volumes and temporary game folders (no real drive is measured). */
     @Test
     void storagePageBarsListKeyboardThemesAndPause() throws Exception {
