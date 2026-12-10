@@ -12,7 +12,7 @@ released, tagged or merged. All work uses isolated test data; the official insta
 | 4-5. Universal local game detection and identity | done | see git log |
 | 6. Administrator launch option | done | see git log |
 | 7. Artwork | pending | |
-| 8. Deals desktop reload | pending | |
+| 8. Deals desktop reload | done | see git log |
 | 9-12. UI polish, performance, final validation, dev build | pending | |
 
 Tests after phase 3: 397 run, 0 failures, 1 skipped (baseline 371).

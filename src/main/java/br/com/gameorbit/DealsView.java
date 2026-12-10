@@ -52,6 +52,9 @@ final class DealsView extends BorderPane {
     private final DealImages images;
     private final LocalizationService i18n;
     private final Runnable listener = this::render;
+    /** Seconds between two checks of a local feed file while this page is open and the window is visible. */
+    static final int POLL_SECONDS = 20;
+    private final javafx.animation.Timeline poll;
     private final Label state = label("", "muted");
     private final Label staleNote = label("", "deals-stale");
     private final Label count = label("", "muted");
@@ -162,9 +165,12 @@ final class DealsView extends BorderPane {
         content.getStyleClass().add("page");
         setCenter(content);
 
+        poll = new javafx.animation.Timeline(new javafx.animation.KeyFrame(javafx.util.Duration.seconds(POLL_SECONDS), e -> pollLocalFeed()));
+        poll.setCycleCount(javafx.animation.Animation.INDEFINITE);
         service.addListener(listener);
         render();
         service.load(false); // no-op while the data is younger than 15 min
+        poll.play();
     }
 
     private <T extends Enum<T>> void combo(ComboBox<T> box, T[] values, T selected, String nameKey, String prefix) {
@@ -249,6 +255,7 @@ final class DealsView extends BorderPane {
 
     void dispose() {
         disposed = true;
+        poll.stop();
         service.removeListener(listener);
     }
 
@@ -276,6 +283,12 @@ final class DealsView extends BorderPane {
         return sort;
     }
 
+    /** One check of the local feed file; does nothing while hidden, minimized, offline from the file or for remote feeds. */
+    void pollLocalFeed() {
+        if (disposed || !app.stage.isShowing() || app.stage.isIconified() || !service.watchesLocalFile()) return;
+        service.background(service::reloadIfLocalChanged);
+    }
+
     void render() {
         if (disposed) return;
         DealsService.State s = service.state();
@@ -288,10 +301,19 @@ final class DealsView extends BorderPane {
         if (s.status() == DealsService.Status.NOT_CONFIGURED && !s.loading()) showSourcePanel(true);
 
         List<Item> items = DealsQuery.apply(s.feed(), criteria(), now);
-        if (!items.equals(rows)) rows.setAll(items);
+        applyRows(items);
         count.setText(i18n.plural("deals.count", items.size(), items.size()));
         emptyText.setText(emptyText(s));
         renderAttribution(s.feed());
+    }
+
+    /** Updates the list in place, so a reload keeps the scroll position and the selected row instead of jumping to the top. */
+    private void applyRows(List<Item> items) {
+        if (items.equals(rows)) return;
+        int common = Math.min(rows.size(), items.size());
+        for (int i = 0; i < common; i++) if (!items.get(i).equals(rows.get(i))) rows.set(i, items.get(i));
+        if (rows.size() > items.size()) rows.remove(items.size(), rows.size());
+        else if (items.size() > rows.size()) rows.addAll(items.subList(rows.size(), items.size()));
     }
 
     private String stateText(DealsService.State s) {
@@ -299,11 +321,24 @@ final class DealsView extends BorderPane {
         String base = switch (s.status()) {
             case NOT_CONFIGURED -> i18n.t("deals.state.notConfigured");
             case LOADING -> i18n.t("deals.state.loading");
-            case OK -> i18n.t("deals.state.updated", i18n.formatDateTime(s.lastSuccess()));
-            case CACHED -> i18n.t("deals.state.cached", i18n.formatDateTime(s.lastSuccess()), problemText(s.problem()));
+            case OK -> i18n.t("deals.state.updated", i18n.formatDateTime(s.lastSuccess()), generated(s)) + validity(s);
+            case CACHED -> i18n.t("deals.state.cached", i18n.formatDateTime(s.lastSuccess()), generated(s), problemText(s.problem())) + validity(s);
             case ERROR -> i18n.t("deals.state.error", problemText(s.problem()));
         };
         return s.loading() ? base + " · " + i18n.t("deals.state.refreshing") : base;
+    }
+
+    /** When the producer generated the feed (not when GameOrbit loaded it). */
+    private String generated(DealsService.State s) {
+        return s.feed() == null ? "—" : i18n.formatDateTime(s.feed().generatedAt());
+    }
+
+    /** Freshness of the feed by its own validity window: valid until a time, already expired, or none stated. */
+    private String validity(DealsService.State s) {
+        if (s.feed() == null) return "";
+        Instant until = s.feed().staleAfter();
+        if (until == null) return " · " + i18n.t("deals.state.noExpiry");
+        return " · " + i18n.t(s.feed().expiredAt(Instant.now()) ? "deals.state.expiredAt" : "deals.state.validUntil", i18n.formatDateTime(until));
     }
 
     private String staleText(DealsService.State s, Instant now) {

@@ -65,6 +65,8 @@ public final class DealsService implements AutoCloseable {
     private final Supplier<ExecutorService> executorFactory;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private volatile State state = new State(Status.LOADING, null, null, Problem.NONE, false, false);
+    /** Modified time and size of the local feed file as last read (empty for remote sources or before the first read). */
+    private volatile String readSignature = "";
     private volatile Instant lastAttempt;
     private volatile String loadedSource;
     private ExecutorService executor;
@@ -172,6 +174,7 @@ public final class DealsService implements AutoCloseable {
     State refresh(String configured) {
         loadedSource = configured;
         Optional<FeedSource> source = FeedSource.of(configured);
+        readSignature = source.filter(s -> s instanceof FeedSource.FileSource).map(s -> signature(((FeedSource.FileSource) s).file())).orElse("");
         if (source.isEmpty()) {
             return new State(Status.NOT_CONFIGURED, null, null, configured.isBlank() ? Problem.NONE : Problem.INVALID_SOURCE, false, false);
         }
@@ -214,6 +217,37 @@ public final class DealsService implements AutoCloseable {
             }
         }
         return new State(Status.ERROR, null, null, problem, false, src.remote());
+    }
+
+    /** True when the configured source is a local file (the only kind the Deals page watches). No disk access. */
+    public boolean watchesLocalFile() {
+        return FeedSource.of(configuredSource.get()).filter(s -> s instanceof FeedSource.FileSource).isPresent();
+    }
+
+    /**
+     * Reloads when the local feed file changed since it was last read: one cheap file attribute check (modified
+     * time and size), no watcher thread. A file that is missing for a moment (replaced by the generator) counts
+     * as unchanged, and a new file that turns out invalid keeps the last good copy on screen (see {@link #refresh}).
+     * Safe to call from any thread; a refresh already running is never interrupted.
+     *
+     * @return true when a reload was started
+     */
+    public boolean reloadIfLocalChanged() {
+        if (state.loading()) return false;
+        Optional<FeedSource> source = FeedSource.of(configuredSource.get());
+        if (source.isEmpty() || !(source.get() instanceof FeedSource.FileSource file)) return false;
+        String now = signature(file.file());
+        if (now.isEmpty() || now.equals(readSignature)) return false;
+        return load(true);
+    }
+
+    static String signature(Path file) {
+        try {
+            java.nio.file.attribute.BasicFileAttributes a = java.nio.file.Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+            return a.lastModifiedTime().toMillis() + ":" + a.size();
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
     }
 
     private interface IoAction {
