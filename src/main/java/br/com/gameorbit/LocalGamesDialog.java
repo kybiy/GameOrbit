@@ -154,7 +154,8 @@ final class LocalGamesDialog {
         exe.setTooltip(new Tooltip(i18n.t("local.detect.exe")));
         exe.setAccessibleText(i18n.t("local.detect.exe"));
         exe.setMinWidth(150);
-        Label chip = label(keyed("local.detect.confidence.", c.confidence().name()), "chip");
+        Label chip = label(keyed("local.detect.confidence.", c.confidence().name()), c.confidence() == LocalCandidate.Confidence.HIGH ? "storage-chip-info" : "storage-chip");
+        chip.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         Label path = label(c.installDir().toString(), "muted");
         path.setTooltip(new Tooltip(c.exe().toString()));
         path.setMinWidth(0);

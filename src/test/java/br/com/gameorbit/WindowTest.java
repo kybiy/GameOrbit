@@ -1300,6 +1300,7 @@ final class WindowTest {
                 assertTrue(texts.contains("Precisa da sua confirmação"), texts.toString());
                 assertTrue(texts.stream().anyMatch(t -> t.startsWith("Por quê:") && t.contains("Unity")), texts.toString());
                 assertEquals(0, lib.snapshot().size(), "nothing is added until the user confirms");
+                snapshot(dialog.getDialogPane().getScene(), "local-games-dialog-suggestions-pt");
                 var rows = ui.rowsForTest();
                 assertTrue(rows.get(0).pick().isSelected(), "the high-confidence one is pre-selected");
                 assertFalse(rows.get(1).pick().isSelected(), "the ambiguous one is not");
@@ -1402,7 +1403,8 @@ final class WindowTest {
                 assertTrue(rows.contains("Temp"), rows.toString());
                 assertTrue(rows.contains("Downloads"), "category chip");
                 assertTrue(rows.contains("Espaço não classificado"), "the remainder is always shown: " + rows);
-                assertTrue(rows.stream().anyMatch(t -> t.startsWith("Medido")) || rows.contains("Medido"), "kind of each number is shown: " + rows);
+                assertTrue(rows.stream().anyMatch(t -> t.contains("MiB · Medido · ") && t.contains("% da unidade") && t.contains("· Medido ")),
+                        "size, kind of number, share of the drive and age are all shown on one wrapping line: " + rows);
                 return null;
             });
             Button deepScan = fx(() -> (Button) panel.getContent().lookupAll(".button").stream()
@@ -1491,7 +1493,7 @@ final class WindowTest {
                         .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".label").stream()).map(n -> ((Label) n).getText()).toList();
                 assertTrue(texts.contains("DXCache"), texts.toString());
                 assertTrue(texts.contains("AppID da Steam 730 (fora da sua biblioteca)"), texts.toString());
-                assertTrue(texts.stream().anyMatch(t -> t.startsWith("Medido ")), "age of the measurement is shown");
+                assertTrue(texts.stream().anyMatch(t -> t.contains("KiB em disco") && t.contains("· Medido ")), "size, size on disk and the age of the measurement share one wrapping line: " + texts);
                 assertTrue(window.root.lookupAll(".storage-note").stream().anyMatch(n -> n instanceof Label l && l.getText().startsWith("Somente leitura")));
                 var cancel = panel.getContent().lookupAll(".button").stream().filter(n -> n instanceof Button b && b.getText().equals("Cancelar")).findFirst().orElseThrow();
                 assertFalse(cancel.isVisible(), "no scan running: nothing to cancel");

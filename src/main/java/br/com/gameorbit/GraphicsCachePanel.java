@@ -11,6 +11,7 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.time.Duration;
@@ -58,8 +59,9 @@ final class GraphicsCachePanel extends TitledPane {
         state.setWrapText(true);
         state.setMinWidth(0);
         HBox.setHgrow(state, Priority.ALWAYS);
-        HBox actions = row(8, state, spring(), measure, cancel);
-        actions.setAlignment(Pos.CENTER_LEFT);
+        javafx.scene.layout.FlowPane buttons = new javafx.scene.layout.FlowPane(8, 6, measure, cancel);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        VBox actions = new VBox(6, state, buttons);
         VBox box = new VBox(8, note, actions, list);
         box.getStyleClass().add("storage-cache-box");
         setContent(box);
@@ -124,27 +126,28 @@ final class GraphicsCachePanel extends TitledPane {
         return m != null && m.hasSize() ? m.diskBytes() : -1;
     }
 
-    private HBox cacheRow(GraphicsCache c, StorageMeasurement m, Map<String, Game> games) {
-        Label vendor = label(vendorName(c.vendor().name()), "chip");
+    private VBox cacheRow(GraphicsCache c, StorageMeasurement m, Map<String, Game> games) {
+        Label vendor = label(vendorName(c.vendor().name()), "storage-chip-info");
+        vendor.setMinWidth(Region.USE_PREF_SIZE);
         Label title = label(titleOf(c, games), "storage-row-name");
         title.setWrapText(true);
+        title.setMinWidth(0);
+        HBox.setHgrow(title, Priority.ALWAYS);
+        Button open = tool(i18n.t("storage.cache.openFolder"), "folder",
+                () -> app.work(() -> java.awt.Desktop.getDesktop().open(c.directory().toFile())));
+        HBox head = row(8, vendor, title, open);
+        head.setAlignment(Pos.CENTER_LEFT);
         Label path = label(c.directory().toString(), "muted");
         path.setTooltip(new Tooltip(c.directory().toString()));
         path.setMinWidth(0);
-        VBox text = new VBox(2, title, path);
-        HBox.setHgrow(text, Priority.ALWAYS);
-        text.setMinWidth(0);
-
-        Label size = label(sizeText(m), "storage-row-size");
-        Label age = label(ageText(m), "muted");
-        VBox right = new VBox(2, size, age);
-        right.setAlignment(Pos.CENTER_RIGHT);
-        Button open = tool(i18n.t("storage.cache.openFolder"), "folder",
-                () -> app.work(() -> java.awt.Desktop.getDesktop().open(c.directory().toFile())));
-        HBox r = row(10, vendor, text, right, open);
-        r.setAlignment(Pos.CENTER_LEFT);
+        // Size and age on their own wrapping line: at the minimum window width they never share a row with the buttons.
+        String age = ageText(m);
+        Label metrics = label(sizeText(m) + (age.isEmpty() ? "" : " · " + age), "muted");
+        metrics.setWrapText(true);
+        metrics.setMinWidth(0);
+        VBox r = new VBox(2, head, path, metrics);
         r.getStyleClass().add("storage-cache-row");
-        r.setAccessibleText(title.getText() + ", " + size.getText());
+        r.setAccessibleText(title.getText() + ", " + sizeText(m));
         return r;
     }
 

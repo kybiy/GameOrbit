@@ -20,6 +20,7 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.nio.file.Path;
@@ -98,8 +99,10 @@ final class StorageDetailPanel extends TitledPane {
         state.setWrapText(true);
         state.setMinWidth(0);
         HBox.setHgrow(state, Priority.ALWAYS);
-        HBox actions = row(8, analyze, deep, cancel, spring(), state);
-        actions.setAlignment(Pos.CENTER_LEFT);
+        // A wrapping flow, not one row: three buttons and a status text do not fit the minimum window width.
+        javafx.scene.layout.FlowPane buttons = new javafx.scene.layout.FlowPane(8, 6, analyze, deep, cancel);
+        buttons.setAlignment(Pos.CENTER_LEFT);
+        VBox actions = new VBox(6, buttons, state);
         estimateNote.setWrapText(true);
         estimateNote.getStyleClass().add("storage-note");
 
@@ -222,47 +225,47 @@ final class StorageDetailPanel extends TitledPane {
         refreshTree(v);
     }
 
-    private HBox lineRow(StorageBreakdown.Line l, StorageVolume v) {
-        Label cat = label(keyed("storage.cat.", l.category().name()), "chip");
+    private VBox lineRow(StorageBreakdown.Line l, StorageVolume v) {
+        Label cat = label(keyed("storage.cat.", l.category().name()), "storage-chip-info");
+        cat.setMinWidth(Region.USE_PREF_SIZE);
         Label name = label(l.label(), "storage-row-name");
+        name.setWrapText(true);
+        name.setMinWidth(0);
+        HBox.setHgrow(name, Priority.ALWAYS);
+        HBox head = row(8, cat, name, explorer(l.dir()));
+        head.setAlignment(Pos.CENTER_LEFT);
         Label path = label(l.dir().toString(), "muted");
         path.setTooltip(new Tooltip(l.dir().toString()));
         path.setMinWidth(0);
-        VBox text = new VBox(2, name, path);
-        HBox.setHgrow(text, Priority.ALWAYS);
-        text.setMinWidth(0);
         boolean sized = l.kind() != StorageBreakdown.Kind.PENDING && l.kind() != StorageBreakdown.Kind.INACCESSIBLE;
-        Label size = label(sized ? bytes(l.bytes()) : "—", "storage-row-size");
-        Label kind = label(keyed("storage.detail.kind.", l.kind().name()), "muted");
-        String pct = sized ? i18n.t("storage.detail.percent", percent(l.bytes(), v.totalBytes())) : "";
-        Label share = label(pct, "muted");
-        VBox right = new VBox(2, size, kind, share);
-        right.setAlignment(Pos.CENTER_RIGHT);
-        if (l.measuredAt() != null) {
-            right.setAccessibleText(size.getText() + ", " + kind.getText());
-            Tooltip.install(right, new Tooltip(i18n.t("storage.detail.measuredAt", i18n.formatTime(l.measuredAt()))));
-        }
-        HBox r = row(10, cat, text, right, explorer(l.dir()));
-        r.setAlignment(Pos.CENTER_LEFT);
+        // One wrapping line for size, kind of number and share, so nothing is cut at the minimum window width.
+        String metrics = (sized ? bytes(l.bytes()) : "—") + " · " + keyed("storage.detail.kind.", l.kind().name())
+                + (sized ? " · " + i18n.t("storage.detail.percent", percent(l.bytes(), v.totalBytes())) : "")
+                + (l.measuredAt() == null ? "" : " · " + i18n.t("storage.detail.measuredAt", i18n.formatTime(l.measuredAt())));
+        Label info = label(metrics, "muted");
+        info.setWrapText(true);
+        info.setMinWidth(0);
+        VBox r = new VBox(2, head, path, info);
         r.getStyleClass().add("storage-cache-row");
+        r.setAccessibleText(l.label() + ", " + metrics);
         return r;
     }
 
-    private HBox unclassifiedRow(StorageBreakdown.Result r, StorageVolume v) {
-        Label cat = label(keyed("storage.cat.", BreakdownCategory.UNCLASSIFIED.name()), "chip");
+    private VBox unclassifiedRow(StorageBreakdown.Result r, StorageVolume v) {
+        Label cat = label(keyed("storage.cat.", BreakdownCategory.UNCLASSIFIED.name()), "storage-chip-info");
+        cat.setMinWidth(Region.USE_PREF_SIZE);
         Label name = label(i18n.t("storage.detail.unclassified"), "storage-row-name");
-        name.setTooltip(new Tooltip(i18n.t("storage.detail.unclassified.tip")));
+        name.setWrapText(true);
+        name.setMinWidth(0);
+        HBox.setHgrow(name, Priority.ALWAYS);
+        HBox head = row(8, cat, name);
+        head.setAlignment(Pos.CENTER_LEFT);
         Label help = label(i18n.t("storage.detail.unclassified.tip"), "muted");
         help.setWrapText(true);
-        VBox text = new VBox(2, name, help);
-        HBox.setHgrow(text, Priority.ALWAYS);
-        text.setMinWidth(0);
-        Label size = label(bytes(r.unclassifiedBytes()), "storage-row-size");
-        Label share = label(i18n.t("storage.detail.percent", percent(r.unclassifiedBytes(), v.totalBytes())), "muted");
-        VBox right = new VBox(2, size, share);
-        right.setAlignment(Pos.CENTER_RIGHT);
-        HBox row = row(10, cat, text, right);
-        row.setAlignment(Pos.CENTER_LEFT);
+        help.setMinWidth(0);
+        Label info = label(bytes(r.unclassifiedBytes()) + " · " + i18n.t("storage.detail.percent", percent(r.unclassifiedBytes(), v.totalBytes())), "muted");
+        info.setWrapText(true);
+        VBox row = new VBox(2, head, help, info);
         row.getStyleClass().add("storage-cache-row");
         return row;
     }
