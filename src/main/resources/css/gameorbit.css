@@ -322,3 +322,10 @@
 /* Storage page scroll container: transparent like the rest of the page, no border. */
 .storage-page-scroll { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
 .storage-page-scroll > .viewport { -fx-background-color: transparent; }
+
+/* Detailed analysis: one card per folder, and a thin size bar instead of the default boxed progress bar. */
+.storage-detail-card { -fx-background-color: -orbit-field; -fx-background-radius: 8; -fx-border-color: -orbit-line; -fx-border-radius: 8; -fx-border-width: 1; -fx-padding: 8 10 10 10; }
+.storage-size-bar { -fx-pref-height: 6; -fx-min-height: 6; -fx-max-height: 6; }
+.storage-size-bar > .track { -fx-background-color: -orbit-line; -fx-background-insets: 0; -fx-background-radius: 3; -fx-padding: 0; }
+.storage-size-bar > .bar { -fx-background-color: -orbit-accent; -fx-background-insets: 0; -fx-background-radius: 3; -fx-padding: 0; }
+.storage-detail-tree .tree-cell:filled { -fx-padding: 6 6 6 6; }

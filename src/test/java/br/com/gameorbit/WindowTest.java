@@ -1453,7 +1453,7 @@ final class WindowTest {
             }
             double reached = fx(() -> page.getVvalue());
             assertTrue(firstStep >= 60, "one real wheel notch moves the page at least 60 px (was " + firstStep + ")");
-            assertEquals(1.0, reached, 1e-3, "real wheel input reaches the bottom of the page within 60 notches (" + notches + " used)");
+            assertEquals(1.0, reached, 1e-3, "real wheel input reaches the bottom of the page within 60 notches (" + notches + " used; content=" + fx(() -> page.getContent().getLayoutBounds().getHeight()) + " viewport=" + fx(() -> page.getViewportBounds().getHeight()) + " first step=" + firstStep + ")");
             fx(() -> {
                 window.root.layout();
                 var panel = window.root.lookup(".storage-list").getParent();
@@ -1577,13 +1577,36 @@ final class WindowTest {
                 ((StorageView) window.root.lookup(".storage-page")).render();
                 window.root.applyCss();
                 window.root.layout();
-                var rows = window.root.lookupAll(".storage-cache-row").stream()
+                var rows = window.root.lookupAll(".storage-detail-card").stream()
                         .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".label").stream()).map(n -> ((Label) n).getText()).toList();
                 assertTrue(rows.contains("Downloads"), rows.toString());
                 assertTrue(rows.contains("Temp"), rows.toString());
                 assertTrue(rows.contains("Downloads"), "category chip");
                 assertTrue(rows.contains("Espaço não classificado"), "the remainder is always shown: " + rows);
-                var order = (java.util.function.Supplier<List<String>>) () -> window.root.lookupAll(".storage-cache-row").stream()
+                // Every folder is one self-contained card: header, path, numbers and size bar in the same container, cards apart.
+                java.util.function.Supplier<java.util.Map<String, String>> pairing = () -> {
+                    var map = new java.util.LinkedHashMap<String, String>();
+                    var cards = new ArrayList<javafx.scene.layout.VBox>();
+                    for (var n : window.root.lookupAll(".storage-detail-card")) cards.add((javafx.scene.layout.VBox) n);
+                    javafx.geometry.Bounds previous = null;
+                    for (var card : cards) {
+                        var kids = card.getChildren();
+                        assertTrue(kids.get(0) instanceof javafx.scene.layout.HBox, "header first");
+                        assertTrue(kids.size() == 4 ? kids.get(3) instanceof ProgressBar : kids.size() == 3, "the size bar closes the card");
+                        String name = ((Label) ((javafx.scene.layout.HBox) kids.get(0)).getChildren().get(1)).getText();
+                        String path = ((Label) kids.get(1)).getText();
+                        map.put(name, path);
+                        var cb = card.localToScene(card.getBoundsInLocal());
+                        for (var k : kids) assertTrue(cb.contains(k.localToScene(k.getBoundsInLocal())) || k.getBoundsInLocal().getHeight() == 0, "card contains its own content: " + name);
+                        if (previous != null) assertTrue(cb.getMinY() >= previous.getMaxY() + 6, "cards do not touch or overlap: " + name);
+                        previous = cb;
+                    }
+                    return map;
+                };
+                var pairs = pairing.get();
+                assertEquals(3, pairs.size(), pairs.toString());
+                assertTrue(pairs.get("Downloads").endsWith("Downloads") && pairs.get("Temp").endsWith("Temp"), "each name sits with its own path: " + pairs);
+                var order = (java.util.function.Supplier<List<String>>) () -> window.root.lookupAll(".storage-detail-card").stream()
                         .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".storage-row-name").stream()).map(n -> ((Label) n).getText())
                         .filter(t -> t.equals("Downloads") || t.equals("Temp")).toList();
                 assertEquals(List.of("Downloads", "Temp"), order.get(), "default: largest first");
@@ -1596,6 +1619,7 @@ final class WindowTest {
                 sortBox.setValue(sortBox.getItems().get(0));
                 window.root.layout();
                 assertEquals(List.of("Downloads", "Temp"), order.get(), "back to size");
+                assertEquals(pairs, pairing.get(), "re-sorting keeps every header with its own path");
                 assertTrue(rows.stream().anyMatch(t -> t.contains("MiB · Medido · ") && t.contains("% da unidade") && t.contains("· Medido ")),
                         "size, kind of number, share of the drive and age are all shown on one wrapping line: " + rows);
                 return null;

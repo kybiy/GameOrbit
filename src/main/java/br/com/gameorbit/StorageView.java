@@ -305,13 +305,25 @@ final class StorageView extends BorderPane {
     private void pageWheel(javafx.scene.input.ScrollEvent e) {
         if (e.isConsumed() || e.isControlDown() || e.getDeltaY() == 0) return;
         for (Object t = e.getTarget(); t instanceof javafx.scene.Node n && n != pageScroll; t = n.getParent()) {
-            if (n instanceof ListView<?> || n instanceof TreeView<?> || n instanceof ComboBoxBase<?>) return;
+            // A list or tree keeps the wheel only while it can still scroll that way; at its ends (or when it has no scroll
+            // bar at all) the page takes over. Left alone, an empty or finished list swallowed the event: a dead zone.
+            if ((n instanceof ListView<?> || n instanceof TreeView<?>) && canScrollInside(n, e.getDeltaY())) return;
         }
         double max = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
         if (max <= 0) return;
         double v = pageScroll.getVvalue() - e.getDeltaY() * WHEEL_FACTOR / max;
         pageScroll.setVvalue(Math.max(0, Math.min(1, v)));
         e.consume();
+    }
+
+    /** True when this list or tree has a visible vertical scroll bar that can still move in the wheel's direction. */
+    static boolean canScrollInside(javafx.scene.Node list, double deltaY) {
+        for (javafx.scene.Node n : list.lookupAll(".scroll-bar")) {
+            if (n instanceof ScrollBar bar && bar.getOrientation() == javafx.geometry.Orientation.VERTICAL && bar.isVisible() && bar.getMax() > bar.getMin()) {
+                return deltaY > 0 ? bar.getValue() > bar.getMin() + 1e-6 : bar.getValue() < bar.getMax() - 1e-6;
+            }
+        }
+        return false;
     }
 
     /** Page Up, Page Down, Home and End scroll the page unless a text field, list or tree is using the key. */

@@ -65,7 +65,7 @@ final class StorageDetailPanel extends TitledPane {
     private final Supplier<StorageVolume> volume;
     private final Supplier<StorageAggregator.VolumeUsage> usage;
     private final Supplier<List<StorageBreakdown.Counted>> counted;
-    private final VBox lines = new VBox(6);
+    private final VBox lines = new VBox(10);
     private final Label state = label("", "muted");
     private final Label estimateNote = label("", "muted");
     private final Label treeHint = label("", "muted");
@@ -318,8 +318,11 @@ final class StorageDetailPanel extends TitledPane {
         Label info = label(metrics, "muted");
         info.setWrapText(true);
         info.setMinWidth(0);
-        VBox r = new VBox(3, head, bar, path, info);
-        r.getStyleClass().add("storage-cache-row");
+        // A self-contained card: header, path, numbers and the size bar all belong to this one folder; the bar closes
+        // the card (it used to sit under the title, where it read as the top edge of the next item).
+        bar.getStyleClass().add("storage-size-bar");
+        VBox r = new VBox(4, head, path, info, bar);
+        r.getStyleClass().add("storage-detail-card");
         r.setAccessibleText(l.label() + ", " + metrics);
         return r;
     }
@@ -338,8 +341,8 @@ final class StorageDetailPanel extends TitledPane {
         help.setMinWidth(0);
         Label info = label(bytes(r.unclassifiedBytes()) + " · " + i18n.t("storage.detail.percent", percent(r.unclassifiedBytes(), v.totalBytes())), "muted");
         info.setWrapText(true);
-        VBox row = new VBox(2, head, help, info);
-        row.getStyleClass().add("storage-cache-row");
+        VBox row = new VBox(4, head, help, info);
+        row.getStyleClass().add("storage-detail-card");
         return row;
     }
 
@@ -451,8 +454,9 @@ final class StorageDetailPanel extends TitledPane {
             bar.setMaxWidth(Double.MAX_VALUE);
             bar.setPrefHeight(5);
             bar.setFocusTraversable(false);
+            bar.getStyleClass().add("storage-size-bar");
             setText(null);
-            setGraphic(new VBox(2, box, bar));
+            setGraphic(new VBox(3, box, bar));
         }
     }
 }
