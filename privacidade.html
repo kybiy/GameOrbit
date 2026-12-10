@@ -47,7 +47,7 @@
 <main id="conteudo" class="doc">
   <div class="wrap">
     <h1>Política de privacidade</h1>
-    <p class="updated">Última atualização: 7 de dezembro de 2026</p>
+    <p class="updated">Última atualização: 10 de dezembro de 2026</p>
     <p>Esta página explica como o <strong>site</strong> do GameOrbit (<code>kybiy.github.io/GameOrbit</code>) e o <strong>aplicativo</strong> GameOrbit tratam dados. O texto completo e oficial da política do aplicativo está no arquivo <a href="https://github.com/kybiy/GameOrbit/blob/main/PRIVACY.md" rel="noopener">PRIVACY.md</a> do repositório.</p>
 
     <h2>1. O site não coleta dados pessoais</h2>
@@ -78,7 +78,9 @@
     <ul>
       <li>O GameOrbit <strong>não coleta, não transmite e não vende</strong> telemetria, análises, relatórios de falha, estatísticas de uso ou dados pessoais. Não existe servidor do GameOrbit.</li>
       <li>Biblioteca, horas jogadas, sessões e configurações ficam apenas no seu computador, em <code>%LOCALAPPDATA%\GameOrbit</code>.</li>
-      <li>Conexões feitas pelo aplicativo: API do GitHub Releases (verificar atualizações, sem token); loja e CDN da Steam (capas); SteamGridDB, <em>somente</em> se você cadastrar sua própria chave; e o site do Roblox, aberto no navegador só se você escolher essa opção.</li>
+      <li>Conexões feitas pelo aplicativo: API do GitHub Releases (verificar atualizações, sem token); loja e CDN da Steam (capas); SteamGridDB, <em>somente</em> se você cadastrar sua própria chave; o site do Roblox, aberto no navegador só se você escolher essa opção; e, na página Promoções (experimental, Beta 4), o feed do GameOrbit Deals que <em>você</em> configurar, descrito abaixo.</li>
+      <li><strong>Promoções:</strong> nada é contatado até você abrir a página. Ela lê o feed que você configurar (um arquivo local ou um endereço <code>https://</code>), sem enviar conta, chave ou dados pessoais. As leituras automáticas acontecem no máximo a cada 15 minutos com a página aberta, além de quando você clica em Atualizar. Uma cópia do último feed válido e as miniaturas dos jogos grátis (baixadas de <code>www.gamerpower.com</code>, até 16 MB) ficam em <code>%LOCALAPPDATA%\GameOrbit</code>. Nenhum feed público vem configurado.</li>
+      <li><strong>Reconciliação da instalação:</strong> a conferência dos jogos instalados e das unidades conectadas é feita localmente, lendo pastas e arquivos de launchers no seu computador. Nada é enviado, e horas, sessões, favoritos e capas não são apagados.</li>
       <li>A chave opcional do SteamGridDB é protegida pelo DPAPI do Windows e excluída de backups e diagnósticos.</li>
       <li>O modo offline impede novas consultas do aplicativo.</li>
       <li>Para apagar tudo, encerre o GameOrbit pela bandeja e exclua a pasta <code>%LOCALAPPDATA%\GameOrbit</code>.</li>

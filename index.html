@@ -71,13 +71,13 @@
       <p class="slogan">Todo o seu universo de jogos.</p>
       <p class="lead">O GameOrbit reúne jogos de várias plataformas — Steam, Epic Games, Riot Games, Xbox, Loading Bay, Roblox, Minecraft e jogos adicionados por você — num único aplicativo para Windows, e registra automaticamente o tempo que você joga, no seu computador.</p>
       <div class="hero-meta">
-        <span class="badge badge-accent">Versão <span data-release-version>v0.1.0-beta.3</span></span>
+        <span class="badge badge-accent">Versão <span data-release-version>v0.1.0-beta.4</span></span>
         <span class="badge badge-warn" data-release-status>Pré-lançamento (Beta)</span>
         <span class="badge">Gratuito e de código aberto</span>
         <span class="badge">Licença MIT</span>
       </div>
       <div class="btn-row">
-        <a class="btn btn-primary" data-asset="installer" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/GameOrbit-0.1.0-beta.3-win-x64.exe">
+        <a class="btn btn-primary" data-asset="installer" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.4/GameOrbit-0.1.0-beta.4-win-x64.exe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
           Baixar para Windows
         </a>
@@ -102,7 +102,7 @@
     <div class="section-head reveal">
       <span class="eyebrow">Funcionalidades</span>
       <h2 id="features-title">Tudo o que já está implementado</h2>
-      <p>Descrição baseada na documentação do projeto para a versão Beta 3. Recursos experimentais e limitados estão sinalizados.</p>
+      <p>Descrição baseada na documentação do projeto para a versão Beta 4. Recursos experimentais e limitados estão sinalizados.</p>
     </div>
     <div class="grid grid-3">
       <article class="card reveal">
@@ -134,7 +134,7 @@
           <li>Busca, filtros e ordenação.</li>
           <li>Medição em segundo plano, pausada durante os jogos, com cache das medições.</li>
         </ul>
-        <p class="note">Somente informativo: o GameOrbit não apaga, desinstala nem move jogos. Novidade da Beta 3, ainda em desenvolvimento.</p>
+        <p class="note">Somente informativo: o GameOrbit não apaga, desinstala nem move jogos. Introduzido na Beta 3.</p>
       </article>
       <article class="card reveal">
         <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></svg></span>Iniciar jogos</h3>
@@ -159,12 +159,43 @@
       <article class="card reveal">
         <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>E também</h3>
         <ul>
-          <li>Interface em português e inglês, com troca sem reiniciar.</li>
+          <li>Interface em português e inglês, com troca sem reiniciar — inclusive na barra da biblioteca e na frase da abertura.</li>
+          <li>Datas, dias da semana, meses, números e preços em reais no padrão brasileiro, independentemente do formato regional do Windows.</li>
+          <li>Barra da biblioteca responsiva: na janela mínima, os botões mostram só o ícone, com dica.</li>
           <li>Temas escuro e claro, cor de destaque e tamanho das capas.</li>
           <li>Iniciar com o Windows e minimizar na bandeja (opcionais).</li>
           <li>Verificador de atualizações pelo GitHub Releases e modo offline.</li>
           <li>Painel de diagnóstico com exportação sanitizada.</li>
         </ul>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/><path d="M18.5 2v4h-4M5.5 22v-4h4"/></svg></span>Biblioteca de acordo com as unidades</h3>
+        <ul>
+          <li>Ao abrir, ao atualizar e quando uma unidade é conectada ou removida, ou um jogo é instalado ou desinstalado no Steam, Epic ou Riot, a biblioteca confere o que ainda está instalado — uma verificação leve, sem varrer discos.</li>
+          <li>Jogos de um SSD ou HD removido aparecem como indisponíveis (o botão Jogar fica desativado) e voltam sozinhos quando a unidade é reconectada.</li>
+          <li>Jogos removidos que nunca foram jogados deixam de aparecer; os que têm tempo registrado continuam nos filtros Indisponíveis e Desinstalados e nas Estatísticas.</li>
+          <li>Horas, sessões, favoritos e capas são preservados, também ao reinstalar em outra pasta ou letra de unidade, sem duplicar. Nada é apagado.</li>
+          <li>Novo filtro de instalação: Instalados (padrão), Indisponíveis, Desinstalados e Qualquer instalação.</li>
+        </ul>
+        <p class="note">Um erro ao ler uma unidade ou um launcher nunca conta como desinstalação. Novidade da Beta 4.</p>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg></span>Promoções <span class="badge badge-warn">Experimental</span></h3>
+        <ul>
+          <li>Preços atuais em lojas oficiais, menor preço histórico e jogos de PC temporariamente grátis, lidos de um feed do GameOrbit Deals (arquivo local ou endereço HTTPS) que você configura.</li>
+          <li>Busca, filtros, faixas de preço e ordenação. Loja, preço original e desconto nunca são inventados, e um preço grátis do passado nunca aparece como grátis agora.</li>
+          <li>Nada é carregado antes de você abrir a página.</li>
+        </ul>
+        <p class="note"><strong>Ainda não há feed público:</strong> a redistribuição dos dados do GG.deals e do GamerPower não foi autorizada, então o GameOrbit não traz ofertas automáticas. Sem um feed configurado, a página apenas explica como escolher um arquivo local ou um endereço HTTPS.</p>
+      </article>
+      <article class="card reveal">
+        <h3><span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></span>Atualizar com o GameOrbit aberto</h3>
+        <ul>
+          <li>A partir da Beta 4, o instalador pede ao GameOrbit desta instalação que feche sozinho: ele salva o tempo de jogo e a biblioteca, e a atualização termina sem reiniciar o Windows.</li>
+          <li>Jogos e outros programas abertos não são afetados, e nenhum programa é fechado à força.</li>
+          <li>Se outro programa (como um antivírus ou de backup) estiver usando um arquivo do GameOrbit, o instalador deixa você fechá-lo e tentar de novo, continuar com reinício ou cancelar.</li>
+        </ul>
+        <p class="note">Veja quando o Windows ainda pode pedir reinício em <a href="#instalacao">Instalação</a>.</p>
       </article>
     </div>
   </div>
@@ -180,15 +211,17 @@
     </div>
     <ul class="gallery">
       <li><button class="shot-btn" type="button" data-full="assets/img/screens/library-dark-pt.jpg"><img src="assets/img/screens/library-dark-pt-1000.jpg" width="1000" height="506" loading="lazy" decoding="async" alt="Minha biblioteca com 24 jogos detectados na Steam, Epic Games, Riot Games, Loading Bay, Xbox e jogos locais, cada um com sua capa"><span><strong>Minha biblioteca</strong><small>24 jogos de seis origens diferentes, numa única grade</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="assets/img/screens/library-filter-dark-pt.jpg"><img src="assets/img/screens/library-filter-dark-pt-thumb.jpg" width="800" height="475" loading="lazy" decoding="async" alt="Minha biblioteca com o filtro de instalação aberto, com as opções Instalados, Indisponíveis, Desinstalados e Qualquer instalação"><span><strong>Filtro de instalação</strong><small>Instalados, indisponíveis ou desinstalados (Beta 4)</small></span></button></li>
       <li><button class="shot-btn" type="button" data-full="assets/img/screens/favorites-dark-pt.jpg"><img src="assets/img/screens/favorites-dark-pt-thumb.jpg" width="800" height="349" loading="lazy" decoding="async" alt="Página Favoritos com sete jogos marcados, capas reais e tempo jogado"><span><strong>Favoritos</strong><small>Seus jogos preferidos de todas as plataformas, num só lugar</small></span></button></li>
-      <li><button class="shot-btn" type="button" data-full="assets/img/screens/stats-dark-pt.jpg"><img src="assets/img/screens/stats-dark-pt-thumb.jpg" width="800" height="500" loading="lazy" decoding="async" alt="Página Estatísticas em Todo o período: tempo total, sessões, jogos mais jogados com barras relativas e gráfico dos últimos 7 dias"><span><strong>Estatísticas</strong><small>Tempo jogado, sessões e jogos mais jogados por período</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="assets/img/screens/stats-dark-pt.jpg"><img src="assets/img/screens/stats-dark-pt-thumb.jpg" width="800" height="475" loading="lazy" decoding="async" alt="Estatísticas dos últimos 7 dias: jogos mais jogados e gráfico de atividade com os dias da semana em português"><span><strong>Estatísticas</strong><small>Tempo jogado por período, com dias e datas em português</small></span></button></li>
       <li><button class="shot-btn" type="button" data-full="assets/img/screens/recent-dark-pt.jpg"><img src="assets/img/screens/recent-dark-pt-thumb.jpg" width="800" height="349" loading="lazy" decoding="async" alt="Página Recentes com os últimos jogos abertos, de Roblox a Grand Theft Auto V"><span><strong>Recentes</strong><small>Os últimos jogos abertos, com o tempo acumulado de cada um</small></span></button></li>
+      <li><button class="shot-btn" type="button" data-full="assets/img/screens/promotions-dark-pt.jpg"><img src="assets/img/screens/promotions-dark-pt-thumb.jpg" width="800" height="475" loading="lazy" decoding="async" alt="Página Promoções (experimental) sem feed configurado: a tela explica como escolher um feed do GameOrbit Deals"><span><strong>Promoções (experimental)</strong><small>Sem feed configurado, não há ofertas automáticas</small></span></button></li>
       <li><button class="shot-btn" type="button" data-full="assets/img/screens/settings-dark-pt.jpg"><img src="assets/img/screens/settings-dark-pt-thumb.jpg" width="800" height="500" loading="lazy" decoding="async" alt="Configurações: idioma, tema, cor de destaque, iniciar com o Windows, modo offline, inicialização direta experimental e canal de atualizações"><span><strong>Configurações</strong><small>Aparência, inicialização com o Windows e atualizações</small></span></button></li>
       <li><button class="shot-btn" type="button" data-full="assets/img/screens/storage-dark-pt.png"><img src="assets/img/screens/storage-dark-pt-thumb.jpg" width="800" height="491" loading="lazy" decoding="async" alt="Gerenciador de Armazenamento no tema escuro: espaço usado por plataforma nas unidades C:, D: e E: e a lista de 24 jogos instalados com o tamanho de cada um"><span><strong>Gerenciador de Armazenamento</strong><small>Espaço por unidade e plataforma, jogos por tamanho</small></span></button></li>
       <li><button class="shot-btn" type="button" data-full="assets/img/screens/storage-light-pt.png"><img src="assets/img/screens/storage-light-pt-thumb.jpg" width="800" height="495" loading="lazy" decoding="async" alt="O mesmo Gerenciador de Armazenamento no tema claro"><span><strong>Tema claro</strong><small>A mesma página no tema claro</small></span></button></li>
       <li><button class="shot-btn" type="button" data-full="assets/img/screens/splash.png"><img src="assets/img/screens/splash.png" width="488" height="352" loading="lazy" decoding="async" alt="Tela de abertura do GameOrbit com o logotipo orbital"><span><strong>Tela de abertura</strong><small>Animação orbital ao iniciar</small></span></button></li>
     </ul>
-    <p class="gallery-note">Todas as capturas vêm do uso real do aplicativo. Nas do Armazenamento, os caminhos de instalação dos jogos foram ocultados.</p>
+    <p class="gallery-note">Todas as capturas vêm do uso real do aplicativo (Beta 3 e Beta 4). Nas do Armazenamento, os caminhos de instalação dos jogos foram ocultados. A página Promoções aparece sem feed configurado, porque ainda não existe um feed público.</p>
   </div>
 </section>
 
@@ -208,7 +241,7 @@
     <div class="section-head reveal">
       <span class="eyebrow">Plataformas</span>
       <h2 id="platforms-title">Plataformas suportadas</h2>
-      <p>Situação conforme a <a href="https://github.com/kybiy/GameOrbit/blob/main/docs/SUPPORT_MATRIX.md" rel="noopener">matriz de suporte</a> da Beta 3. O GameOrbit é independente e não tem parceria, patrocínio ou afiliação com nenhuma dessas empresas.</p>
+      <p>Situação conforme a <a href="https://github.com/kybiy/GameOrbit/blob/main/docs/SUPPORT_MATRIX.md" rel="noopener">matriz de suporte</a> da Beta 4. O GameOrbit é independente e não tem parceria, patrocínio ou afiliação com nenhuma dessas empresas.</p>
     </div>
     <p class="legend reveal">
       <span><span class="badge badge-ok">Validado</span> teste real registrado pelo mantenedor</span>
@@ -271,25 +304,25 @@
 
     <article class="card release-card reveal" aria-labelledby="release-title">
       <div class="release-top">
-        <h3 id="release-title">GameOrbit <span data-release-version>v0.1.0-beta.3</span></h3>
+        <h3 id="release-title">GameOrbit <span data-release-version>v0.1.0-beta.4</span></h3>
         <span class="badge badge-warn" data-release-status>Pré-lançamento (Beta)</span>
-        <span class="release-date" data-release-date>Publicada em 4 de dezembro de 2026</span>
+        <span class="release-date" data-release-date>Publicada em 9 de dezembro de 2026</span>
       </div>
       <div class="downloads">
-        <a class="dl dl-primary" data-asset="installer" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/GameOrbit-0.1.0-beta.3-win-x64.exe">
+        <a class="dl dl-primary" data-asset="installer" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.4/GameOrbit-0.1.0-beta.4-win-x64.exe">
           <strong>Instalador para Windows (.exe)</strong>
-          <span data-asset-meta>GameOrbit-0.1.0-beta.3-win-x64.exe · 60,6 MB</span>
+          <span data-asset-meta>GameOrbit-0.1.0-beta.4-win-x64.exe · 61 MB</span>
           <span>Recomendado. Instalação por usuário, sem administrador.</span>
         </a>
-        <a class="dl" data-asset="portable" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/GameOrbit-0.1.0-beta.3-portable-win-x64.zip">
+        <a class="dl" data-asset="portable" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.4/GameOrbit-0.1.0-beta.4-portable-win-x64.zip">
           <strong>Versão portátil (.zip)</strong>
-          <span data-asset-meta>GameOrbit-0.1.0-beta.3-portable-win-x64.zip · 59,1 MB</span>
+          <span data-asset-meta>GameOrbit-0.1.0-beta.4-portable-win-x64.zip · 59,5 MB</span>
           <span>Extraia e execute o <code>GameOrbit.exe</code>, sem instalação.</span>
         </a>
       </div>
       <div class="release-links">
-        <a data-asset="sums" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.3/SHA256SUMS.txt"><span>SHA256SUMS.txt</span> <span data-asset-meta class="visually-hidden"></span></a>
-        <a data-release-notes href="https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-beta.3" rel="noopener">Notas da versão</a>
+        <a data-asset="sums" href="https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.4/SHA256SUMS.txt"><span>SHA256SUMS.txt</span> <span data-asset-meta class="visually-hidden"></span></a>
+        <a data-release-notes href="https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-beta.4" rel="noopener">Notas da versão</a>
         <a href="https://github.com/kybiy/GameOrbit/releases" rel="noopener">Todas as versões</a>
         <a href="https://github.com/kybiy/GameOrbit/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
       </div>
@@ -326,15 +359,19 @@
           <li>Baixe o instalador acima (ou pelo GitHub Releases).</li>
           <li>Confira o SHA-256 do arquivo (veja ao lado).</li>
           <li>Execute o instalador. Para atualizar, basta instalar a nova versão por cima: antes de atualizar, o instalador faz e verifica uma cópia de recuperação dos seus dados.</li>
-          <li>O próprio GameOrbit avisa sobre novas versões (as Betas aparecem no canal <em>Experimental</em>) e abre o download oficial no navegador.</li>
+          <li>Se estiver atualizando a partir da Beta 1, 2 ou 3, feche o GameOrbit antes (inclusive na bandeja do sistema).</li>
+          <li>O próprio GameOrbit avisa sobre novas versões (as Betas aparecem no canal <em>Experimental</em>; o canal estável não oferece pré-lançamentos) e abre o download oficial no navegador.</li>
         </ol>
+        <div class="callout" style="margin-top:1rem">
+          <p><strong>Quando o Windows pode pedir reinício:</strong> atualizar a partir da Beta 4, mesmo com o GameOrbit aberto (por exemplo, na bandeja), termina sem reiniciar. Ao atualizar a partir da Beta 1, 2 ou 3 com o GameOrbit aberto, essas versões não entendem o pedido de fechamento e o Windows pode pedir reinício para concluir a troca de arquivos; fechar o GameOrbit antes evita isso. O reinício também pode ser pedido se outro programa (antivírus, backup) estiver usando um arquivo do GameOrbit. Nenhum programa é fechado à força e seus dados são preservados. Depois da atualização, o GameOrbit não é reaberto automaticamente.</p>
+        </div>
       </article>
       <article class="card reveal">
         <h3>Verificar o download</h3>
         <p>Compare o hash com a linha correspondente do <code>SHA256SUMS.txt</code> da mesma release. Se for diferente, <strong>não execute</strong> o arquivo.</p>
-        <pre><code>Get-FileHash .\GameOrbit-0.1.0-beta.3-win-x64.exe -Algorithm SHA256</code></pre>
+        <pre><code>Get-FileHash .\GameOrbit-0.1.0-beta.4-win-x64.exe -Algorithm SHA256</code></pre>
         <p style="margin-top:1rem">As releases também têm <strong>atestações de proveniência do GitHub</strong>, que comprovam que o arquivo foi gerado pelo workflow oficial a partir do repositório. Com o GitHub CLI:</p>
-        <pre><code>gh attestation verify GameOrbit-0.1.0-beta.3-win-x64.exe -R kybiy/GameOrbit</code></pre>
+        <pre><code>gh attestation verify GameOrbit-0.1.0-beta.4-win-x64.exe -R kybiy/GameOrbit</code></pre>
         <h3 style="margin-top:1.5rem">Assinatura digital e SmartScreen</h3>
         <p>Os executáveis <strong>não possuem assinatura digital (Authenticode)</strong>: o pedido à SignPath Foundation foi recusado porque o projeto ainda não tem reconhecimento público suficiente. As atestações comprovam a origem do build, mas <strong>não substituem</strong> uma assinatura e não evitam o aviso do SmartScreen.</p>
         <p>Por isso o Windows Defender SmartScreen pode exibir um aviso na primeira execução. Depois de conferir o hash, se quiser prosseguir, clique em <strong>Mais informações</strong> e em <strong>Executar assim mesmo</strong>. Não desative o Microsoft Defender, o SmartScreen nem outras proteções do Windows.</p>

@@ -47,7 +47,7 @@
 <main id="content" class="doc">
   <div class="wrap">
     <h1>Privacy policy</h1>
-    <p class="updated">Last updated: December 7, 2026</p>
+    <p class="updated">Last updated: December 10, 2026</p>
     <p>This page explains how the GameOrbit <strong>website</strong> (<code>kybiy.github.io/GameOrbit</code>) and the GameOrbit <strong>app</strong> handle data. The full, official app policy is the repository's <a href="https://github.com/kybiy/GameOrbit/blob/main/PRIVACY.md" rel="noopener">PRIVACY.md</a>.</p>
 
     <h2>1. The website collects no personal data</h2>
@@ -78,7 +78,9 @@
     <ul>
       <li>GameOrbit <strong>does not collect, transmit or sell</strong> telemetry, analytics, crash reports, usage statistics or personal data. There is no GameOrbit server.</li>
       <li>Your library, playtime, sessions and settings stay on your computer, in <code>%LOCALAPPDATA%\GameOrbit</code>.</li>
-      <li>Connections made by the app: the GitHub Releases API (update checks, no token); the Steam store and CDN (cover art); SteamGridDB <em>only</em> if you enter your own key; and the Roblox website, opened in your browser only if you choose that option.</li>
+      <li>Connections made by the app: the GitHub Releases API (update checks, no token); the Steam store and CDN (cover art); SteamGridDB <em>only</em> if you enter your own key; the Roblox website, opened in your browser only if you choose that option; and, on the Deals page (experimental, Beta 4), the GameOrbit Deals feed that <em>you</em> configure, described below.</li>
+      <li><strong>Deals:</strong> nothing is contacted until you open the page. It reads the feed you configure (a local file or an <code>https://</code> address), without sending any account, key or personal data. Automatic reads happen at most every 15 minutes while the page is open, plus when you click Refresh. A copy of the last valid feed and the thumbnails of free games (downloaded from <code>www.gamerpower.com</code>, up to 16 MB) are kept in <code>%LOCALAPPDATA%\GameOrbit</code>. No public feed is configured by default.</li>
+      <li><strong>Installation reconciliation:</strong> checking installed games and connected drives happens locally, by reading folders and launcher files on your computer. Nothing is sent, and playtime, sessions, favorites and artwork are not deleted.</li>
       <li>The optional SteamGridDB key is protected by Windows DPAPI and excluded from backups and diagnostics.</li>
       <li>Offline mode stops the app from making new requests.</li>
       <li>To delete everything, exit GameOrbit from the tray and delete the <code>%LOCALAPPDATA%\GameOrbit</code> folder.</li>
