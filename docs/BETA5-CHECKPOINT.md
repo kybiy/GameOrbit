@@ -10,7 +10,7 @@ released, tagged or merged. All work uses isolated test data; the official insta
 | 2. Graphics caches (NVIDIA, DirectX, Steam, AMD, Intel) | done | `ee15744`, `7961216` |
 | 3. Detailed storage breakdown (read only, on demand) | done | see git log |
 | 4-5. Universal local game detection and identity | done | see git log |
-| 6. Administrator launch option | pending | |
+| 6. Administrator launch option | done | see git log |
 | 7. Artwork | pending | |
 | 8. Deals desktop reload | pending | |
 | 9-12. UI polish, performance, final validation, dev build | pending | |
@@ -29,3 +29,11 @@ offered 31 ordinary programs (AnyDesk, WinRAR, GameOrbit itself...) because shor
 version information are true of every program; the model now requires a game-specific signal (engine
 layout, game middleware, a folder named Games/Jogos) and caps the presence signals. After the fix the
 real scan offers 1 candidate (an Unreal game that the Riot detector already tracks). Tests: 430.
+
+Phase 6 notes: administrator launch is a per-game choice for manual games (context menu, with an explicit
+confirmation), uses ShellExecuteEx "runas" (normal UAC), never elevates GameOrbit, launcher URIs or
+shortcuts, and a declined prompt is reported without starting the game normally. The real UAC flow could
+not be validated here: it needs interactive consent, and a first attempt at a test with a missing file
+raised a real UAC prompt (about 4.8 minutes, then reported as cancelled); that test was removed. Monitoring of
+an elevated game falls back to the executable name (Windows hides path and start time from a normal
+program); covered with a synthetic name-only process list.
