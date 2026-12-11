@@ -321,7 +321,11 @@ public final class Playtime {
                 PriorMatch pm = priorMatches.get(proc.pid());
                 if (pm != null && pm.gameId().equals(outcome.matched().id()) && pm.sameProcess(proc)) continued = true; // the very same process as the last scan
             }
-            if (outcome.matched() != null && proc.executablePath().isBlank() && !continued && !verifyElevated(outcome.matched(), proc, procs)) {
+            // Strict identity applies to manual games (the only ones that can be started as administrator by GameOrbit). Games managed
+            // by a launcher (Steam, Epic, Riot...) keep the Beta 4 behaviour: a unique name match is credited even when Windows
+            // hides the path (for example behind anti-cheat protection), so ordinary playtime is never lost.
+            if (outcome.matched() != null && outcome.matched().manual() && proc.executablePath().isBlank() && !continued
+                    && !verifyElevated(outcome.matched(), proc, procs)) {
                 unverified++;
                 if (inspections.size() < 40) inspections.add(new ProcessInspection(proc.pid(), proc.executableName(), proc.executablePath(),
                         proc.resolutionSource(), "UNVERIFIED", outcome.matched().id(), outcome.matched().name(),

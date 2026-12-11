@@ -175,6 +175,19 @@ final class ElevatedMonitoringTest {
         assertEquals(0, lib.get("local:real").seconds(), "a verified path in another folder is a different program");
     }
 
+    /** Beta 4 behaviour kept: a launcher-managed game is credited by its unique name even when the path is hidden. */
+    @Test
+    void aLauncherManagedGameWithAHiddenPathIsStillCreditedAsInBeta4() throws Exception {
+        Library lib = new Library(dir.resolve("k.properties"));
+        Path e = dir.resolve("Steam/steamapps/common/Protected/protected.exe");
+        lib.add(new Game("steam:123", "Protected", "Steam", e.getParent().toString(), e.toString(), "steam://rungameid/123", true, "", 0, false));
+        Playtime t = tracker(lib);
+        running.set(List.of(nameOnly(77, "protected.exe")));
+        runFor(t, 4);
+        assertTrue(lib.get("steam:123").seconds() >= 20, "credited: " + lib.get("steam:123").seconds());
+        assertEquals(0, t.lastUnverified());
+    }
+
     @Test
     void ordinaryGamesWithAReadablePathAreUnaffected() throws Exception {
         Library lib = new Library(dir.resolve("i.properties"));
