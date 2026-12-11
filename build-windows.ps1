@@ -5,7 +5,9 @@
     [switch]$SkipMavenBuild,
     # Repackages an existing app-image (e.g. after its GameOrbit.exe was signed): portable ZIP,
     # installer and SHA256SUMS only, no Maven, jlink or new app-image. Used by release.yml.
-    [string]$FromAppImage = ""
+    [string]$FromAppImage = "",
+    # Development packages only (R1, R2...): writes app\dev-build.properties, shown in the title and banner.
+    [string]$DevBuildId = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -213,6 +215,16 @@ $BuiltAppImage = Join-Path $AppImageDest "GameOrbit"
 $ExePath = Join-Path $BuiltAppImage "GameOrbit.exe"
 if (-not (Test-Path $ExePath)) {
     Fail "GameOrbit.exe não foi gerado em $ExePath."
+}
+
+if ($DevBuildId) {
+    if ($DevBuildId -notmatch '^[A-Za-z0-9._-]{1,32}$') { Fail "-DevBuildId: use 1-32 letters, digits, dot, dash or underscore." }
+    $commit = (& git -C $RepoRoot rev-parse --short HEAD 2>$null)
+    if (& git -C $RepoRoot status --porcelain 2>$null) { $commit = "$commit+changes" }
+    $built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'
+    $props = "id=$DevBuildId`ncommit=$commit`nbuilt=$built`n"
+    [IO.File]::WriteAllText((Join-Path $BuiltAppImage 'app\dev-build.properties'), $props, [Text.UTF8Encoding]::new($false))
+    Write-Host "Build de desenvolvimento: $DevBuildId ($commit, $built)" -ForegroundColor Yellow
 }
 
 # 11. Package portable ZIP

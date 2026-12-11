@@ -65,6 +65,9 @@ final class StorageView extends BorderPane {
     private final ToggleGroup driveGroup = new ToggleGroup();
     private final Button refresh, remeasureAll;
     private final ScrollPane barScroll;
+    private final ScrollPane pageScroll = new ScrollPane();
+    private final GraphicsCachePanel caches;
+    private final StorageDetailPanel detail;
     private String selectedVolume = ""; // "" = all drives
     private boolean renderQueued, disposed;
     private String renderedDrives = "";
@@ -125,7 +128,9 @@ final class StorageView extends BorderPane {
         VBox barPanel = new VBox(10, strip, barScroll, units);
         barPanel.getStyleClass().add("panel");
 
-        top.getChildren().addAll(title, subtitle, actions, barPanel);
+        caches = new GraphicsCachePanel(app, service);
+        detail = new StorageDetailPanel(app, service, this::detailVolume, this::detailUsage, this::countedRoots);
+        top.getChildren().addAll(title, subtitle, actions, barPanel, caches, detail);
 
         // List controls
         search.setPromptText(i18n.t("storage.search.prompt"));
@@ -189,7 +194,6 @@ final class StorageView extends BorderPane {
         });
         VBox.setVgrow(list, Priority.ALWAYS);
         list.setMinHeight(140);
-        list.setPrefHeight(160); // grows into the remaining space (Vgrow)
 
         Label listTitle = label(i18n.t("storage.list.title"), "section-title");
         VBox listPanel = new VBox(10, row(10, listTitle, spring(), count), recSummary, note, controls, list);
@@ -198,8 +202,27 @@ final class StorageView extends BorderPane {
 
         VBox content = new VBox(16, top, listPanel);
         content.getStyleClass().add("page");
-        VBox.setVgrow(listPanel, Priority.ALWAYS);
-        setCenter(content);
+        // The page scrolls as a whole: with the cache and analysis sections expanded it is taller than the window, and a
+        // bare VBox in the BorderPane centre simply clips what does not fit. The games list stays a virtualized ListView
+        // with a bounded height (it fills the viewport when the page is short), so large libraries never create all cells.
+        pageScroll.setContent(content);
+        pageScroll.setFitToWidth(true);
+        pageScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        pageScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        pageScroll.getStyleClass().add("storage-page-scroll");
+        pageScroll.setPannable(false);
+        pageScroll.setFocusTraversable(false);
+        list.prefHeightProperty().bind(javafx.beans.binding.Bindings.max(320, pageScroll.heightProperty().subtract(150)));
+        pageScroll.addEventFilter(KeyEvent.KEY_PRESSED, this::pageKeys);
+        // A click on the page background (not on a control) takes the keyboard focus, so the page keys work afterwards.
+        content.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
+            for (Object t = e.getTarget(); t instanceof javafx.scene.Node n && n != content; t = n.getParent()) {
+                if (n instanceof Control) return;
+            }
+            pageScroll.requestFocus();
+        });
+        pageScroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, this::pageWheel);
+        setCenter(pageScroll);
 
         service.addListener(listener);
         state.setText(i18n.t("storage.state.loading"));
@@ -242,6 +265,7 @@ final class StorageView extends BorderPane {
         app.work(() -> {
             try {
                 service.refresh(games, force);
+                service.refreshCaches(force);
             } finally {
                 Platform.runLater(this::render);
             }
@@ -271,13 +295,88 @@ final class StorageView extends BorderPane {
         });
     }
 
+    /** Pixels per wheel notch on this page (JavaFX moves 40 px per notch, which is too slow for a page of this length). */
+    static final double WHEEL_FACTOR = 2.5;
+
+    /**
+     * Wheel over the page: scrolls it about 100 px per notch. Over the games list or the folder tree the event is left
+     * to them (they scroll their own rows, and pass it on once they reach an end), so there is never a dead zone.
+     */
+    private void pageWheel(javafx.scene.input.ScrollEvent e) {
+        if (e.isConsumed() || e.isControlDown() || e.getDeltaY() == 0) return;
+        for (Object t = e.getTarget(); t instanceof javafx.scene.Node n && n != pageScroll; t = n.getParent()) {
+            // A list or tree keeps the wheel only while it can still scroll that way; at its ends (or when it has no scroll
+            // bar at all) the page takes over. Left alone, an empty or finished list swallowed the event: a dead zone.
+            if ((n instanceof ListView<?> || n instanceof TreeView<?>) && canScrollInside(n, e.getDeltaY())) return;
+        }
+        double max = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        if (max <= 0) return;
+        double v = pageScroll.getVvalue() - e.getDeltaY() * WHEEL_FACTOR / max;
+        pageScroll.setVvalue(Math.max(0, Math.min(1, v)));
+        e.consume();
+    }
+
+    /** True when this list or tree has a visible vertical scroll bar that can still move in the wheel's direction. */
+    static boolean canScrollInside(javafx.scene.Node list, double deltaY) {
+        for (javafx.scene.Node n : list.lookupAll(".scroll-bar")) {
+            if (n instanceof ScrollBar bar && bar.getOrientation() == javafx.geometry.Orientation.VERTICAL && bar.isVisible() && bar.getMax() > bar.getMin()) {
+                return deltaY > 0 ? bar.getValue() > bar.getMin() + 1e-6 : bar.getValue() < bar.getMax() - 1e-6;
+            }
+        }
+        return false;
+    }
+
+    /** Page Up, Page Down, Home and End scroll the page unless a text field, list or tree is using the key. */
+    private void pageKeys(KeyEvent e) {
+        if (e.isConsumed() || e.isControlDown() || e.isAltDown()) return;
+        Object target = e.getTarget();
+        // Text fields use Home/End for the caret, lists and trees page their own rows, and an open drop-down pages its items;
+        // a closed combo box, a button or the page itself does not use these keys, so they scroll the page.
+        if (target instanceof TextInputControl || target instanceof ListView<?> || target instanceof TreeView<?>) return;
+        if (target instanceof ComboBoxBase<?> c && c.isShowing()) return;
+        if (target instanceof javafx.scene.Node n && n != pageScroll && n.getParent() instanceof ListView<?>) return;
+        double h = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        if (h <= 0) return;
+        double page = pageScroll.getViewportBounds().getHeight() * 0.9 / h;
+        switch (e.getCode()) {
+            case PAGE_DOWN -> pageScroll.setVvalue(Math.min(1, pageScroll.getVvalue() + page));
+            case PAGE_UP -> pageScroll.setVvalue(Math.max(0, pageScroll.getVvalue() - page));
+            case HOME -> pageScroll.setVvalue(0);
+            case END -> pageScroll.setVvalue(1);
+            default -> { return; }
+        }
+        e.consume();
+    }
+
+    /** Runs a re-render and puts the page back at the same pixel offset: rebuilt sections change its height, so the fraction would drift. */
+    private void keepingScroll(Runnable render) {
+        double max = pageScroll.getContent() == null ? 0 : pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        double offset = max > 0 ? pageScroll.getVvalue() * max : 0;
+        render.run();
+        if (offset <= 0) return;
+        pageScroll.applyCss();
+        pageScroll.layout();
+        double after = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+        if (after > 0) pageScroll.setVvalue(Math.min(1, offset / after));
+        Platform.runLater(() -> {
+            double m = pageScroll.getContent().getLayoutBounds().getHeight() - pageScroll.getViewportBounds().getHeight();
+            if (m > 0) pageScroll.setVvalue(Math.min(1, offset / m));
+        });
+    }
+
     void render() {
+        keepingScroll(this::renderPage);
+    }
+
+    private void renderPage() {
         Map<String, StorageMeasurement> ms = service.measurements();
         List<StorageVolume> vols = service.volumes();
         Map<String, Game> games = new HashMap<>();
         for (Game g : availableGames()) games.put(g.id(), g);
         renderDrives(vols);
         renderBars(vols, games, ms);
+        caches.render(games);
+        detail.render();
         renderRows(games, ms);
         renderState(ms);
     }
@@ -354,9 +453,48 @@ final class StorageView extends BorderPane {
         }
         for (StorageVolume v : vols) {
             if (!selectedVolume.isEmpty() && !v.id().equals(selectedVolume)) continue;
-            bars.getChildren().add(volumeCard(StorageAggregator.volume(v, games, ms)));
+            bars.getChildren().add(volumeCard(StorageAggregator.volume(v, games, ms, cacheUsage())));
         }
         fitBars();
+    }
+
+    /** Volume the detailed analysis works on: the selected drive, or the first one when all are shown. */
+    private StorageVolume detailVolume() {
+        List<StorageVolume> vols = service.volumes();
+        for (StorageVolume v : vols) if (v.id().equals(selectedVolume)) return v;
+        return vols.isEmpty() ? null : vols.get(0);
+    }
+
+    private StorageAggregator.VolumeUsage detailUsage() {
+        StorageVolume v = detailVolume();
+        if (v == null) return null;
+        Map<String, Game> games = new HashMap<>();
+        for (Game g : availableGames()) games.put(g.id(), g);
+        return StorageAggregator.volume(v, games, service.measurements(), cacheUsage());
+    }
+
+    /** Folders already counted as games or graphics caches, so the breakdown can leave them out. */
+    private List<StorageBreakdown.Counted> countedRoots() {
+        List<StorageBreakdown.Counted> out = new ArrayList<>();
+        Map<String, Game> games = new HashMap<>();
+        for (Game g : availableGames()) games.put(g.id(), g);
+        for (StorageMeasurement m : service.measurements().values()) {
+            Game g = games.get(m.gameId());
+            if (g == null || !g.installed() || !m.hasSize() || m.installDir().isBlank()) continue;
+            out.add(new StorageBreakdown.Counted(Path.of(m.installDir()), m.diskBytes(), m.accuracy() == StorageMeasurement.Accuracy.EXACT && m.allocatedExact()));
+        }
+        for (StorageMeasurement m : service.cacheMeasurements().values()) {
+            if (!m.hasSize() || m.installDir().isBlank()) continue;
+            out.add(new StorageBreakdown.Counted(Path.of(m.installDir()), m.diskBytes(), m.accuracy() == StorageMeasurement.Accuracy.EXACT && m.allocatedExact()));
+        }
+        return out;
+    }
+
+    private List<StorageAggregator.CacheUsage> cacheUsage() {
+        Map<String, StorageMeasurement> cm = service.cacheMeasurements();
+        List<StorageAggregator.CacheUsage> out = new ArrayList<>();
+        for (GraphicsCache c : service.graphicsCaches()) out.add(new StorageAggregator.CacheUsage(c, cm.get(c.id())));
+        return out;
     }
 
     /** Shows every bar and legend up to 300 px, then scrolls (many drives, small windows). */
@@ -390,6 +528,14 @@ final class StorageView extends BorderPane {
                     i18n.t("storage.legend.item", groupName(s.group()), bytes(s.bytes()), percent(s.bytes(), v.totalBytes()))));
             spoken.append(text).append(". ");
         }
+        for (StorageAggregator.Segment s : u.cacheSegments()) {
+            String cacheName = i18n.t("storage.cache.segmentName", keyed("storage.cache.vendor.", s.group()));
+            String style = "storage-seg-cache-" + s.group().toLowerCase(Locale.ROOT);
+            String text = i18n.t("storage.cache.segment.tooltip", cacheName, bytes(s.bytes()), percent(s.bytes(), v.totalBytes()), s.games());
+            addSegment(bar, s.fraction(), style, "", text);
+            legend.getChildren().add(legendItem(style, "", i18n.t("storage.legend.item", cacheName, bytes(s.bytes()), percent(s.bytes(), v.totalBytes()))));
+            spoken.append(text).append(". ");
+        }
         String otherName = i18n.t("storage.other") + (u.estimate() ? " (" + i18n.t("storage.estimate") + ")" : "");
         String otherText = i18n.t("storage.segment.simple", otherName, bytes(u.otherBytes()), percent(u.otherBytes(), v.totalBytes()));
         addSegment(bar, u.otherFraction(), "storage-seg-other", "", otherText);
@@ -405,6 +551,7 @@ final class StorageView extends BorderPane {
         VBox card = new VBox(8, head, bar, legend);
         if (u.overflow()) card.getChildren().add(wrapped(i18n.t("storage.overflow")));
         if (u.unmeasuredGames() > 0) card.getChildren().add(wrapped(i18n.plural("storage.unmeasured", u.unmeasuredGames(), u.unmeasuredGames())));
+        if (u.unmeasuredCaches() > 0) card.getChildren().add(wrapped(i18n.plural("storage.cache.unmeasured", u.unmeasuredCaches(), u.unmeasuredCaches())));
         card.getStyleClass().add("storage-volume");
         return card;
     }
@@ -727,6 +874,10 @@ final class StorageView extends BorderPane {
     }
 
     private String percent(long part, long whole) {
+        return formatPercent(i18n, part, whole);
+    }
+
+    static String formatPercent(LocalizationService i18n, long part, long whole) {
         if (whole <= 0) return "—";
         double p = Math.max(0, Math.min(100, part * 100.0 / whole));
         return i18n.formatDecimal(p, p < 10 ? 1 : 0) + " %";

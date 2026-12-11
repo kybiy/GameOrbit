@@ -67,8 +67,16 @@ public final class MainWindow {
     private final Path dataDir;
     /** Creates the Storage page's service on first use; replaceable so tests never measure real folders. */
     java.util.function.Function<Path, br.com.gameorbit.storage.StorageService> storageFactory =
-            br.com.gameorbit.storage.StorageService::system;
+            br.com.gameorbit.storage.StorageService::systemWithCaches;
     private DealsView dealsView;
+    /** Local game detection used by Settings and the review dialog; replaceable so tests never scan the real computer. */
+    java.util.function.Supplier<br.com.gameorbit.localgames.LocalGameService> localGamesFactory;
+
+    br.com.gameorbit.localgames.LocalGameService localGames() {
+        if (localGamesFactory != null) return localGamesFactory.get();
+        return new br.com.gameorbit.localgames.LocalGameService(library, new br.com.gameorbit.localgames.WindowsLocalGameSources(customSearchDirs()),
+                new br.com.gameorbit.localgames.WindowsMetadataReader());
+    }
     private br.com.gameorbit.deals.DealsService deals;
     private DealImages dealImages;
     /** Setting with the Deals feed location (local file or https URL); empty = not configured. */
@@ -141,16 +149,21 @@ public final class MainWindow {
 
         Scene scene = new Scene(root);
         root.getStyleClass().add("main-shell");
-        if (GameOrbitApp.isolated) {
-            // Unmistakable in screenshots: the system title bar alone is easy to miss.
-            Label banner = label(i18n.t("app.isolated.banner", AppVersion.CURRENT, data.toString()), "isolated-banner");
+        java.util.Optional<String> devBuild = DevBuild.label();
+        if (GameOrbitApp.isolated || devBuild.isPresent()) {
+            // Unmistakable in screenshots: the system title bar alone is easy to miss. A development package also names
+            // its build (R1, R2...), because every development package carries the same version number.
+            String text = GameOrbitApp.isolated ? i18n.t("app.isolated.banner", AppVersion.CURRENT, data.toString()) : "";
+            if (devBuild.isPresent()) text = i18n.t("app.dev.build", devBuild.get()) + (text.isEmpty() ? "" : " — " + text);
+            Label banner = label(text, "isolated-banner");
             banner.setMaxWidth(Double.MAX_VALUE);
             banner.setId("isolated-banner");
             root.setTop(banner);
         }
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/css/gameorbit.css")).toExternalForm());
         stage.setScene(scene);
-        stage.setTitle(GameOrbitApp.isolated ? i18n.t("app.isolated.title", i18n.t("app.name")) : i18n.t("app.name"));
+        String title = GameOrbitApp.isolated ? i18n.t("app.isolated.title", i18n.t("app.name")) : i18n.t("app.name");
+        stage.setTitle(devBuild.map(id -> title + " — " + i18n.t("app.dev.build", id)).orElse(title));
 
         var icon = DesktopTray.logo();
         var fxIcon = new WritableImage(48, 48);

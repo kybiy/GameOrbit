@@ -66,6 +66,15 @@ final class DealsWindowTest {
         return f;
     }
 
+    private static boolean waitFor(Callable<Boolean> condition) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < end) {
+            if (condition.call()) return true;
+            Thread.sleep(25);
+        }
+        return false;
+    }
+
     private static void awaitLoaded(MainWindow w) throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (System.nanoTime() < end) {
@@ -95,6 +104,88 @@ final class DealsWindowTest {
         assertTrue(index >= 0, title + " is listed");
         list.scrollTo(index);
         layout(w);
+    }
+
+    /** A local feed replaced while the page is open: reloaded in place, keeping the user's search, selection and list. */
+    @Test
+    void aLocalFeedReplacedWhileThePageIsOpenReloadsWithoutResettingTheList() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        Path feedFile = feed();
+        lib.settingValue(MainWindow.DEALS_FEED, feedFile.toString());
+        NetworkPolicy.offline(true);
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { window.stage.show(); window.navigate(Page.DEALS); return null; });
+            awaitLoaded(window);
+            var changes = new java.util.concurrent.CopyOnWriteArrayList<String>();
+            fx(() -> {
+                DealsView v = window.dealsView();
+                layout(window);
+                v.searchField().setText("orbit");
+                v.render();
+                v.listView().getSelectionModel().select(0);
+                v.listView().getItems().addListener((javafx.collections.ListChangeListener<DealsQuery.Item>) c -> {
+                    while (c.next()) changes.add((c.wasReplaced() ? "replaced " : c.wasRemoved() ? "removed " : "added ") + c.getRemovedSize() + "/" + c.getAddedSize());
+                });
+                var texts = v.lookupAll(".label").stream().map(n -> ((Label) n).getText()).toList();
+                assertTrue(texts.stream().anyMatch(t -> t.startsWith("Carregado em") && t.contains("feed gerado em") && t.contains("válido até")),
+                        "loaded time, generated time and validity are all shown: " + texts);
+                return null;
+            });
+            String before = fx(() -> window.dealsView().listView().getSelectionModel().getSelectedItem().title());
+
+            // 1) A newer generation of the same data: new generation time, same rows: the list is not touched.
+            String text = Files.readString(feedFile).replace("2026-12-07T10:00:00Z", "2026-12-07T11:30:00Z");
+            Path tmp = Files.createTempFile(dir, ".feed-", ".tmp");
+            Files.writeString(tmp, text);
+            Files.setLastModifiedTime(tmp, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5_000));
+            Files.move(tmp, feedFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            fx(() -> { window.dealsView().pollLocalFeed(); return null; });
+            assertTrue(waitFor(() -> fx(() -> window.deals().state().feed() != null
+                    && window.deals().state().feed().generatedAt().toString().equals("2026-12-07T11:30:00Z"))), "the new generation was loaded");
+            awaitLoaded(window);
+            fx(() -> {
+                DealsView v = window.dealsView();
+                assertEquals("orbit", v.searchField().getText(), "search kept");
+                assertEquals(before, v.listView().getSelectionModel().getSelectedItem().title(), "selection kept");
+                assertTrue(changes.isEmpty(), "identical rows: the list was not reset: " + changes);
+                return null;
+            });
+
+            // 2) One price changes: only that row is replaced in place, not the whole list.
+            text = text.replace("\"79.90\"", "\"69.90\"");
+            tmp = Files.createTempFile(dir, ".feed-", ".tmp");
+            Files.writeString(tmp, text);
+            Files.setLastModifiedTime(tmp, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 10_000));
+            Files.move(tmp, feedFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            fx(() -> { window.dealsView().pollLocalFeed(); return null; });
+            assertTrue(waitFor(() -> fx(() -> !changes.isEmpty())), "the changed row was updated");
+            awaitLoaded(window);
+            fx(() -> {
+                assertEquals(1, changes.size(), changes.toString());
+                assertTrue(changes.get(0).endsWith("1/1"), "one row replaced in place: " + changes);
+                assertEquals("orbit", window.dealsView().searchField().getText());
+                return null;
+            });
+
+            // 3) A broken file: the last good feed stays on screen, flagged as possibly outdated.
+            Files.writeString(feedFile, "{ not json");
+            Files.setLastModifiedTime(feedFile, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 20_000));
+            fx(() -> { window.dealsView().pollLocalFeed(); return null; });
+            assertTrue(waitFor(() -> fx(() -> window.deals().state().status() == DealsService.Status.CACHED)), "kept the last good copy");
+            awaitLoaded(window);
+            fx(() -> {
+                assertFalse(window.dealsView().listView().getItems().isEmpty(), "rows still shown");
+                assertEquals(1, changes.size(), "no reset on failure: " + changes);
+                return null;
+            });
+        } finally {
+            NetworkPolicy.offline(false);
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
     }
 
     @Test

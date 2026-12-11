@@ -81,6 +81,7 @@ final class GameActions {
                 app.changed();
             }));
         if (g.manual()) {
+            menu.getItems().add(item(app.i18n.t(adminRequested(g) ? "actions.menu.adminOff" : "actions.menu.adminOn"), () -> toggleAdmin(g)));
             menu.getItems().add(item(app.i18n.t("actions.menu.relinkExe"), () -> relinkExecutable(g)));
             menu.getItems().add(item(app.i18n.t("actions.menu.remove"), () -> remove(g)));
         }
@@ -136,7 +137,10 @@ final class GameActions {
     /** Opens the launcher/game the usual way; on failure shows the error and returns false. */
     private boolean open(Game g, String args, String workDir) {
             try {
-                Launcher.LaunchAttempt attempt = Launcher.open(g, args, workDir, app.i18n);
+                // Administrator launch exists only for manual games and only after the user turned it on for this game.
+                boolean elevated = g.manual() && adminRequested(g);
+                Launcher.LaunchAttempt attempt = elevated ? Launcher.open(g, args, workDir, app.i18n, true) : Launcher.open(g, args, workDir, app.i18n);
+                if (elevated) app.tracker.expectElevatedLaunch(g); // only after Windows accepted the launch: a declined UAC prompt registers nothing
                 app.diagnosticsService.recordLaunch(attempt);
                 app.logger.info("Launcher", "Launch requested: " + g.id() + " (" + attempt.method() + ")");
                 return true;
@@ -416,6 +420,24 @@ final class GameActions {
                 }
             });
         });
+    }
+
+    /** True when the user asked Windows to run this game as administrator (stored per game, off by default). */
+    boolean adminRequested(Game g) {
+        return "true".equals(app.library.setting("admin." + g.id(), ""));
+    }
+
+    /** Turns administrator launch on (after an explicit confirmation) or off for one manual game. */
+    private void toggleAdmin(Game g) {
+        if (adminRequested(g)) {
+            app.library.settingValue("admin." + g.id(), "");
+            app.message(app.i18n.t("actions.admin.disabled", g.name()));
+            return;
+        }
+        if (!confirm(GameOrbitDialog.Kind.WARNING, "warning", app.i18n.t("actions.admin.confirm.title"),
+                app.i18n.t("actions.admin.confirm.text", g.name()), app.i18n.t("actions.admin.confirm.button"), true)) return;
+        app.library.settingValue("admin." + g.id(), "true");
+        app.message(app.i18n.t("actions.admin.enabled", g.name()));
     }
 
     private void monitor(Game g) {

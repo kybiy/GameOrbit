@@ -308,3 +308,26 @@
 .deals-attribution { -fx-padding: 0 4 0 4; }
 .deals-attribution-link { -fx-text-fill: -orbit-accent; -fx-padding: 0; -fx-font-size: 12px; }
 .root.light .deals-attribution-link { -fx-text-fill: derive(-orbit-accent, -50%); }
+
+/* Graphics caches: striped like "other files" but in the vendor colour, so they read as caches. */
+.storage-seg-cache-nvidia { -fx-background-color: linear-gradient(from 0px 0px to 8px 8px, repeat, #4f8a00 0%, #4f8a00 50%, #65a300 50%, #65a300 100%); }
+.storage-seg-cache-microsoft { -fx-background-color: linear-gradient(from 0px 0px to 8px 8px, repeat, #0c6f8a 0%, #0c6f8a 50%, #1288a8 50%, #1288a8 100%); }
+.storage-seg-cache-steam { -fx-background-color: linear-gradient(from 0px 0px to 8px 8px, repeat, #34456f 0%, #34456f 50%, #46598a 50%, #46598a 100%); }
+.storage-seg-cache-amd { -fx-background-color: linear-gradient(from 0px 0px to 8px 8px, repeat, #a02c62 0%, #a02c62 50%, #bb3d78 50%, #bb3d78 100%); }
+.storage-seg-cache-intel { -fx-background-color: linear-gradient(from 0px 0px to 8px 8px, repeat, #3346b8 0%, #3346b8 50%, #4558cc 50%, #4558cc 100%); }
+.storage-cache-panel { -fx-padding: 0; }
+.storage-cache-box { -fx-padding: 8 4 4 4; }
+.storage-cache-row { -fx-padding: 4 2 4 2; }
+
+/* Storage page scroll container: transparent like the rest of the page, no border. */
+.storage-page-scroll { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.storage-page-scroll > .viewport { -fx-background-color: transparent; }
+
+/* Detailed analysis: one card per folder, and a thin size bar instead of the default boxed progress bar. */
+.storage-detail-card { -fx-background-color: -orbit-field; -fx-background-radius: 8; -fx-border-color: -orbit-line; -fx-border-radius: 8; -fx-border-width: 1; -fx-padding: 8 10 10 10; }
+.storage-size-bar { -fx-pref-height: 6; -fx-min-height: 6; -fx-max-height: 6; }
+.storage-size-bar > .track { -fx-background-color: -orbit-line; -fx-background-insets: 0; -fx-background-radius: 3; -fx-padding: 0; }
+.storage-size-bar > .bar { -fx-background-color: -orbit-accent; -fx-background-insets: 0; -fx-background-radius: 3; -fx-padding: 0; }
+.storage-detail-tree .tree-cell:filled { -fx-padding: 6 6 6 6; }
+/* Category chips inside the cards: lighter than the card so they read as chips in both themes. */
+.storage-detail-card .storage-chip-info { -fx-background-color: -orbit-panel; -fx-border-color: -orbit-line; -fx-border-width: 1; -fx-border-radius: 10; -fx-background-radius: 10; }
