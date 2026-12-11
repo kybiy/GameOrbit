@@ -304,9 +304,7 @@ final class StorageDetailPanel extends TitledPane {
         path.setMinWidth(0);
         boolean sized = l.kind() != StorageBreakdown.Kind.PENDING && l.kind() != StorageBreakdown.Kind.INACCESSIBLE;
         StorageMeasurement m = folders.get(StorageService.folderId(l.dir()));
-        // Allocated size (what the folder really occupies) and logical size are different numbers: both are shown when known.
-        String size = !sized ? "—" : m != null && m.hasSize() && m.logicalBytes() != m.diskBytes()
-                ? i18n.t("storage.detail.size.both", bytes(l.bytes()), bytes(m.logicalBytes())) : bytes(l.bytes());
+        String size = StorageSizeText.describe(i18n, l, m, sized);
         javafx.scene.control.ProgressBar bar = new javafx.scene.control.ProgressBar(sized && largest > 0 ? (double) l.bytes() / largest : 0);
         bar.setMaxWidth(Double.MAX_VALUE);
         bar.setPrefHeight(6);

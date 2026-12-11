@@ -329,3 +329,5 @@
 .storage-size-bar > .track { -fx-background-color: -orbit-line; -fx-background-insets: 0; -fx-background-radius: 3; -fx-padding: 0; }
 .storage-size-bar > .bar { -fx-background-color: -orbit-accent; -fx-background-insets: 0; -fx-background-radius: 3; -fx-padding: 0; }
 .storage-detail-tree .tree-cell:filled { -fx-padding: 6 6 6 6; }
+/* Category chips inside the cards: lighter than the card so they read as chips in both themes. */
+.storage-detail-card .storage-chip-info { -fx-background-color: -orbit-panel; -fx-border-color: -orbit-line; -fx-border-width: 1; -fx-border-radius: 10; -fx-background-radius: 10; }

@@ -58,7 +58,8 @@ public final class StorageBreakdown {
                 Kind kind = m != null && m.status() == StorageMeasurement.Status.INACCESSIBLE ? Kind.INACCESSIBLE : Kind.PENDING;
                 if (kind == Kind.INACCESSIBLE) inaccessible++;
                 else pending++;
-                lines.add(new Line(item.entry.category(), item.entry.label(), item.entry.dir(), 0, 0, kind, m == null ? null : m.measuredAt()));
+                // Never measured: no timestamp (the attempt that failed or has not run yet is not a measurement).
+                lines.add(new Line(item.entry.category(), item.entry.label(), item.entry.dir(), 0, 0, kind, null));
                 continue;
             }
             long measured = m.diskBytes();

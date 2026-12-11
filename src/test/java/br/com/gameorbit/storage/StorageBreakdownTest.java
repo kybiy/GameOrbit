@@ -109,6 +109,9 @@ class StorageBreakdownTest {
         assertEquals(StorageBreakdown.Kind.PENDING, byLabel.get("Downloads").kind());
         assertEquals(0, byLabel.get("ProgramData").bytes(), "unknown is not shown as a size");
         assertEquals(1, r.inaccessible());
+        assertNull(byLabel.get("ProgramData").measuredAt(), "never measured: no timestamp");
+        assertNull(byLabel.get("Downloads").measuredAt(), "pending: no timestamp");
+        assertNotNull(byLabel.get("Windows").measuredAt());
         assertEquals(1, r.pending());
         assertTrue(r.estimate());
         assertEquals(570 * GIB, r.unclassifiedBytes(), "what is not measured stays unclassified");
