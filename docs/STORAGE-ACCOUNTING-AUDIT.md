@@ -41,3 +41,10 @@ A partial walk is written *at least*. (`StorageSizeText`, `StorageSizeTextTest`.
 - Real validation on this computer: NVIDIA, DirectX and Steam caches (logical size and file counts equal an independent PowerShell
   count; allocation equals Windows' own `GetCompressedFileSize`). AMD and Intel use synthetic folders only. WizTree was not
   available for a comparison.
+
+## Disclosure of the hard-link overcount
+Because each folder is walked independently, a file hard-linked from two measured folders (typical of Windows system
+folders such as WinSxS) is counted in both. This can only make sums larger than reality, never smaller. The Detailed
+analysis page states it permanently ("sums can be overcounted and are not exact totals"), every card that is partial says
+"at least", and the unclassified remainder is clamped at zero with the *overflow* notice when measured parts exceed the
+space Windows reports as used. No total on that page is presented as an exact figure.
