@@ -63,6 +63,9 @@ jobs:
       BETA3_TAG: v0.1.0-beta.3
       BETA3_ASSET: GameOrbit-0.1.0-beta.3-win-x64.exe
       BETA3_SHA256: 04b030366ac38c6234434d05a617cd07a3cfdd0ca8a2233e0e0c615ad7a45c05
+      BETA4_TAG: v0.1.0-beta.4
+      BETA4_ASSET: GameOrbit-0.1.0-beta.4-win-x64.exe
+      BETA4_SHA256: 59157712d7992092f553f0f415ead3afbafa03e84c93cae5f9190a79b94ed76f
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,6 +118,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "download failed" }
           $hash = (Get-FileHash "beta3\$env:BETA3_ASSET" -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $env:BETA3_SHA256) { throw "Beta 3 installer SHA-256 mismatch: $hash" }
+
+      - name: Download the official Beta 4 installer and check its SHA-256
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:BETA4_TAG --repo "${{ github.repository }}" --pattern $env:BETA4_ASSET --dir beta4
+          if ($LASTEXITCODE -ne 0) { throw "download failed" }
+          $hash = (Get-FileHash "beta4\$env:BETA4_ASSET" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:BETA4_SHA256) { throw "Beta 4 installer SHA-256 mismatch: $hash" }
 
       - name: Versions under test
         id: v
@@ -189,6 +202,8 @@ jobs:
             -PreviousInstaller "beta3\$env:BETA3_ASSET" `
             -PreviousVersion 0.1.203 `
             -PreviousName "Beta 3" `
+            -Beta4Installer "beta4\$env:BETA4_ASSET" `
+            -Beta4Version 0.1.204 `
             -OutDir lifecycle-out
 
       - name: Upload installer logs and summary

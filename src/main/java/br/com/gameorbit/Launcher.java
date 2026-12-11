@@ -24,6 +24,8 @@ public final class Launcher {
 
     public enum LaunchKind {
         LOCAL_EXECUTABLE,
+        /** A local executable started through the Windows elevation prompt (UAC), only for a game the user marked. */
+        LOCAL_EXECUTABLE_ELEVATED,
         CUSTOM_PROTOCOL,
         WINDOWS_SHORTCUT,
         WEB_URL
@@ -102,6 +104,11 @@ public final class Launcher {
         int shellExecute(String verb, String target, String workingDirectory) throws IOException;
         void desktopOpen(Path file) throws IOException;
         void browse(URI uri) throws IOException;
+
+        /** Starts the program through the UAC prompt; executors that cannot elevate fail instead of starting it normally. */
+        default ElevatedLaunch.Result startElevated(List<String> command, Path workingDirectory) throws IOException {
+            throw new IOException("elevation is not supported by this executor");
+        }
     }
 
     private static final SystemProbe DEFAULT_PROBE = new SystemProbe() {
@@ -152,6 +159,11 @@ public final class Launcher {
             }
             Desktop.getDesktop().browse(uri);
         }
+
+        @Override
+        public ElevatedLaunch.Result startElevated(List<String> command, Path workingDirectory) {
+            return ElevatedLaunch.SHELL.run(ElevatedLaunch.request(command, workingDirectory));
+        }
     };
 
     private Launcher() {}
@@ -168,11 +180,35 @@ public final class Launcher {
         return open(game, arguments, workingDirectory, i18n, DEFAULT_PROBE, DEFAULT_EXECUTOR);
     }
 
+    /**
+     * Opens the game and, when {@code elevated}, asks Windows to run its executable as administrator. Elevation
+     * applies only to a plain local executable the user marked; launcher URIs and shortcuts are never elevated.
+     */
+    public static LaunchAttempt open(Game game, String arguments, String workingDirectory, LocalizationService i18n,
+                                     boolean elevated) throws IOException {
+        return open(game, arguments, workingDirectory, i18n, DEFAULT_PROBE, DEFAULT_EXECUTOR, elevated);
+    }
+
     static LaunchAttempt open(Game game, String arguments, String workingDirectory,
                               LocalizationService i18n, SystemProbe probe, Executor executor) throws IOException {
+        return open(game, arguments, workingDirectory, i18n, probe, executor, false);
+    }
+
+    static LaunchAttempt open(Game game, String arguments, String workingDirectory,
+                              LocalizationService i18n, SystemProbe probe, Executor executor, boolean elevated) throws IOException {
         LocalizationService loc = i18n == null ? DEFAULT_I18N : i18n;
         LaunchPlan plan = plan(game, arguments, workingDirectory, loc, probe);
+        if (elevated) plan = elevate(plan, game, loc);
         return execute(plan, loc, probe, executor);
+    }
+
+    private static LaunchPlan elevate(LaunchPlan plan, Game game, LocalizationService loc) throws LaunchException {
+        if (plan.kind() != LaunchKind.LOCAL_EXECUTABLE) {
+            String msg = loc.t("launcher.err.elevateUnsupported");
+            throw new LaunchException(msg, failedAttempt(game, plan.kind(), plan.method(), plan.executable() == null ? "" : plan.executable().toString(), 0, msg));
+        }
+        return new LaunchPlan(plan.gameId(), plan.gameName(), plan.platform(), LaunchKind.LOCAL_EXECUTABLE_ELEVATED,
+                "ShellExecuteEx (runas)", plan.executable(), plan.command(), plan.workingDirectory(), plan.uri());
     }
 
     public static LaunchPlan plan(Game game, String arguments, String workingDirectory, LocalizationService i18n) throws IOException {
@@ -217,6 +253,18 @@ public final class Launcher {
         try {
             switch (plan.kind()) {
                 case LOCAL_EXECUTABLE -> executor.startProcess(plan.command(), plan.workingDirectory());
+                case LOCAL_EXECUTABLE_ELEVATED -> {
+                    ElevatedLaunch.Result result = executor.startElevated(plan.command(), plan.workingDirectory());
+                    if (result.status() != ElevatedLaunch.Status.STARTED) {
+                        String msg = result.status() == ElevatedLaunch.Status.CANCELLED
+                                ? loc.t("launcher.err.uacCancelled")
+                                : loc.t("launcher.err.elevateFailed", result.code(), describeShellExecuteError(result.code(), loc));
+                        throw new LaunchException(msg, new LaunchAttempt(
+                                Instant.now(), plan.gameId(), plan.gameName(), plan.platform(),
+                                plan.kind(), plan.method(), exeStr, false, result.code(), msg
+                        ));
+                    }
+                }
                 case CUSTOM_PROTOCOL -> {
                     String workDir = plan.workingDirectory() == null ? null : plan.workingDirectory().toString();
                     int code = executor.shellExecute("open", plan.uri(), workDir);

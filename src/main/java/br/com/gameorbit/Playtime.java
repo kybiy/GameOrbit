@@ -116,6 +116,23 @@ public final class Playtime {
     public int consecutiveScanFailures() { return consecutiveScanFailures; }
 
     /** Process matched in the previous successful scan, for continuity when its path is briefly unreadable. */
+    /** True when a name-only process is the one GameOrbit launched as administrator (and uses up that claim). */
+    private boolean verifyElevated(Game game, ObservedProcess proc, List<ObservedProcess> all) {
+        ElevatedClaim c = elevatedClaims.get(game.id());
+        if (c == null) return false;
+        if (clock.millis() > c.untilMillis()) {
+            elevatedClaims.remove(game.id());
+            return false;
+        }
+        String name = normalize(proc.executableName());
+        if (!name.equals(c.exeName()) || c.baseline().contains(proc.pid())) return false;
+        long sameName = all.stream().filter(p -> p.executablePath().isBlank() && normalize(p.executableName()).equals(name)
+                && !c.baseline().contains(p.pid())).count();
+        if (sameName != 1) return false; // ambiguous: more than one new process with that name
+        elevatedClaims.remove(game.id());
+        return true;
+    }
+
     private record PriorMatch(String gameId, String exeName, Optional<Instant> start) {
         boolean sameProcess(ObservedProcess p) {
             if (!exeName.equals(normalize(p.executableName()))) return false;
@@ -132,6 +149,32 @@ public final class Playtime {
     private volatile int lastProcessesScanned;
     private volatile int lastAccessErrors;
     private volatile int lastRecoveredRestricted;
+    private volatile int lastUnverified;
+
+    /** Processes whose name matched a game but whose identity could not be verified in the last scan (time not counted). */
+    public int lastUnverified() {
+        return lastUnverified;
+    }
+
+    /**
+     * A game GameOrbit has just started as administrator. Windows may hide such a process's path from a normal
+     * program, so a name-only process is credited to a game only when it is this one: the game is the claimed one,
+     * the PID was not running when it was launched, the claim is recent, and exactly one such process appears.
+     * The claim is used up by the first match; afterwards only the very same process (PID, name and start)
+     * continues the session, so a reused PID is never credited.
+     */
+    private record ElevatedClaim(String gameId, String exeName, long untilMillis, Set<Long> baseline) {}
+
+    public static final java.time.Duration ELEVATED_CLAIM_WINDOW = java.time.Duration.ofSeconds(120);
+    private final Map<String, ElevatedClaim> elevatedClaims = new HashMap<>();
+    private Map<String, Set<Long>> lastPidsByName = Map.of();
+
+    public synchronized void expectElevatedLaunch(Game game) {
+        if (game == null || game.executable() == null || game.executable().isBlank()) return;
+        String name = normalize(extractFileName(game.executable()));
+        elevatedClaims.put(game.id(), new ElevatedClaim(game.id(), name,
+                clock.millis() + ELEVATED_CLAIM_WINDOW.toMillis(), Set.copyOf(lastPidsByName.getOrDefault(name, Set.of()))));
+    }
     private volatile Instant lastPollAt;
     private volatile Set<String> activeLauncherPlatforms = Set.of();
     private final RobloxActivity robloxActivity = RobloxActivity.system();
@@ -252,6 +295,7 @@ public final class Playtime {
         List<ProcessInspection> inspections = new ArrayList<>();
         Set<String> seenIgnoredNames = new HashSet<>();
         List<String> conflictsDetected = new ArrayList<>();
+        int unverified = 0;
 
         for (ObservedProcess proc : procs) {
             String pathOrName = !proc.executablePath().isBlank() ? proc.executablePath() : proc.executableName();
@@ -261,6 +305,7 @@ public final class Playtime {
             }
 
             MatchOutcome outcome = evaluateProcess(candidates(proc), proc);
+            boolean continued = false;
             if (outcome.matched() == null && proc.executablePath().isBlank()) {
                 // Uncertain sample (path temporarily unreadable): keep the previous association only
                 // for the very same process — same PID, executable name and creation time.
@@ -269,7 +314,23 @@ public final class Playtime {
                 if (priorGame != null && prior.sameProcess(proc)) {
                     outcome = new MatchOutcome(priorGame, List.of(),
                             "Continued: same process as the previous scan (path temporarily unavailable)", null, null);
+                    continued = true;
                 }
+            }
+            if (!continued && outcome.matched() != null && proc.executablePath().isBlank()) {
+                PriorMatch pm = priorMatches.get(proc.pid());
+                if (pm != null && pm.gameId().equals(outcome.matched().id()) && pm.sameProcess(proc)) continued = true; // the very same process as the last scan
+            }
+            // Strict identity applies to manual games (the only ones that can be started as administrator by GameOrbit). Games managed
+            // by a launcher (Steam, Epic, Riot...) keep the Beta 4 behaviour: a unique name match is credited even when Windows
+            // hides the path (for example behind anti-cheat protection), so ordinary playtime is never lost.
+            if (outcome.matched() != null && outcome.matched().manual() && proc.executablePath().isBlank() && !continued
+                    && !verifyElevated(outcome.matched(), proc, procs)) {
+                unverified++;
+                if (inspections.size() < 40) inspections.add(new ProcessInspection(proc.pid(), proc.executableName(), proc.executablePath(),
+                        proc.resolutionSource(), "UNVERIFIED", outcome.matched().id(), outcome.matched().name(),
+                        "Executable name matches, but Windows hides this process's path and GameOrbit did not start it as administrator: playtime is not counted"));
+                continue;
             }
             if (outcome.matched() != null && outcome.matched().robloxPlayer() && !robloxGate.test(proc)) {
                 inspections.add(new ProcessInspection(proc.pid(), proc.executableName(), proc.executablePath(),
@@ -348,6 +409,10 @@ public final class Playtime {
             }
         });
         identities = currentIdentities;
+        lastUnverified = unverified;
+        Map<String, Set<Long>> byName = new HashMap<>();
+        for (ObservedProcess p : procs) byName.computeIfAbsent(normalize(p.executableName()), k -> new HashSet<>()).add(p.pid());
+        lastPidsByName = byName;
         Map<Long, PriorMatch> nextPrior = new HashMap<>();
         for (ObservedProcess proc : procs) {
             for (var entry : pids.entrySet()) {

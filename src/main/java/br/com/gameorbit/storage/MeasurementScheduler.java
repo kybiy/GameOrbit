@@ -102,6 +102,25 @@ public final class MeasurementScheduler implements AutoCloseable {
         }
     }
 
+    /** Drops the queued jobs whose key matches and cancels the running ones (their results are discarded). */
+    public synchronized int cancelMatching(java.util.function.Predicate<String> keys) {
+        int n = 0;
+        for (Iterator<Pending> it = queue.iterator(); it.hasNext(); ) {
+            if (keys.test(it.next().key)) {
+                it.remove();
+                n++;
+            }
+        }
+        for (Map.Entry<String, Running> e : running.entrySet()) {
+            if (keys.test(e.getKey())) {
+                e.getValue().requeue = false;
+                e.getValue().cancel.set(true);
+                n++;
+            }
+        }
+        return n;
+    }
+
     public synchronized boolean busy() {
         return !running.isEmpty() || !queue.isEmpty();
     }

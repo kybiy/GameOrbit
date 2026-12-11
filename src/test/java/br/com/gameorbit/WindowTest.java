@@ -1246,6 +1246,482 @@ final class WindowTest {
         }
     }
 
+    /** Beta 5: local game review dialog on synthetic installations (nothing real is scanned). */
+    @Test
+    void localGamesDialogLetsTheUserAcceptCorrectAndRejectSuggestions() throws Exception {
+        Path games = Files.createDirectories(dir.resolve("Games"));
+        java.util.function.BiFunction<Path, Integer, Path> pe = (file, sub) -> {
+            try {
+                Files.createDirectories(file.getParent());
+                java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(0x300).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                b.put(0, (byte) 'M').put(1, (byte) 'Z');
+                b.putInt(0x3C, 0x80);
+                b.put(0x80, (byte) 'P').put(0x81, (byte) 'E');
+                b.putShort(0x80 + 4 + 20 + 68, (short) (int) sub);
+                Files.write(file, b.array());
+                return file;
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        };
+        Path sure = pe.apply(games.resolve("Sure Game/SureGame.exe"), 2);
+        Files.writeString(games.resolve("Sure Game/UnityPlayer.dll"), "x");
+        Files.createDirectories(games.resolve("Sure Game/SureGame_Data/Managed"));
+        Path maybe = pe.apply(games.resolve("Maybe Game/MaybeGame/Binaries/Win64/MaybeGame-Win64-Shipping.exe"), 2);
+        Files.createDirectories(games.resolve("Maybe Game/MaybeGame/Content/Paks"));
+        Files.writeString(games.resolve("Maybe Game/MaybeGame/Content/Paks/p.pak"), "x");
+        var sources = new br.com.gameorbit.localgames.LocalGameSources() {
+            @Override public List<ShortcutRef> shortcuts() { return List.of(new ShortcutRef(dir.resolve("Sure.lnk"), sure, false, false)); }
+            @Override public List<UninstallEntry> uninstallEntries() { return List.of(new UninstallEntry("Sure Game", "Studio", games.resolve("Sure Game"), sure)); }
+            @Override public List<Path> gameFolders() { return List.of(games); }
+        };
+        br.com.gameorbit.localgames.ExecutableMetadata.Reader meta = exe -> exe.equals(sure)
+                ? new br.com.gameorbit.localgames.ExecutableMetadata("Sure Game", "Studio", "Sure Game", "SureGame.exe")
+                : br.com.gameorbit.localgames.ExecutableMetadata.EMPTY;
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        var service = new br.com.gameorbit.localgames.LocalGameService(lib, sources, meta,
+                new br.com.gameorbit.localgames.LocalGameDetector.Config(3000, 400, List.of()));
+        window.localGamesFactory = () -> service;
+        try {
+            fx(() -> { window.stage.show(); return null; });
+            LocalGamesDialog ui = fx(() -> new LocalGamesDialog(window, window.localGames()));
+            var dialog = fx(ui::show);
+            assertTrue(waitFor(() -> fx(() -> ui.rowsForTest().size() == 2)), "two suggestions");
+            fx(() -> {
+                var pane = dialog.getDialogPane();
+                pane.applyCss();
+                pane.layout();
+                var texts = pane.lookupAll(".label").stream().map(n -> ((Label) n).getText()).toList();
+                assertTrue(texts.contains("Alta confiança"), texts.toString());
+                assertTrue(texts.contains("Precisa da sua confirmação"), texts.toString());
+                assertTrue(texts.stream().anyMatch(t -> t.startsWith("Por quê:") && t.contains("Unity")), texts.toString());
+                assertEquals(0, lib.snapshot().size(), "nothing is added until the user confirms");
+                snapshot(dialog.getDialogPane().getScene(), "local-games-dialog-suggestions-pt");
+                var rows = ui.rowsForTest();
+                assertTrue(rows.get(0).pick().isSelected(), "the high-confidence one is pre-selected");
+                assertFalse(rows.get(1).pick().isSelected(), "the ambiguous one is not");
+                rows.get(0).name().setText("Meu Jogo Certo");
+                rows.get(1).pick().setSelected(true);
+                return null;
+            });
+            fx(() -> {
+                var buttons = dialog.getDialogPane().lookupAll(".button").stream().filter(n -> n instanceof Button).map(n -> (Button) n).toList();
+                // Add only the first row: unselect the second, add; then reject the second.
+                ui.rowsForTest().get(1).pick().setSelected(false);
+                buttons.stream().filter(b -> b.getText().equals("Adicionar selecionados")).findFirst().orElseThrow().fire();
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> lib.snapshot().size() == 1)));
+            Game added = lib.snapshot().get(0);
+            assertEquals("Meu Jogo Certo", added.name());
+            assertEquals("Local", added.platform());
+            assertEquals(sure.toString(), added.executable());
+            fx(() -> {
+                ui.rowsForTest().get(0).pick().setSelected(true);
+                dialog.getDialogPane().lookupAll(".button").stream().filter(n -> n instanceof Button b && b.getText().equals("Rejeitar selecionados"))
+                        .findFirst().map(n -> (Button) n).orElseThrow().fire();
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> ui.rowsForTest().isEmpty())));
+            assertTrue(lib.setting("local.rejected", "").toLowerCase().contains("maybegame-win64-shipping.exe"), "rejection remembered");
+            fx(() -> {
+                snapshot(dialog.getDialogPane().getScene(), "local-games-dialog-pt");
+                dialog.close();
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
+    /** Beta 5 manual-validation bug: with the analysis sections expanded the page was clipped and could not be scrolled. */
+    @Test
+    void storagePageScrollsToTheBottomWithEverySectionExpanded() throws Exception {
+        scrollScenario(LanguagePreference.PT_BR, false);
+        scrollScenario(LanguagePreference.EN_US, true);
+        scrollScenario(LanguagePreference.EN_US, false);
+        scrollScenario(LanguagePreference.PT_BR, true);
+    }
+
+    private void scrollScenario(LanguagePreference language, boolean light) throws Exception {
+        Path base = Files.createDirectories(dir.resolve("scroll-" + language.code() + (light ? "-light" : "-dark")));
+        Path fakeRoot = Files.createDirectories(base.resolve("FakeDrive"));
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(fakeRoot); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return fakeRoot; }
+            @Override public StoreInfo store(Path r) { return new StoreInfo("Fake", "NTFS", 100L << 20, 40L << 20, 4096); }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) { return br.com.gameorbit.storage.StorageVolume.Media.SSD; }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) { return br.com.gameorbit.storage.StorageVolume.Bus.NVME; }
+        };
+        var caches = new ArrayList<br.com.gameorbit.storage.GraphicsCache>();
+        var entries = new ArrayList<br.com.gameorbit.storage.BreakdownLocator.Entry>();
+        for (int i = 0; i < 12; i++) {
+            Path c = Files.createDirectories(fakeRoot.resolve("caches/c" + i));
+            Files.write(c.resolve("x.bin"), new byte[1000 + i]);
+            caches.add(br.com.gameorbit.storage.GraphicsCache.of(br.com.gameorbit.storage.GraphicsCache.Vendor.STEAM, "" + (100 + i), c.toRealPath(), "" + (100 + i)));
+            Path d = Files.createDirectories(fakeRoot.resolve("known/k" + i));
+            Files.write(d.resolve("y.bin"), new byte[2000 + i]);
+            entries.add(new br.com.gameorbit.storage.BreakdownLocator.Entry(br.com.gameorbit.storage.BreakdownCategory.DOCUMENTS, "Folder " + i, d.toRealPath()));
+        }
+        Library lib = new Library(base.resolve("library.properties"));
+        lib.settingValue("language", language.code());
+        lib.settingValue("light", Boolean.toString(light));
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, base));
+        window.storageFactory = d -> {
+            var vs = new br.com.gameorbit.storage.VolumeService(probe);
+            var s = new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                    new br.com.gameorbit.storage.ManifestSizes(base.resolve("Epic")), br.com.gameorbit.storage.DirectorySizer::nio,
+                    br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+            s.cacheSource(() -> caches);
+            s.breakdownSource(() -> entries);
+            return s;
+        };
+        try {
+            fx(() -> {
+                window.stage.setWidth(window.stage.getMinWidth());
+                window.stage.setHeight(window.stage.getMinHeight());
+                window.stage.show();
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> window.storage().cacheMeasurements().size() == 12 && !window.storage().busy())));
+            fx(() -> {
+                for (String css : List.of(".storage-cache-panel", ".storage-detail-panel")) ((TitledPane) window.root.lookup(css)).setExpanded(true);
+                ((StorageView) window.root.lookup(".storage-page")).render();
+                window.root.applyCss();
+                window.root.layout();
+                return null;
+            });
+            ScrollPane page = fx(() -> (ScrollPane) window.root.lookup(".storage-page-scroll"));
+            assertNotNull(page, "the Storage page must be scrollable: its content is taller than the window");
+            fx(() -> {
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(ScrollPane.ScrollBarPolicy.NEVER, page.getHbarPolicy(), "no horizontal overflow");
+                double content = page.getContent().getLayoutBounds().getHeight(), viewport = page.getViewportBounds().getHeight();
+                assertTrue(content > viewport + 50, "with everything expanded the page is taller than the window: " + content + " vs " + viewport);
+                assertTrue(page.getContent().getLayoutBounds().getWidth() <= page.getViewportBounds().getWidth() + 1, "content never wider than the viewport");
+                // Page Down moves by about a viewport, End reaches the bottom.
+                page.setVvalue(0);
+                page.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.PAGE_DOWN, false, false, false, false));
+                assertTrue(page.getVvalue() > 0.05, "Page Down scrolls: " + page.getVvalue() + " content=" + content + " viewport=" + viewport + " children=" + ((javafx.scene.layout.VBox) page.getContent()).getChildren().stream().map(n -> n.getClass().getSimpleName() + ":" + (int) n.getLayoutBounds().getHeight()).toList());
+                page.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.END, false, false, false, false));
+                assertEquals(1.0, page.getVvalue(), 1e-6);
+                window.root.layout();
+                // The bottom of the page (the installed games panel) is inside the viewport.
+                var panel = window.root.lookup(".storage-list").getParent();
+                var b = panel.localToScene(panel.getBoundsInLocal());
+                var v = page.localToScene(page.getBoundsInLocal());
+                assertTrue(b.getMaxY() <= v.getMaxY() + 2, "bottom of the games list is reachable: " + b + " in " + v);
+                // Mouse wheel over the page content scrolls it.
+                page.setVvalue(0);
+                var tree = window.root.lookup(".storage-detail-panel");
+                tree.fireEvent(new javafx.scene.input.ScrollEvent(javafx.scene.input.ScrollEvent.SCROLL, 5, 5, 5, 5, false, false, false, false, true, false,
+                        0, -300, 0, -300, javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE, 0, javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
+                assertTrue(page.getVvalue() > 0, "wheel scrolls the page: " + page.getVvalue());
+                snapshot(window.stage.getScene(), "storage-scroll-bottom-" + language.code() + (light ? "-light" : "-dark"));
+                return null;
+            });
+            // Real OS input (JavaFX Robot): the wheel goes through hit testing exactly like a person's mouse, over the
+            // cache rows first and then over whatever is under the pointer as the page moves (including the games list).
+            fx(() -> {
+                page.setVvalue(0);
+                window.stage.toFront();
+                window.stage.requestFocus();
+                window.root.layout();
+                var vb = page.localToScreen(page.getBoundsInLocal());
+                new javafx.scene.robot.Robot().mouseMove(vb.getMinX() + vb.getWidth() * 0.45, vb.getMinY() + vb.getHeight() * 0.5);
+                return null;
+            });
+            int notches = 0;
+            double firstStep = -1;
+            while (notches < 60 && fx(() -> page.getVvalue()) < 0.999) {
+                fx(() -> { new javafx.scene.robot.Robot().mouseWheel(1); return null; });
+                notches++;
+                Thread.sleep(40);
+                if (notches == 1) {
+                    Thread.sleep(150);
+                    firstStep = fx(() -> page.getVvalue() * (page.getContent().getLayoutBounds().getHeight() - page.getViewportBounds().getHeight()));
+                }
+            }
+            double reached = fx(() -> page.getVvalue());
+            assertTrue(firstStep >= 60, "one real wheel notch moves the page at least 60 px (was " + firstStep + ")");
+            assertEquals(1.0, reached, 1e-3, "real wheel input reaches the bottom of the page within 60 notches (" + notches + " used; content=" + fx(() -> page.getContent().getLayoutBounds().getHeight()) + " viewport=" + fx(() -> page.getViewportBounds().getHeight()) + " first step=" + firstStep + ")");
+            fx(() -> {
+                window.root.layout();
+                var panel = window.root.lookup(".storage-list").getParent();
+                assertTrue(panel.localToScene(panel.getBoundsInLocal()).getMaxY() <= page.localToScene(page.getBoundsInLocal()).getMaxY() + 2,
+                        "the games list is visible at the bottom after real wheel input");
+                return null;
+            });
+            // Real keyboard: a click on the page background gives the page the focus; End, Home and Page Down scroll it.
+            fx(() -> {
+                page.setVvalue(0);
+                window.root.layout();
+                var title = window.root.lookup(".storage-page .page-title");
+                var b = title.localToScreen(title.getBoundsInLocal());
+                var robot = new javafx.scene.robot.Robot();
+                robot.mouseMove(b.getMaxX() + 40, b.getCenterY());
+                robot.mouseClick(javafx.scene.input.MouseButton.PRIMARY);
+                return null;
+            });
+            Thread.sleep(150);
+            fx(() -> { new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.END); return null; });
+            Thread.sleep(150);
+            assertEquals(1.0, fx(() -> page.getVvalue()), 1e-3, "End reaches the bottom");
+            fx(() -> { new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.HOME); return null; });
+            Thread.sleep(150);
+            assertEquals(0.0, fx(() -> page.getVvalue()), 1e-3, "Home returns to the top");
+            fx(() -> { new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.PAGE_DOWN); return null; });
+            Thread.sleep(150);
+            assertTrue(fx(() -> page.getVvalue()) > 0.05, "Page Down scrolls");
+            // With the focus on a closed combo box (the sort order), the page keys still scroll the page.
+            fx(() -> {
+                page.setVvalue(0);
+                window.root.lookup(".storage-detail-panel").lookupAll(".combo-box").stream().findFirst().orElseThrow().requestFocus();
+                new javafx.scene.robot.Robot().keyType(javafx.scene.input.KeyCode.END);
+                return null;
+            });
+            Thread.sleep(150);
+            assertEquals(1.0, fx(() -> page.getVvalue()), 1e-3, "End from a closed combo box scrolls the page");
+            // A measurement finishing while the user is scrolled down must not jump back to the top.
+            fx(() -> {
+                page.setVvalue(0.6);
+                window.root.layout();
+                return null;
+            });
+            double before = fx(() -> page.getVvalue() * (page.getContent().getLayoutBounds().getHeight() - page.getViewportBounds().getHeight()));
+            fx(() -> { window.storage().refreshCaches(true); return null; });
+            assertTrue(waitFor(() -> fx(() -> !window.storage().busy())));
+            fx(() -> { ((StorageView) window.root.lookup(".storage-page")).render(); window.root.layout(); return null; });
+            Thread.sleep(300);
+            double after = fx(() -> { window.root.layout(); return page.getVvalue() * (page.getContent().getLayoutBounds().getHeight() - page.getViewportBounds().getHeight()); });
+            assertEquals(before, after, 4.0, "scroll position (px) kept when results arrive");
+            // Maximized / larger window: still scrollable or fully shown, never clipped.
+            fx(() -> { window.stage.setWidth(1400); window.stage.setHeight(900); window.root.applyCss(); window.root.layout(); return null; });
+            fx(() -> {
+                double content = page.getContent().getLayoutBounds().getHeight(), viewport = page.getViewportBounds().getHeight();
+                page.setVvalue(1);
+                var panel = window.root.lookup(".storage-list").getParent();
+                assertTrue(panel.localToScene(panel.getBoundsInLocal()).getMaxY() <= page.localToScene(page.getBoundsInLocal()).getMaxY() + 2, "bottom reachable at 1400x900 (" + content + "/" + viewport + ")");
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
+    /** Beta 5: detailed analysis on a fake drive root (a temporary folder), so no real folder is measured. */
+    @Test
+    void detailedAnalysisMeasuresOnDemandAndListsLargestFolders() throws Exception {
+        Path fakeRoot = Files.createDirectories(dir.resolve("FakeDrive")).toRealPath(); // real path: CI temp folders can be 8.3 short names
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(fakeRoot); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return fakeRoot; }
+            @Override public StoreInfo store(Path r) { return new StoreInfo("Fake", "NTFS", 100L << 20, 40L << 20, 4096); }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) { return br.com.gameorbit.storage.StorageVolume.Media.SSD; }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) { return br.com.gameorbit.storage.StorageVolume.Bus.NVME; }
+        };
+        Path downloads = Files.createDirectories(fakeRoot.resolve("Users/me/Downloads"));
+        Files.write(downloads.resolve("big.iso"), new byte[3_000_000]);
+        Path temp = Files.createDirectories(fakeRoot.resolve("Users/me/Temp"));
+        Files.write(temp.resolve("t.tmp"), new byte[500_000]);
+        Path misc = Files.createDirectories(fakeRoot.resolve("Other/deep/er"));
+        Files.write(misc.resolve("m.bin"), new byte[200_000]);
+        List<br.com.gameorbit.storage.BreakdownLocator.Entry> entries = List.of(
+                new br.com.gameorbit.storage.BreakdownLocator.Entry(br.com.gameorbit.storage.BreakdownCategory.DOWNLOADS, "Downloads", downloads.toRealPath()),
+                new br.com.gameorbit.storage.BreakdownLocator.Entry(br.com.gameorbit.storage.BreakdownCategory.TEMPORARY, "Temp", temp.toRealPath()));
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        window.storageFactory = d -> {
+            var vs = new br.com.gameorbit.storage.VolumeService(probe);
+            var s = new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                    new br.com.gameorbit.storage.ManifestSizes(dir.resolve("Epic")), br.com.gameorbit.storage.DirectorySizer::nio,
+                    br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+            s.breakdownSource(() -> entries);
+            return s;
+        };
+        try {
+            fx(() -> {
+                window.stage.setWidth(window.stage.getMinWidth());
+                window.stage.setHeight(window.stage.getMinHeight());
+                window.stage.show();
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> !window.storage().volumes().isEmpty())));
+            assertEquals(0, window.storage().folderMeasurements().size(), "nothing is measured until the user asks");
+            TitledPane panel = fx(() -> (TitledPane) window.root.lookup(".storage-detail-panel"));
+            fx(() -> { panel.setExpanded(true); return null; });
+            Button analyze = fx(() -> (Button) panel.getContent().lookupAll(".button").stream()
+                    .filter(n -> n instanceof Button b && b.getText().equals("Analisar categorias")).findFirst().orElseThrow());
+            fx(() -> { analyze.fire(); return null; });
+            assertTrue(waitFor(() -> fx(() -> {
+                window.storage().awaitIdle(1, TimeUnit.MILLISECONDS);
+                ((StorageView) window.root.getCenter()).render();
+                return !window.storage().busy() && window.storage().folderMeasurements().values().stream()
+                        .filter(br.com.gameorbit.storage.StorageMeasurement::hasSize).count() == 2;
+            })), "both known folders measured");
+            fx(() -> {
+                ((StorageView) window.root.lookup(".storage-page")).render();
+                window.root.applyCss();
+                window.root.layout();
+                var rows = window.root.lookupAll(".storage-detail-card").stream()
+                        .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".label").stream()).map(n -> ((Label) n).getText()).toList();
+                assertTrue(rows.contains("Downloads"), rows.toString());
+                assertTrue(rows.contains("Temp"), rows.toString());
+                assertTrue(rows.contains("Downloads"), "category chip");
+                assertTrue(rows.contains("Espaço não classificado"), "the remainder is always shown: " + rows);
+                // Every folder is one self-contained card: header, path, numbers and size bar in the same container, cards apart.
+                java.util.function.Supplier<java.util.Map<String, String>> pairing = () -> {
+                    var map = new java.util.LinkedHashMap<String, String>();
+                    var cards = new ArrayList<javafx.scene.layout.VBox>();
+                    for (var n : window.root.lookupAll(".storage-detail-card")) cards.add((javafx.scene.layout.VBox) n);
+                    javafx.geometry.Bounds previous = null;
+                    for (var card : cards) {
+                        var kids = card.getChildren();
+                        assertTrue(kids.get(0) instanceof javafx.scene.layout.HBox, "header first");
+                        assertTrue(kids.size() == 4 ? kids.get(3) instanceof ProgressBar : kids.size() == 3, "the size bar closes the card");
+                        String name = ((Label) ((javafx.scene.layout.HBox) kids.get(0)).getChildren().get(1)).getText();
+                        String path = ((Label) kids.get(1)).getText();
+                        map.put(name, path);
+                        var cb = card.localToScene(card.getBoundsInLocal());
+                        for (var k : kids) assertTrue(cb.contains(k.localToScene(k.getBoundsInLocal())) || k.getBoundsInLocal().getHeight() == 0, "card contains its own content: " + name);
+                        if (previous != null) assertTrue(cb.getMinY() >= previous.getMaxY() + 6, "cards do not touch or overlap: " + name);
+                        previous = cb;
+                    }
+                    return map;
+                };
+                var pairs = pairing.get();
+                assertEquals(3, pairs.size(), pairs.toString());
+                assertTrue(pairs.get("Downloads").endsWith("Downloads") && pairs.get("Temp").endsWith("Temp"), "each name sits with its own path: " + pairs);
+                var order = (java.util.function.Supplier<List<String>>) () -> window.root.lookupAll(".storage-detail-card").stream()
+                        .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".storage-row-name").stream()).map(n -> ((Label) n).getText())
+                        .filter(t -> t.equals("Downloads") || t.equals("Temp")).toList();
+                assertEquals(List.of("Downloads", "Temp"), order.get(), "default: largest first");
+                @SuppressWarnings("unchecked")
+                ComboBox<Object> sortBox = (ComboBox<Object>) window.root.lookup(".storage-detail-panel").lookupAll(".combo-box").stream().findFirst().orElseThrow();
+                sortBox.setValue(sortBox.getItems().get(2)); // category: "Arquivos temporários" sorts before "Downloads"
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(List.of("Temp", "Downloads"), order.get(), "sorted by category");
+                sortBox.setValue(sortBox.getItems().get(0));
+                window.root.layout();
+                assertEquals(List.of("Downloads", "Temp"), order.get(), "back to size");
+                assertEquals(pairs, pairing.get(), "re-sorting keeps every header with its own path");
+                assertTrue(rows.stream().anyMatch(t -> t.contains("MiB · Medido · ") && t.contains("% da unidade") && t.contains("· Medido ")),
+                        "size, kind of number, share of the drive and age are all shown on one wrapping line: " + rows);
+                return null;
+            });
+            Button deepScan = fx(() -> (Button) panel.getContent().lookupAll(".button").stream()
+                    .filter(n -> n instanceof Button b && b.getText().startsWith("Varredura profunda")).findFirst().orElseThrow());
+            fx(() -> { deepScan.fire(); return null; });
+            @SuppressWarnings("unchecked")
+            TreeView<Object> tree = fx(() -> (TreeView<Object>) panel.getContent().lookup(".storage-detail-tree"));
+            assertTrue(waitFor(() -> fx(() -> tree.getRoot() != null && tree.getRoot().getChildren().size() == 2)), "top-level folders of the drive: Users and Other");
+            assertTrue(waitFor(() -> fx(() -> {
+                window.storage().awaitIdle(1, TimeUnit.MILLISECONDS);
+                ((StorageView) window.root.lookup(".storage-page")).render();
+                return window.storage().folderJobs() == 0
+                        && window.storage().folderMeasurements().containsKey(br.com.gameorbit.storage.StorageService.folderId(fakeRoot.resolve("Users")));
+            })));
+            fx(() -> {
+                snapshot(window.stage.getScene(), "storage-detail-pt-min");
+                assertTrue(tree.isVisible());
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
+    /** Beta 5: graphics caches on the Storage page (fake volume, temporary cache folders, nothing real measured). */
+    @Test
+    void graphicsCachesShowInTheBarAndInTheCollapsedPanelAtMinimumSize() throws Exception {
+        Path root = dir.toAbsolutePath().getRoot();
+        var probe = new br.com.gameorbit.storage.VolumeProbe() {
+            @Override public List<Path> roots() { return List.of(root); }
+            @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
+            @Override public Path mountRoot(Path p) { return p.getRoot(); }
+            @Override public StoreInfo store(Path r) { return new StoreInfo("Jogos", "NTFS", 931L << 30, 210L << 30, 4096); }
+            @Override public br.com.gameorbit.storage.StorageVolume.Media media(Path r) { return br.com.gameorbit.storage.StorageVolume.Media.SSD; }
+            @Override public br.com.gameorbit.storage.StorageVolume.Bus bus(Path r) { return br.com.gameorbit.storage.StorageVolume.Bus.NVME; }
+        };
+        Path dx = Files.createDirectories(dir.resolve("FakeCaches/NVIDIA/DXCache"));
+        Files.write(dx.resolve("a.bin"), new byte[40_000]);
+        Path steam = Files.createDirectories(dir.resolve("FakeLib/steamapps/shadercache/730"));
+        Files.write(steam.resolve("b.bin"), new byte[10_000]);
+        List<br.com.gameorbit.storage.GraphicsCache> found = List.of(
+                br.com.gameorbit.storage.GraphicsCache.of(br.com.gameorbit.storage.GraphicsCache.Vendor.NVIDIA, "DXCache", dx.toRealPath(), ""),
+                br.com.gameorbit.storage.GraphicsCache.of(br.com.gameorbit.storage.GraphicsCache.Vendor.STEAM, "730", steam.toRealPath(), "730"));
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        MainWindow window = fx(() -> new MainWindow(new Stage(), lib, dir));
+        window.storageFactory = d -> {
+            var vs = new br.com.gameorbit.storage.VolumeService(probe);
+            var s = new br.com.gameorbit.storage.StorageService(vs, new br.com.gameorbit.storage.InstallPathResolver(vs, List.of()),
+                    new br.com.gameorbit.storage.ManifestSizes(dir.resolve("Epic")), br.com.gameorbit.storage.DirectorySizer::nio,
+                    br.com.gameorbit.storage.MeasurementCache.inDataDir(d), java.time.Clock.systemUTC(), 2, 1);
+            s.cacheSource(() -> found);
+            return s;
+        };
+        try {
+            fx(() -> {
+                window.stage.setWidth(window.stage.getMinWidth());
+                window.stage.setHeight(window.stage.getMinHeight());
+                window.stage.show();
+                window.navigate(Page.STORAGE);
+                return null;
+            });
+            assertTrue(waitFor(() -> fx(() -> {
+                var s = window.storage();
+                s.awaitIdle(1, TimeUnit.MILLISECONDS);
+                return !s.busy() && s.cacheMeasurements().size() == 2
+                        && s.cacheMeasurements().values().stream().allMatch(br.com.gameorbit.storage.StorageMeasurement::hasSize);
+            })), "both cache folders measured");
+            fx(() -> {
+                StorageView view = (StorageView) window.root.getCenter();
+                view.render();
+                var panel = (TitledPane) window.root.lookup(".storage-cache-panel");
+                assertNotNull(panel);
+                assertFalse(panel.isExpanded(), "collapsed until the user opens it");
+                panel.setExpanded(true);
+                view.render();
+                window.root.applyCss();
+                window.root.layout();
+                assertEquals(2, window.root.lookupAll(".storage-cache-row").size());
+                var legend = window.root.lookupAll(".storage-legend-text").stream().map(n -> ((Label) n).getText()).toList();
+                assertTrue(legend.stream().anyMatch(t -> t.startsWith("Cache NVIDIA")), legend.toString());
+                assertTrue(legend.stream().anyMatch(t -> t.startsWith("Cache Steam")), legend.toString());
+                var texts = window.root.lookupAll(".storage-cache-row").stream()
+                        .flatMap(n -> ((javafx.scene.Parent) n).lookupAll(".label").stream()).map(n -> ((Label) n).getText()).toList();
+                assertTrue(texts.contains("DXCache"), texts.toString());
+                assertTrue(texts.contains("AppID da Steam 730 (fora da sua biblioteca)"), texts.toString());
+                assertTrue(texts.stream().anyMatch(t -> t.contains("KiB em disco") && t.contains("· Medido ")), "size, size on disk and the age of the measurement share one wrapping line: " + texts);
+                assertTrue(window.root.lookupAll(".storage-note").stream().anyMatch(n -> n instanceof Label l && l.getText().startsWith("Somente leitura")));
+                var cancel = panel.getContent().lookupAll(".button").stream().filter(n -> n instanceof Button b && b.getText().equals("Cancelar")).findFirst().orElseThrow();
+                assertFalse(cancel.isVisible(), "no scan running: nothing to cancel");
+                snapshot(window.stage.getScene(), "storage-caches-pt-min");
+                return null;
+            });
+        } finally {
+            fx(() -> { window.stop(); window.stage.hide(); return null; });
+        }
+    }
+
     /** Beta 3: Storage page with fake volumes and temporary game folders (no real drive is measured). */
     @Test
     void storagePageBarsListKeyboardThemesAndPause() throws Exception {

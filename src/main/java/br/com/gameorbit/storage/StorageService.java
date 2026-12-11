@@ -33,6 +33,11 @@ public final class StorageService implements AutoCloseable {
     private final MeasurementScheduler scheduler;
     private final Map<String, StorageMeasurement> measurements = new ConcurrentHashMap<>();
     private final Set<String> walkRequested = ConcurrentHashMap.newKeySet();
+    private final Map<String, StorageMeasurement> cacheMeasurements = new ConcurrentHashMap<>();
+    private volatile Supplier<List<GraphicsCache>> cacheSource = List::of;
+    private volatile List<GraphicsCache> lastCaches = List.of();
+    private volatile Supplier<List<BreakdownLocator.Entry>> breakdownSource = List::of;
+    private final Map<String, StorageMeasurement> folderMeasurements = new ConcurrentHashMap<>();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private final AtomicLong walks = new AtomicLong(), walkMillis = new AtomicLong(), walkedFiles = new AtomicLong();
     private volatile List<StorageVolume> lastVolumes = List.of();
@@ -61,6 +66,33 @@ public final class StorageService implements AutoCloseable {
         VolumeService v = VolumeService.system();
         return new StorageService(v, InstallPathResolver.system(v), ManifestSizes.system(), DirectorySizer::system,
                 MeasurementCache.inDataDir(dataDir), Clock.systemUTC(), 2, 1);
+    }
+
+    /** Same, with the graphics cache folders of this computer (environment variables and Steam libraries). */
+    public static StorageService systemWithCaches(Path dataDir) {
+        StorageService s = system(dataDir);
+        s.cacheSource(() -> GraphicsCacheLocator.discover(System::getenv, SteamLibraries.find(br.com.gameorbit.SteamDetector.steamRoots())));
+        s.breakdownSource(() -> BreakdownLocator.discover(System::getenv, br.com.gameorbit.SteamDetector.steamRoots()));
+        return s;
+    }
+
+    /** Where graphics cache folders come from (tests pass fixtures; the app uses {@link GraphicsCacheLocator}). */
+    /** Folders of the detailed analysis (tests pass fixtures; the app uses {@link BreakdownLocator}). */
+    public void breakdownSource(Supplier<List<BreakdownLocator.Entry>> source) {
+        breakdownSource = source == null ? List::of : source;
+    }
+
+    /** Known folders of the detailed analysis; touches the file system (existence checks), so call off the UI thread. */
+    public List<BreakdownLocator.Entry> discoverBreakdown() {
+        try {
+            return List.copyOf(breakdownSource.get());
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    public void cacheSource(Supplier<List<GraphicsCache>> source) {
+        cacheSource = source == null ? List::of : source;
     }
 
     public void logger(Logger value) {
@@ -149,6 +181,129 @@ public final class StorageService implements AutoCloseable {
         notifyListeners();
     }
 
+    // ---- arbitrary folders (detailed breakdown and largest folders) -----------------------------
+
+    /** Key prefix of folder measurements; never a game id. */
+    public static final String FOLDER_PREFIX = "folder:";
+
+    public static boolean isFolderId(String id) {
+        return id != null && id.startsWith(FOLDER_PREFIX);
+    }
+
+    /** Stable key of a folder in {@link #folderMeasurements()} (lower-case backslash path). */
+    public static String folderId(Path dir) {
+        return FOLDER_PREFIX + dir.toString().replace('/', '\\').toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Measures these folders on the shared background scheduler (explicit user action only). A folder with
+     * a fresh cached size is not walked again unless {@code force}; one that is already queued or running
+     * is not queued twice. Never follows links ({@link DirectorySizer}); read only.
+     */
+    public synchronized void measureFolders(Collection<Path> dirs, boolean force) {
+        Instant now = clock.instant();
+        for (Path dir : dirs) {
+            String id = folderId(dir);
+            Optional<StorageVolume> vol = volumes.volumeFor(dir);
+            String volumeId = vol.map(StorageVolume::id).orElse("");
+            Optional<StorageMeasurement> cached = force ? Optional.empty() : cache.get(id, dir.toString(), "", now);
+            if (cached.isPresent() && cached.get().volumeId().equalsIgnoreCase(volumeId)) {
+                folderMeasurements.put(id, cached.get());
+                continue;
+            }
+            StorageMeasurement previous = folderMeasurements.get(id);
+            if (previous == null || !previous.hasSize()) {
+                folderMeasurements.put(id, StorageMeasurement.without(id, dir.toString(), volumeId, StorageMeasurement.Status.PENDING, now));
+            }
+            schedule(id, dir, vol.orElse(null), "");
+        }
+        notifyListeners();
+    }
+
+    /** Stops the folder scan; sizes already known are kept, the rest is marked cancelled. */
+    public void cancelFolderScan() {
+        scheduler.cancelMatching(StorageService::isFolderId);
+        folderMeasurements.replaceAll((id, m) -> m.status() == StorageMeasurement.Status.PENDING
+                || m.status() == StorageMeasurement.Status.MEASURING ? m.withStatus(StorageMeasurement.Status.CANCELLED) : m);
+        notifyListeners();
+    }
+
+    public Map<String, StorageMeasurement> folderMeasurements() {
+        return Map.copyOf(folderMeasurements);
+    }
+
+    /** Folder measurements queued or running. */
+    public int folderJobs() {
+        int n = 0;
+        for (String key : scheduler.activeKeys()) if (isFolderId(key)) n++;
+        return n;
+    }
+
+    /**
+     * Looks for graphics cache folders and schedules the ones without a fresh size. Touches the file
+     * system (existence checks and one directory listing per Steam library): call it off the JavaFX
+     * thread. Folders are walked on the same background scheduler as games and served from the same
+     * cache, so nothing is measured twice within the cache's lifetime unless {@code force} is set.
+     */
+    public synchronized void refreshCaches(boolean force) {
+        Instant now = clock.instant();
+        List<GraphicsCache> found;
+        try {
+            found = List.copyOf(cacheSource.get());
+        } catch (RuntimeException e) {
+            found = List.of();
+        }
+        Set<String> ids = new HashSet<>();
+        for (GraphicsCache c : found) {
+            ids.add(c.id());
+            Optional<StorageVolume> vol = volumes.volumeFor(c.directory());
+            String volumeId = vol.map(StorageVolume::id).orElse("");
+            Optional<StorageMeasurement> cached = force ? Optional.empty() : cache.get(c.id(), c.directory().toString(), "", now);
+            if (cached.isPresent() && cached.get().volumeId().equalsIgnoreCase(volumeId)) {
+                cacheMeasurements.put(c.id(), cached.get());
+                continue;
+            }
+            StorageMeasurement previous = cacheMeasurements.get(c.id());
+            if (previous == null || !previous.hasSize()) {
+                cacheMeasurements.put(c.id(), StorageMeasurement.without(c.id(), c.directory().toString(), volumeId,
+                        StorageMeasurement.Status.PENDING, now));
+            }
+            schedule(c.id(), c.directory(), vol.orElse(null), "");
+        }
+        cacheMeasurements.keySet().removeIf(id -> !ids.contains(id));
+        lastCaches = found;
+        notifyListeners();
+    }
+
+    /** Stops the cache scan: queued folders are dropped and running walks are cancelled; known sizes stay. */
+    public void cancelCacheScan() {
+        scheduler.cancelMatching(GraphicsCache::isCacheId);
+        cacheMeasurements.replaceAll((id, m) -> m.status() == StorageMeasurement.Status.PENDING
+                || m.status() == StorageMeasurement.Status.MEASURING ? m.withStatus(StorageMeasurement.Status.CANCELLED) : m);
+        notifyListeners();
+    }
+
+    public List<GraphicsCache> graphicsCaches() {
+        return lastCaches;
+    }
+
+    public Map<String, StorageMeasurement> cacheMeasurements() {
+        return Map.copyOf(cacheMeasurements);
+    }
+
+    /** True while a graphics cache folder is queued or being measured. */
+    /** Graphics cache folders queued or being measured. */
+    public int cacheJobs() {
+        int n = 0;
+        for (String key : scheduler.activeKeys()) if (GraphicsCache.isCacheId(key)) n++;
+        return n;
+    }
+
+    public boolean cacheScanBusy() {
+        for (String key : scheduler.activeKeys()) if (GraphicsCache.isCacheId(key)) return true;
+        return false;
+    }
+
     private void schedule(String gameId, Path dir, StorageVolume vol, String stamp) {
         String volumeId = vol == null ? "" : vol.id();
         long cluster = vol == null ? 0 : vol.blockSize();
@@ -183,7 +338,9 @@ public final class StorageService implements AutoCloseable {
 
     private void finished(StorageMeasurement m) {
         if (m.status() == StorageMeasurement.Status.CANCELLED) return;
-        measurements.computeIfPresent(m.gameId(), (id, old) -> m);
+        if (GraphicsCache.isCacheId(m.gameId())) cacheMeasurements.computeIfPresent(m.gameId(), (id, old) -> m);
+        else if (isFolderId(m.gameId())) folderMeasurements.computeIfPresent(m.gameId(), (id, old) -> m);
+        else measurements.computeIfPresent(m.gameId(), (id, old) -> m);
         if (m.hasSize()) cache.put(m);
         else cache.remove(m.gameId());
         if (!m.hasSize()) logger.log("warn", "Storage: " + m.status() + " for " + m.gameId());
@@ -229,7 +386,9 @@ public final class StorageService implements AutoCloseable {
     }
 
     public Set<String> busyGames() {
-        return scheduler.activeKeys();
+        Set<String> out = new LinkedHashSet<>();
+        for (String key : scheduler.activeKeys()) if (!GraphicsCache.isCacheId(key) && !isFolderId(key)) out.add(key);
+        return out;
     }
 
     public boolean busy() {
