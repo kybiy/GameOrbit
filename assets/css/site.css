@@ -338,3 +338,10 @@ pre code { background: none; padding: 0; overflow-wrap: normal; }
 @media print {
   .site-header, .nav-tools, .hero::before { display: none; }
 }
+
+/* ---- Beta 5: novidades, confiabilidade ---- */
+.whatsnew .card .badges { display: flex; flex-wrap: wrap; gap: .35rem; margin: -.15rem 0 .75rem; }
+.stats-row { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); list-style: none; padding: 0; margin: 0 0 1.5rem; }
+.stats-row li { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; }
+.stats-row strong { display: block; font-size: 1.8rem; line-height: 1.1; color: var(--accent); }
+.stats-row span { display: block; margin-top: .3rem; font-size: .9rem; color: var(--muted); }

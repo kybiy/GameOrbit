@@ -47,9 +47,9 @@ Not published: `_review-screenshots/` (review screenshots of the site itself), `
   and fills in the version, status, date, file sizes and download links. Only links that start with
   `https://github.com/kybiy/GameOrbit/releases/download/` are used. The result is cached in
   `sessionStorage` for 10 minutes to respect the API rate limit (60 requests/hour per IP).
-  If the API fails, the links already written in the HTML (v0.1.0-beta.4) stay in place and a
+  If the API fails, the links already written in the HTML (v0.1.0-beta.5) stay in place and a
   message points to the Releases page. **After a new release, update those fallback links** in
-  `index.html` and `en/index.html` (search for `v0.1.0-beta.4`).
+  `index.html` and `en/index.html` (search for `v0.1.0-beta.5`).
 - **Screenshot viewer**: native `<dialog>`, keyboard arrows to navigate, Esc to close.
 - **Motion**: a slow orbit animation and fade-in on scroll, both turned off by `prefers-reduced-motion`.
 
