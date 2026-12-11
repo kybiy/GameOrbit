@@ -59,7 +59,10 @@ param(
     [string]$PreviousName = 'previous release',
     [string]$OlderInstaller = '',
     [string]$OlderVersion = '',
-    [string]$OlderName = 'older release'
+    [string]$OlderName = 'older release',
+    # Optional: the official Beta 4 installer. Beta 4 and later close themselves on request, unlike Beta 1-3.
+    [string]$Beta4Installer = '',
+    [string]$Beta4Version = ''
 )
 if ($PreviousInstaller -and -not $PreviousVersion) { throw "-PreviousVersion is required with -PreviousInstaller" }
 if ($OlderInstaller -and -not $OlderVersion) { throw "-OlderVersion is required with -OlderInstaller" }
@@ -465,6 +468,7 @@ function Test-OfficialUpgrade([string]$label, [string]$installer, [string]$versi
 }
 if ($OlderInstaller) { Test-OfficialUpgrade '12a' $OlderInstaller $OlderVersion $OlderName }
 if ($PreviousInstaller) { Test-OfficialUpgrade '12b' $PreviousInstaller $PreviousVersion $PreviousName }
+if ($Beta4Installer) { Test-OfficialUpgrade '12c' $Beta4Installer $Beta4Version 'Beta 4' }
 
 
 # --- Upgrades while GameOrbit runs (Beta 2 -> Beta 3 on a real computer asked for a Windows restart: GameOrbit
@@ -656,6 +660,16 @@ foreach ($o in $older) {
         Reset-Runner
         Install-OfficialWithData $inst $ver $name
         Test-RunningUpgrade $label $CandidateInstaller $CandidateVersion @() $false $false $normal
+    }
+}
+
+# Beta 4 and later honour the installer's close request: upgrading while Beta 4 runs in the tray closes it gracefully,
+# exit 0, no restart, game and unrelated programs untouched, data and playtime kept (same expectations as scenario 14).
+if ($Beta4Installer) {
+    Scenario "13b. Upgrade while Beta 4 runs (tray, Start with Windows, game tracked): closes itself, no restart" {
+        Reset-Runner
+        Install-OfficialWithData $Beta4Installer $Beta4Version 'Beta 4'
+        Test-RunningUpgrade '13b' $CandidateInstaller $CandidateVersion @() $true $false
     }
 }
 
