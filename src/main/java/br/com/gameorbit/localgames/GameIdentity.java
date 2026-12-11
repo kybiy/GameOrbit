@@ -76,7 +76,14 @@ public final class GameIdentity {
         }
 
         private static void put(Map<String, String> map, String raw, String id) {
-            String k = key(raw);
+            if (raw == null || raw.isBlank()) return;
+            String k;
+            try {
+                // Same canonical form as the candidate side (real path: short 8.3 names and spelling resolved).
+                k = key(Path.of(raw.strip()));
+            } catch (RuntimeException e) {
+                k = key(raw);
+            }
             if (!k.isEmpty()) map.putIfAbsent(k, id);
         }
 

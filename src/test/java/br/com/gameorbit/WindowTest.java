@@ -1521,7 +1521,7 @@ final class WindowTest {
     /** Beta 5: detailed analysis on a fake drive root (a temporary folder), so no real folder is measured. */
     @Test
     void detailedAnalysisMeasuresOnDemandAndListsLargestFolders() throws Exception {
-        Path fakeRoot = Files.createDirectories(dir.resolve("FakeDrive"));
+        Path fakeRoot = Files.createDirectories(dir.resolve("FakeDrive")).toRealPath(); // real path: CI temp folders can be 8.3 short names
         var probe = new br.com.gameorbit.storage.VolumeProbe() {
             @Override public List<Path> roots() { return List.of(fakeRoot); }
             @Override public DriveType driveType(Path r) { return DriveType.FIXED; }
