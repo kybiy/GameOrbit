@@ -91,7 +91,7 @@ function Measure-Run($img, [string]$scenario, [int]$run) {
                         $process.PrivateMemorySize64, $process.Threads.Count, [long]$process.TotalProcessorTime.TotalMilliseconds,
                         $io.ReadTransferCount, $io.WriteTransferCount, ([string]$gpu).Replace(',', '.')))
                 $csv.Flush()
-                if ($watch.Elapsed.TotalSeconds -gt 420) { throw "Execução passou de 7 minutos" }
+                if ($watch.Elapsed.TotalSeconds -gt 420) { Set-Content "$dir\failure.txt" "timeout: more than 7 minutes"; break }
                 Start-Sleep -Milliseconds 1000
             }
         } finally {

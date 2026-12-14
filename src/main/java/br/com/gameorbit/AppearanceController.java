@@ -55,6 +55,7 @@ final class AppearanceController implements AutoCloseable {
         this.store = new WallpaperStore(dataDir);
         shell.getChildren().addAll(layer, root);
         shell.getStyleClass().add("app-shell");
+        trimTimer.setOnFinished(e -> trimIfStillAway());
         ChangeListener<Bounds> sidebarMoved = (o, a, b) -> layer.sidebarBounds(b);
         root.leftProperty().addListener((o, old, side) -> {
             if (old != null) old.boundsInParentProperty().removeListener(sidebarMoved);
@@ -119,6 +120,7 @@ final class AppearanceController implements AutoCloseable {
             decodedKey = null;
             error = null;
             animating = false;
+            trimmed = false;
         } else {
             String key = decodeKey(s);
             if (key.equals(decodedKey) && (layer.showing() || error != null)) {
@@ -149,8 +151,10 @@ final class AppearanceController implements AutoCloseable {
             try {
                 if (file == null) throw new WallpaperStore.WallpaperException("appearance.error.missing", "not a managed wallpaper");
                 var probe = WallpaperStore.probe(file);
-                var decoded = WallpaperDecoder.decode(file, probe, target, s.profile(), s.blur(), s.sidebarBlur(), () -> generation.get() != gen);
-                var prepared = WallpaperLayer.prepare(decoded);
+                // Frames become images as they are composed: the heap holds one frame at a time, not the animation.
+                var collector = new WallpaperLayer.Collector();
+                var decoded = WallpaperDecoder.decode(file, probe, target, s.profile(), s.blur(), s.sidebarBlur(), () -> generation.get() != gen, collector);
+                var prepared = collector.prepared(decoded);
                 // Only these few values outlive this task: the decoded pixel arrays become garbage here.
                 String summary = probe.format() + " " + probe.width() + "x" + probe.height() + ", " + decoded.frames().size() + "/"
                         + decoded.sourceFrames() + " frames, " + (decoded.bytes() >> 20) + " MB";
@@ -159,7 +163,9 @@ final class AppearanceController implements AutoCloseable {
                     finished(key, null);
                     layer.show(prepared, shown, effectivePauses());
                     animating = prepared.source().animated();
+                    trimmed = false;
                     refreshTokens();
+                    syncPauses(); // still away: the release timer starts again
                     app.logger.info("Appearance", "Wallpaper shown: " + summary);
                     onLoaded.accept(this);
                 });
@@ -253,15 +259,46 @@ final class AppearanceController implements AutoCloseable {
     }
 
     private void syncPauses() {
-        WallpaperPlayer p = layer.player();
-        if (p == null) return;
         EnumSet<Reason> want = effectivePauses();
-        for (Reason r : Reason.values()) p.set(r, want.contains(r));
+        WallpaperPlayer p = layer.player();
+        if (p != null) for (Reason r : Reason.values()) p.set(r, want.contains(r));
+        // Memory while nobody can see the animation: after TRIM_AFTER only the frame on screen is kept.
+        if (animating && away(want)) {
+            if (!trimmed && trimTimer.getStatus() != javafx.animation.Animation.Status.RUNNING) trimTimer.playFromStart();
+        } else {
+            trimTimer.stop();
+            if (trimmed && animating && shown.hasWallpaper()) {
+                trimmed = false;
+                decode(shown, decodeKey(shown)); // the still frame stays on screen until the animation is back
+            }
+        }
     }
+
+    /** How long an animation stays paused for an "away" reason before its frames are released. */
+    static final javafx.util.Duration TRIM_AFTER = javafx.util.Duration.seconds(20);
+    private final javafx.animation.PauseTransition trimTimer = new javafx.animation.PauseTransition(TRIM_AFTER);
+    private boolean trimmed;
+
+    private static boolean away(EnumSet<Reason> r) {
+        return r.contains(Reason.MINIMIZED) || r.contains(Reason.TRAY) || r.contains(Reason.GAME) || r.contains(Reason.LOCKED);
+    }
+
+    private void trimIfStillAway() {
+        if (!animating || decoding || !away(effectivePauses())) return;
+        if (layer.trimToShownFrame()) {
+            trimmed = true;
+            app.logger.info("Appearance", "Animated wallpaper paused: frames released until it can play again");
+            decoder.submit(System::gc); // frame buffers are freed by the collector; one collection returns them now
+        }
+    }
+
+    boolean trimmed() { return trimmed; }
+    void trimAfter(javafx.util.Duration d) { trimTimer.setDuration(d); }
 
     @Override public void close() {
         generation.incrementAndGet();
         decoder.shutdownNow();
+        trimTimer.stop();
         layer.clear();
         animating = false;
     }

@@ -213,6 +213,26 @@ final class PersonalizationWindowTest {
             long changes = fx(() -> window.appearance.layer.player().changes());
             Thread.sleep(400);
             assertTrue(fx(() -> window.appearance.layer.player().changes()) > changes, "frames advance while visible");
+
+            // Paused for a game long enough: only the frame on screen is kept, the others are released; when the
+            // game ends the animation is decoded again and plays. A user pause alone never releases anything.
+            int frames = fx(() -> window.appearance.layer.prepared().frames().size());
+            assertTrue(frames > 1);
+            fx(() -> { window.appearance.trimAfter(javafx.util.Duration.millis(300)); window.appearance.gameRunning(true); return null; });
+            assertTrue(waitFor(() -> window.appearance.trimmed()), "frames released while the game runs");
+            assertEquals(1, (int) fx(() -> window.appearance.layer.prepared().frames().size()));
+            assertNull(fx(() -> window.appearance.layer.player()), "no player while released");
+            assertTrue(fx(() -> window.appearance.wallpaperShown()), "the still frame stays on screen");
+            fx(() -> { window.appearance.gameRunning(false); return null; });
+            assertTrue(waitFor(() -> !window.appearance.decoding() && window.appearance.layer.player() != null), "decoded again");
+            assertEquals(frames, (int) fx(() -> window.appearance.layer.prepared().frames().size()));
+            assertFalse(fx(() -> window.appearance.trimmed()));
+            assertTrue(waitFor(() -> window.appearance.layer.player().changes() > 0), "the animation plays again");
+            fx(() -> { window.appearance.preview(window.appearance.shown().withAnimation(window.appearance.shown().profile(), window.appearance.shown().loop(), false)); return null; });
+            assertTrue(fx(() -> window.appearance.layer.player().paused()), "paused by the user");
+            Thread.sleep(700);
+            assertFalse(fx(() -> window.appearance.trimmed()), "a user pause keeps the frames (resuming is instant)");
+            fx(() -> { window.appearance.revert(); window.appearance.trimAfter(javafx.util.Duration.seconds(20)); return null; });
         } finally {
             fx(() -> { window.stop(); window.stage.hide(); return null; });
         }

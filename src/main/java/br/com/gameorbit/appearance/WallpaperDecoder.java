@@ -49,11 +49,24 @@ public final class WallpaperDecoder {
         public Target { width = Math.max(320, width); height = Math.max(240, height); }
     }
 
+    /**
+     * Receives every finished frame as soon as it is composed (main or frosted backdrop) and returns what the result
+     * keeps for it. {@link #KEEP} keeps the pixels; a caller that converts frames as they come can return a frame
+     * without pixels ({@code argb == null}), so the decoder never holds the whole animation in the Java heap.
+     */
+    public interface Sink { RasterFrame accept(RasterFrame frame, boolean backdrop); }
+    public static final Sink KEEP = (frame, backdrop) -> frame;
+
     public static final int MIN_DELAY_MS = 20;
     static final int MIN_SHORT_SIDE = 240;
 
     public static Decoded decode(Path file, WallpaperStore.Probe probe, Target target, AppearanceSettings.Profile profile,
                                  int blur, boolean sidebarBlur, BooleanSupplier cancelled) throws WallpaperStore.WallpaperException {
+        return decode(file, probe, target, profile, blur, sidebarBlur, cancelled, KEEP);
+    }
+
+    public static Decoded decode(Path file, WallpaperStore.Probe probe, Target target, AppearanceSettings.Profile profile,
+                                 int blur, boolean sidebarBlur, BooleanSupplier cancelled, Sink sink) throws WallpaperStore.WallpaperException {
         try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
             if (in == null) throw new WallpaperStore.WallpaperException("appearance.error.missing", "No stream");
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
@@ -62,8 +75,8 @@ public final class WallpaperDecoder {
             try {
                 reader.setInput(in, false, false);
                 return probe.format() == WallpaperStore.Format.GIF
-                        ? decodeGif(reader, probe, target, profile, blur, sidebarBlur, cancelled)
-                        : decodeStill(reader, probe, target, profile, blur, sidebarBlur);
+                        ? decodeGif(reader, probe, target, profile, blur, sidebarBlur, cancelled, sink)
+                        : decodeStill(reader, probe, target, profile, blur, sidebarBlur, sink);
             } finally {
                 reader.dispose();
             }
@@ -81,7 +94,7 @@ public final class WallpaperDecoder {
     }
 
     private static Decoded decodeStill(ImageReader reader, WallpaperStore.Probe probe, Target target,
-                                       AppearanceSettings.Profile profile, int blur, boolean sidebarBlur) throws IOException {
+                                       AppearanceSettings.Profile profile, int blur, boolean sidebarBlur, Sink sink) throws IOException {
         // Still images cost nothing per frame: full window resolution except in Economy.
         double scale = coverScale(probe.width(), probe.height(), target, profile == AppearanceSettings.Profile.ECONOMY ? 0.75 : 1.0);
         int tw = Math.max(1, (int) Math.round(probe.width() * scale)), th = Math.max(1, (int) Math.round(probe.height() * scale));
@@ -92,13 +105,14 @@ public final class WallpaperDecoder {
         BufferedImage img = reader.read(0, param);
         int[] pixels = scaled(img, tw, th);
         RasterFrame frame = new RasterFrame(tw, th, pixels, 0);
+        List<RasterFrame> backdrop = sidebarBlur ? List.of(sink.accept(frosted(frame), true)) : List.of();
         if (blur > 0) frame = blurred(frame, blur, scale);
-        List<RasterFrame> backdrop = sidebarBlur ? List.of(frosted(new RasterFrame(tw, th, pixels, 0))) : List.of();
+        frame = sink.accept(frame, false);
         return new Decoded(List.of(frame), backdrop, 0, probe.width(), probe.height(), bytes(List.of(frame)) + bytes(backdrop), 1, false);
     }
 
     private static Decoded decodeGif(ImageReader reader, WallpaperStore.Probe probe, Target target, AppearanceSettings.Profile profile,
-                                     int blur, boolean sidebarBlur, BooleanSupplier cancelled) throws IOException {
+                                     int blur, boolean sidebarBlur, BooleanSupplier cancelled, Sink sink) throws IOException {
         int screenW = probe.width(), screenH = probe.height();
         int count = Math.max(1, probe.frames());
         List<GifMetadata.Frame> meta = new ArrayList<>(count);
@@ -168,8 +182,8 @@ public final class WallpaperDecoder {
             if (keep[i]) {
                 int[] px = scaled(canvasImage, tw, th);
                 RasterFrame frame = new RasterFrame(tw, th, px, keptDelays[k++]);
-                if (sidebarBlur) backdrop.add(frosted(frame));
-                frames.add(blur > 0 ? blurred(frame, blur, scale) : frame);
+                if (sidebarBlur) backdrop.add(sink.accept(frosted(frame), true));
+                frames.add(sink.accept(blur > 0 ? blurred(frame, blur, scale) : frame, false));
             }
             switch (f.disposal()) {
                 case BACKGROUND -> {

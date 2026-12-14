@@ -238,6 +238,10 @@ public final class PerfProbe extends Preloader {
             } finally {
                 try { Files.write(OUT.resolve("summary.properties"), summaryLines()); } catch (Exception ignored) {}
                 Platform.exit();
+                // Platform.exit runs Application.stop (the app saves there); AWT threads (tray icon) can keep the
+                // JVM alive afterwards, so the measurement ends the process if it is still running 5 s later.
+                try { Thread.sleep(5000); } catch (InterruptedException ignored) {}
+                Runtime.getRuntime().halt(0);
             }
         });
     }
@@ -325,7 +329,10 @@ public final class PerfProbe extends Preloader {
                 }
                 default -> {}
             }
-            Thread.sleep(3_000); // let the state change settle (pause reasons, tray icon)
+            // Let the state change settle (pause reasons, tray icon). Away states (minimized, tray, game) wait past
+            // the 20 s after which Beta 6 releases paused animation frames, so "idle" is the steady state.
+            boolean away = SCENARIO.matches("(?i)(gif)?(minimized|tray|game)");
+            Thread.sleep(away ? 25_000 : 3_000);
             long changesBefore = sampler.frameChanges();
             long idleStart = System.currentTimeMillis();
             Thread.sleep(IDLE_SECONDS * 1000L);

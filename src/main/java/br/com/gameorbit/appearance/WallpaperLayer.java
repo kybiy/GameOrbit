@@ -5,7 +5,11 @@ import javafx.geometry.Bounds;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
+import javafx.scene.image.PixelBuffer;
 import javafx.scene.image.WritableImage;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
@@ -68,18 +72,59 @@ public final class WallpaperLayer extends Region {
 
     /** Converts decoded pixels to images. Any thread; the decoded arrays can be dropped afterwards. */
     public static Prepared prepare(WallpaperDecoder.Decoded d) {
-        int[] delays = d.frames().stream().mapToInt(WallpaperDecoder.RasterFrame::delayMs).toArray();
-        return new Prepared(images(d.frames()), images(d.backdrop()), new Info(d.sourceWidth(), d.sourceHeight(), delays, d.loops()));
+        List<Image> main = new ArrayList<>(d.frames().size()), back = new ArrayList<>(d.backdrop().size());
+        for (var f : d.frames()) main.add(image(f));
+        for (var f : d.backdrop()) back.add(image(f));
+        return new Prepared(List.copyOf(main), List.copyOf(back), info(d));
     }
 
-    private static List<Image> images(List<WallpaperDecoder.RasterFrame> frames) {
-        List<Image> out = new ArrayList<>(frames.size());
-        for (var f : frames) {
-            WritableImage img = new WritableImage(f.width(), f.height());
-            img.getPixelWriter().setPixels(0, 0, f.width(), f.height(), PixelFormat.getIntArgbInstance(), f.argb(), 0, f.width());
-            out.add(img);
+    private static Info info(WallpaperDecoder.Decoded d) {
+        int[] delays = d.frames().stream().mapToInt(WallpaperDecoder.RasterFrame::delayMs).toArray();
+        return new Info(d.sourceWidth(), d.sourceHeight(), delays, d.loops());
+    }
+
+    /**
+     * Decoder sink that turns each frame into an image as soon as it is composed and drops its pixel array, so the
+     * Java heap never holds the whole animation (only the frame being composed). Use one per decode, then
+     * {@link #prepared}.
+     */
+    public static final class Collector implements WallpaperDecoder.Sink {
+        private final List<Image> main = new ArrayList<>(), back = new ArrayList<>();
+
+        @Override public WallpaperDecoder.RasterFrame accept(WallpaperDecoder.RasterFrame f, boolean backdrop) {
+            (backdrop ? back : main).add(image(f));
+            return new WallpaperDecoder.RasterFrame(f.width(), f.height(), null, f.delayMs());
         }
-        return List.copyOf(out);
+
+        public Prepared prepared(WallpaperDecoder.Decoded d) {
+            return new Prepared(List.copyOf(main), List.copyOf(back), info(d));
+        }
+    }
+
+    /**
+     * One frame as an image whose pixels live outside the Java heap (a direct buffer shared with JavaFX, no copy):
+     * released frames give their memory back to Windows, while a grown Java heap would keep it.
+     */
+    static Image image(WallpaperDecoder.RasterFrame f) {
+        int w = f.width(), h = f.height();
+        int[] src = f.argb();
+        IntBuffer buf = ByteBuffer.allocateDirect(4 * w * h).order(ByteOrder.nativeOrder()).asIntBuffer();
+        int[] row = new int[w];
+        for (int y = 0; y < h; y++) {
+            int base = y * w;
+            for (int x = 0; x < w; x++) {
+                int p = src[base + x], a = p >>> 24;
+                if (a == 255) row[x] = p;
+                else if (a == 0) row[x] = 0;
+                else {
+                    int r = ((p >>> 16 & 0xff) * a + 127) / 255, g = ((p >>> 8 & 0xff) * a + 127) / 255, b = ((p & 0xff) * a + 127) / 255;
+                    row[x] = a << 24 | r << 16 | g << 8 | b; // JavaFX pixel buffers are premultiplied
+                }
+            }
+            buf.put(row);
+        }
+        buf.rewind();
+        return new WritableImage(new PixelBuffer<>(w, h, buf, PixelFormat.getIntArgbPreInstance()));
     }
 
     /** Shows new frames (JavaFX thread). The previous frames, player and task are released first. */
@@ -114,6 +159,25 @@ public final class WallpaperLayer extends Region {
         setVisible(false);
     }
 
+    /**
+     * Keeps only the frame on screen and releases the others and the player (their memory goes back to Windows
+     * after the next collection). Used while the animation is paused because nobody can see it; the controller
+     * decodes again when it may play. Returns false when there is nothing to release.
+     */
+    public boolean trimToShownFrame() {
+        if (current == null || !current.source().animated()) return false;
+        int i = Math.max(0, Math.min(shown, current.frames().size() - 1));
+        Image img = current.frames().get(i);
+        List<Image> back = current.backdrop().isEmpty() ? List.of()
+                : List.of(current.backdrop().get(Math.min(i, current.backdrop().size() - 1)));
+        if (player != null) player.close();
+        player = null;
+        requested.set(-1);
+        Info info = current.source();
+        current = new Prepared(List.of(img), back, new Info(info.sourceWidth(), info.sourceHeight(), new int[] {0}, info.loops()));
+        display(0);
+        return true;
+    }
     public WallpaperPlayer player() { return player; }
     public boolean showing() { return current != null; }
     public Prepared prepared() { return current; }

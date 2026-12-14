@@ -45,4 +45,25 @@ final class WallpaperMemoryTest {
         assertArrayEquals(new int[] {100, 100, 100}, prepared.source().delays(), "timing is kept (10 ms reads as 100 ms)");
         assertEquals(8, prepared.source().sourceWidth());
     }
+
+    @Test void streamingDecodeKeepsNoPixelsAndShowsTheSameImages() throws Exception {
+        Path gif = write(dir, "stream.gif", gif(List.of(
+                Frame.fill(0, 0, 8, 8, RED, 10, "none"),
+                Frame.fill(0, 0, 8, 8, GREEN, 10, "none")), 0));
+        var probe = WallpaperStore.probe(gif);
+        var target = new WallpaperDecoder.Target(1920, 1080);
+        var kept = WallpaperDecoder.decode(gif, probe, target, AppearanceSettings.Profile.QUALITY, 0, true, () -> false);
+        var collector = new WallpaperLayer.Collector();
+        var streamed = WallpaperDecoder.decode(gif, probe, target, AppearanceSettings.Profile.QUALITY, 0, true, () -> false, collector);
+        assertTrue(streamed.frames().stream().allMatch(f -> f.argb() == null), "the decoder kept no pixel array");
+        assertTrue(streamed.backdrop().stream().allMatch(f -> f.argb() == null));
+        var prepared = collector.prepared(streamed);
+        assertEquals(kept.frames().size(), prepared.frames().size());
+        assertEquals(kept.backdrop().size(), prepared.backdrop().size());
+        assertArrayEquals(WallpaperLayer.prepare(kept).source().delays(), prepared.source().delays());
+        for (int i = 0; i < kept.frames().size(); i++) {
+            var reader = prepared.frames().get(i).getPixelReader();
+            assertEquals(kept.frames().get(i).argb()[0], reader.getArgb(0, 0), "frame " + i + " shows the decoded color");
+        }
+    }
 }
