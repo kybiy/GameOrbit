@@ -52,19 +52,6 @@ final class SettingsView {
             }
         });
 
-        var accent = new ComboBox<String>();
-        var colors = List.of("#929cff", "#63b7aa", "#da98c1");
-        accent.getItems().addAll(
-                app.i18n.t("settings.accent.lavender"),
-                app.i18n.t("settings.accent.mint"),
-                app.i18n.t("settings.accent.pink")
-        );
-        accent.getSelectionModel().select(Math.max(0, colors.indexOf(app.library.setting("accent", colors.getFirst()))));
-        accent.setOnAction(e -> {
-            app.prefer("accent", colors.get(accent.getSelectionModel().getSelectedIndex()));
-            app.applyTheme();
-        });
-
         ComboBox<String> size = new ComboBox<>();
         size.getItems().addAll(
                 app.i18n.t("settings.coverSize.small"),
@@ -87,8 +74,6 @@ final class SettingsView {
 
         look.getChildren().addAll(
                 line(app.i18n.t("settings.language"), language),
-                line(app.i18n.t("settings.lightTheme"), toggle(app, "light", false, app::applyTheme)),
-                line(app.i18n.t("settings.accent"), accent),
                 line(app.i18n.t("settings.coverSize"), row(10, preview, size)),
                 line(app.i18n.t("settings.animations"), toggle(app, "animations", true, () -> {})),
                 line(app.i18n.t("settings.compactMenu"), toggle(app, "compact", false, app::sidebar))
@@ -292,7 +277,7 @@ final class SettingsView {
                 connStatus
         );
 
-        page.getChildren().addAll(look, startupPanel(app), library, directLaunchPanel(app), updates, catalog, data, backupsPanel(app), button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
+        page.getChildren().addAll(look, AppearancePanel.build(app), startupPanel(app), library, directLaunchPanel(app), updates, catalog, data, backupsPanel(app), button(app.i18n.t("settings.exit"), null, "quiet", app::exit));
         return scroll(page);
     }
 
@@ -472,7 +457,7 @@ final class SettingsView {
         return line(app.i18n.t("local.detect.setting"), new HBox(8, mode, open));
     }
 
-    private static HBox line(String name, Node control) {
+    static HBox line(String name, Node control) {
         Label l = label(name, "setting-name");
         l.setMinWidth(Region.USE_PREF_SIZE);
         l.setLabelFor(control);
@@ -612,7 +597,7 @@ final class SettingsView {
         return box;
     }
 
-    private static VBox panel(String title) {
+    static VBox panel(String title) {
         VBox v = new VBox(14, label(title, "section-title"));
         v.getStyleClass().add("panel");
         return v;

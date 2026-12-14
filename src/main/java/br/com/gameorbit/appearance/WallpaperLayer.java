@@ -53,6 +53,7 @@ public final class WallpaperLayer extends Region {
         getChildren().forEach(n -> n.setManaged(false));
         setMinSize(0, 0);
         setPrefSize(0, 0);
+        setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE); // a StackPane stretches it over the whole window
         frostTile.setClip(new Rectangle());
         setVisible(false);
     }

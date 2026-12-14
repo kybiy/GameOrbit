@@ -14,6 +14,11 @@
     -orbit-danger-soft: rgba(201, 64, 77, 0.16);
     -orbit-danger-ink: #f38b94;
     -orbit-warning-soft: rgba(244, 193, 93, 0.16);
+    /* Surfaces that personalization may make translucent (Beta 6); opaque Beta 5 colours by default. */
+    -orbit-page-bg: -orbit-bg;
+    -orbit-side-bg: -orbit-side;
+    -orbit-footer-bg: -orbit-side;
+    -orbit-card-bg: -orbit-panel;
     -fx-font-family: "Segoe UI";
     -fx-font-size: 13px;
     -fx-base: -orbit-panel;
@@ -34,14 +39,14 @@
     -orbit-warning-soft: rgba(148, 98, 0, 0.12);
 }
 .label, .button, .menu-button, .check-box, .combo-box .list-cell, .list-cell { -fx-text-fill: -orbit-ink; }
-.page { -fx-padding: 24 28 20 28; -fx-spacing: 16; -fx-background-color: -orbit-bg; }
+.page { -fx-padding: 24 28 20 28; -fx-spacing: 16; -fx-background-color: -orbit-page-bg; }
 .page-title { -fx-font-size: 31px; -fx-font-weight: bold; }
 .section-title { -fx-font-size: 17px; -fx-font-weight: bold; }
 .game-title, .setting-name { -fx-font-size: 14px; -fx-font-weight: bold; }
 .metric-value { -fx-font-size: 19px; -fx-font-weight: bold; }
 .muted { -fx-text-fill: -orbit-muted; -fx-font-size: 12px; }
 .glyph { -fx-fill: transparent; -fx-stroke: -orbit-muted; -fx-stroke-width: 1.85; }
-.sidebar { -fx-background-color: -orbit-side; -fx-border-color: transparent -orbit-line transparent transparent; -fx-padding: 0 12 8 12; }
+.sidebar { -fx-background-color: -orbit-side-bg; -fx-border-color: transparent -orbit-line transparent transparent; -fx-padding: 0 12 8 12; }
 .brand-row { -fx-padding: 20 4 11 4; }
 .brand { -fx-font-size: 22px; -fx-font-weight: bold; }
 .brand-mark { -fx-background-color: -orbit-accent; -fx-background-radius: 9; -fx-min-width: 34; -fx-min-height: 34; }
@@ -86,7 +91,7 @@
 .game-list .scroll-bar:horizontal { -fx-max-height: 0; -fx-opacity: 0; }
 .game-tile { -fx-cursor: hand; -fx-border-color: transparent; -fx-border-radius: 8; }
 .game-row, .panel, .metric, .empty-panel {
-    -fx-background-color: -orbit-panel; -fx-background-radius: 12;
+    -fx-background-color: -orbit-card-bg; -fx-background-radius: 12;
     -fx-border-color: -orbit-line; -fx-border-radius: 12;
 }
 .game-row { -fx-padding: 6 14 6 7; }
@@ -100,7 +105,7 @@
 .isolated-banner { -fx-background-color: #f2b705; -fx-text-fill: #1b1400; -fx-font-weight: bold; -fx-font-size: 12px; -fx-padding: 5 14; -fx-alignment: center-left; }
 .live, .monitor-label { -fx-text-fill: -orbit-green; }
 .accent-text { -fx-text-fill: -orbit-accent; }
-.footer { -fx-background-color: -orbit-side; -fx-border-color: -orbit-line transparent transparent transparent; -fx-padding: 7 18; }
+.footer { -fx-background-color: -orbit-footer-bg; -fx-border-color: -orbit-line transparent transparent transparent; -fx-padding: 7 18; }
 .monitor-label { -fx-font-size: 11px; }
 .status-msg-box { -fx-min-height: 18; }
 .status-spinner { -fx-progress-color: -orbit-muted; -fx-padding: 0; }
@@ -239,7 +244,7 @@
 .toggle-button.segment:focused { -fx-border-color: transparent; }
 .root.light .toggle-button.segment:hover { -fx-background-color: derive(-orbit-field, -6%); }
 .activity-card {
-    -fx-background-color: -orbit-panel; -fx-background-radius: 10; -fx-border-color: -orbit-line; -fx-border-radius: 10;
+    -fx-background-color: -orbit-card-bg; -fx-background-radius: 10; -fx-border-color: -orbit-line; -fx-border-radius: 10;
     -fx-padding: 8 16 8 8; -fx-cursor: hand;
 }
 .activity-card:hover { -fx-background-color: -orbit-field; -fx-border-color: derive(-orbit-accent, -25%); }
@@ -253,7 +258,7 @@
 /* Beta 3: Storage page. Segment fills are mid-tones with at least 3:1 contrast (WCAG non-text) on the
    panel of both themes (checked in StorageTest); the legend and labels carry the same information as
    text, and "other files" is striped so it does not depend on colour. */
-.storage-page { -fx-background-color: -orbit-bg; }
+.storage-page { -fx-background-color: -orbit-page-bg; }
 .storage-volume { -fx-spacing: 8; }
 .storage-drive-name { -fx-font-size: 15px; -fx-font-weight: bold; }
 .storage-note { -fx-font-size: 12px; }
@@ -288,7 +293,7 @@
 /* Beta 4 (experimental): Deals page. Same list, panel and chip language as Storage; every colour comes
    from the -orbit-* variables or has a light-theme override, so both themes keep text >= 4.5:1 (checked in
    DealsLogicTest). The free-to-keep chip uses the user's accent with its computed on-accent text. */
-.deals-page { -fx-background-color: -orbit-bg; }
+.deals-page { -fx-background-color: -orbit-page-bg; }
 .deals-badge { -fx-font-size: 11px; }
 .deals-price { -fx-font-size: 16px; -fx-font-weight: bold; }
 .deals-thumb { -fx-background-color: -orbit-field; -fx-background-radius: 6; }
@@ -331,3 +336,18 @@
 .storage-detail-tree .tree-cell:filled { -fx-padding: 6 6 6 6; }
 /* Category chips inside the cards: lighter than the card so they read as chips in both themes. */
 .storage-detail-card .storage-chip-info { -fx-background-color: -orbit-panel; -fx-border-color: -orbit-line; -fx-border-width: 1; -fx-border-radius: 10; -fx-background-radius: 10; }
+
+/* ---- Personalization (Beta 6) ---- */
+/* Over a wallpaper, headings that sit directly on the page keep a soft shadow for contrast. */
+.root.wallpaper .page-title, .root.wallpaper .section-title, .root.wallpaper .page > .muted { -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 6, 0.3, 0, 1); }
+.root.light.wallpaper .page-title, .root.light.wallpaper .section-title, .root.light.wallpaper .page > .muted { -fx-effect: dropshadow(gaussian, rgba(255, 255, 255, 0.8), 6, 0.35, 0, 0); }
+/* A mostly transparent sidebar over a wallpaper: same protection for its text (the background alone is translucent). */
+.root.contrast-shadow .sidebar .button.nav, .root.contrast-shadow .sidebar .section-label, .root.contrast-shadow .sidebar .brand { -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 4, 0.35, 0, 1); }
+.root.light.contrast-shadow .sidebar .button.nav, .root.light.contrast-shadow .sidebar .section-label, .root.light.contrast-shadow .sidebar .brand { -fx-effect: dropshadow(gaussian, rgba(255, 255, 255, 0.85), 4, 0.4, 0, 0); }
+.appearance-preview { -fx-background-color: -orbit-field; -fx-background-radius: 10; -fx-border-color: -orbit-line; -fx-border-radius: 10; }
+.appearance-preview.drop-target, .collection-nav.drop-target { -fx-border-color: -orbit-accent; -fx-border-width: 2; }
+.accent-swatch { -fx-min-width: 24; -fx-min-height: 24; -fx-max-width: 24; -fx-max-height: 24; -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-color: transparent; -fx-border-width: 2; -fx-cursor: hand; -fx-padding: 0; }
+.accent-swatch.selected { -fx-border-color: -orbit-ink; }
+.appearance-error { -fx-text-fill: -orbit-danger-ink; }
+.slider .track { -fx-background-color: -orbit-field; }
+.slider .thumb { -fx-background-color: -orbit-accent; }
