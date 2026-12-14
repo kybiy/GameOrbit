@@ -302,7 +302,7 @@ final class CollectionsUi {
         TextField field = d.getEditor();
         field.setTextFormatter(new TextFormatter<String>(c -> c.getControlNewText().length() <= GameCollection.MAX_NAME ? c : null));
         Button ok = (Button) d.getDialogPane().lookupButton(ButtonType.OK);
-        ok.disableProperty().bind(Bindings.createBooleanBinding(() -> GameCollection.cleanName(field.getText()).isEmpty(), field.textProperty()));
+        ok.disableProperty().bind(Bindings.createBooleanBinding(() -> field.getText() == null || field.getText().isBlank(), field.textProperty()));
         return d.showAndWait().map(GameCollection::cleanName).filter(s -> !s.isEmpty());
     }
 

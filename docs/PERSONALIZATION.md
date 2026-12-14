@@ -43,6 +43,13 @@ below 70 %, text in the sidebar gets a subtle shadow. Dialogs stay opaque.
   budget the scale is reduced first (down to a 240 px short side), then more frames are dropped — never the speed.
   Decoding runs off the JavaFX thread and is cancelled when another file is chosen.
 * One shared daemon thread schedules frames for the whole app; the JavaFX thread only shows the newest frame.
+* **Memory:** each frame is turned into an image as soon as it is composed, so the Java heap holds one frame at a
+  time, never the animation. Frame images live in direct buffers shared with JavaFX (outside the Java heap), so
+  memory released later goes back to Windows instead of staying in a grown heap.
+* **Released while away:** when the animation has been paused for 20 s by minimizing, the tray, a tracked game or
+  a locked session, only the frame on screen is kept and the rest is released. When it may play again it is decoded
+  again (about 1–1.5 s for a 1080p GIF; the still frame stays meanwhile). A pause by the user keeps the frames, so
+  play resumes instantly.
 * **Pause reasons overlap**: user pause, minimized, tray, tracked game, session locked, and "preview hidden". The
   animation runs only when none applies; removing one reason does not resume while another remains. While paused,
   no timer is scheduled (no CPU wake-ups). Session lock is checked from the existing 2-second monitor tick, and

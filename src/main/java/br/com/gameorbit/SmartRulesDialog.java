@@ -52,8 +52,15 @@ final class SmartRulesDialog {
         limit.setEditable(true);
         limit.setPrefWidth(90);
         Label result = label("", "muted");
+        result.setId("smart-result");
+        name.setId("smart-name");
+        match.setId("smart-match");
+        sort.setId("smart-sort");
+        period.setId("smart-period");
+        limit.setId("smart-limit");
 
         VBox rules = new VBox(6);
+        rules.setId("smart-rules");
         List<RuleRow> rows = new ArrayList<>();
         Runnable[] update = new Runnable[1];
         Function<Rule, RuleRow> addRow = r -> {
@@ -77,6 +84,7 @@ final class SmartRulesDialog {
             int n = current.apply(null).evaluate(ctx, history).size();
             result.setText(app.i18n.t(n == 1 ? "collections.rules.result.one" : "collections.rules.result.many", n));
         };
+        addRule.setId("smart-add-rule");
         match.setOnAction(e -> update[0].run());
         sort.setOnAction(e -> update[0].run());
         period.setOnAction(e -> update[0].run());
@@ -100,7 +108,7 @@ final class SmartRulesDialog {
         d.getDialogPane().setContent(content);
         Button ok = (Button) d.getDialogPane().lookupButton(ButtonType.OK);
         ok.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
-                () -> GameCollection.cleanName(name.getText()).isEmpty(), name.textProperty()));
+                () -> name.getText() == null || name.getText().isBlank(), name.textProperty()));
 
         d.showAndWait().filter(b -> b == ButtonType.OK).ifPresent(b -> {
             String encoded = current.apply(null).encode();
@@ -126,7 +134,6 @@ final class SmartRulesDialog {
         };
     }
 
-    /** One rule: field, operator and value controls that fit the field. */
     static final List<String> PERIODS = List.of("7", "30", "month");
     static final List<String> INSTALL_VALUES = List.of("installed", "unavailable", "notInstalled", "unverified");
 
@@ -160,6 +167,7 @@ final class SmartRulesDialog {
         return keys;
     }
 
+    /** One rule: field, operator and value controls that fit the field. */
     private static final class RuleRow {
         final HBox box = new HBox(8);
         final ComboBox<Field> field = new ComboBox<>();

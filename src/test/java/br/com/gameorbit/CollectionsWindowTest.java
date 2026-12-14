@@ -221,4 +221,99 @@ final class CollectionsWindowTest {
             return null;
         });
     }
-}
+
+    private static javafx.scene.control.DialogPane openDialog() throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < end) {
+            var pane = fx(() -> {
+                for (var win : javafx.stage.Window.getWindows()) {
+                    if (!win.isShowing() || win.getScene() == null) continue;
+                    var root = win.getScene().getRoot();
+                    if (root.lookup("#smart-name") != null) {
+                        for (Node n = root.lookup("#smart-name"); n != null; n = n.getParent())
+                            if (n instanceof javafx.scene.control.DialogPane dp) return dp;
+                    }
+                }
+                return null;
+            });
+            if (pane != null) return pane;
+            Thread.sleep(40);
+        }
+        String dump = fx(() -> { StringBuilder b = new StringBuilder(); for (var win : javafx.stage.Window.getWindows()) b.append(win.getClass().getSimpleName()).append(win.isShowing() ? "+" : "-").append(win.getScene() == null ? "noscene" : win.getScene().getRoot().getClass().getSimpleName()).append(";"); return b.toString(); });
+        throw new AssertionError("the smart collection editor did not open: " + dump);
+    }
+
+    private static void press(javafx.scene.control.DialogPane pane, javafx.scene.control.ButtonType type) throws Exception {
+        fx(() -> { ((Button) pane.lookupButton(type)).fire(); return null; });
+    }
+
+    /** The smart collection editor: live count, AND/OR, extra rule, limit, OK creates; editing renames and drops a rule; Cancel keeps. */
+    @Test
+    void smartRulesEditorCreatesEditsAndCancels() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.EN_US.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        lib.settingValue("offline", "true");
+        lib.add(new Game("steam:1", "Steam One", "Steam", "", "", "", true, "", 0, false));
+        lib.add(new Game("steam:2", "Steam Two", "Steam", "", "", "", true, "", 0, false));
+        lib.add(new Game("steam:3", "Steam Gone", "Steam", "", "", "", false, "", 0, false));
+        lib.add(new Game("local:1", "Local One", "Local", "", "", "", true, "", 0, false));
+        lib.add(new Game("local:2", "Local Gone", "Local", "", "", "", false, "", 0, false));
+        MainWindow w = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { w.stage.setWidth(1200); w.stage.setHeight(800); w.stage.show(); w.navigate(Page.ALL_GAMES); return null; });
+
+            Platform.runLater(() -> SmartRulesDialog.edit(w, null));
+            var pane = openDialog();
+            assertTrue(fx(() -> ((Label) pane.lookup("#smart-result")).getText()).contains("3"), "default rule: platform is Steam -> 3 games");
+            fx(() -> {
+                ((javafx.scene.control.TextField) pane.lookup("#smart-name")).setText("Steam or installed");
+                ((Button) pane.lookup("#smart-add-rule")).fire(); // second rule: installation is installed
+                return null;
+            });
+            assertEquals(2, (int) fx(() -> ((javafx.scene.layout.VBox) pane.lookup("#smart-rules")).getChildren().size()));
+            assertTrue(fx(() -> ((Label) pane.lookup("#smart-result")).getText()).contains("2"), "Steam AND installed -> 2");
+            fx(() -> { @SuppressWarnings("unchecked") var m = (javafx.scene.control.ComboBox<Boolean>) pane.lookup("#smart-match"); m.setValue(false); return null; });
+            String orText = fx(() -> ((Label) pane.lookup("#smart-result")).getText());
+            assertTrue(orText.contains("4"), "Steam OR installed -> 4, shown: " + orText);
+            fx(() -> { @SuppressWarnings("unchecked") var l = (javafx.scene.control.Spinner<Integer>) pane.lookup("#smart-limit"); l.getValueFactory().setValue(3); return null; });
+            assertTrue(fx(() -> ((Label) pane.lookup("#smart-result")).getText()).contains("3"), "limited to 3");
+            press(pane, javafx.scene.control.ButtonType.OK);
+            assertTrue(waitFor(() -> lib.collections().stream().anyMatch(k -> k.name().equals("Steam or installed"))), "created");
+            GameCollection k = lib.collections().stream().filter(c -> c.name().equals("Steam or installed")).findFirst().orElseThrow();
+            assertTrue(k.smart());
+            SmartRules rules = SmartRules.parse(k.rules());
+            assertFalse(rules.matchAll());
+            assertEquals(2, rules.rules().size());
+            assertEquals(3, rules.limit());
+            assertTrue(waitFor(() -> w.page().equals(Page.collection(k.id()))), "the new collection opens");
+            assertNotNull(fx(() -> w.root.lookup("#collection-" + k.id())), "and is in the sidebar");
+
+            // Edit: rename and remove the second rule.
+            Platform.runLater(() -> SmartRulesDialog.edit(w, k));
+            var edit = openDialog();
+            fx(() -> {
+                ((javafx.scene.control.TextField) edit.lookup("#smart-name")).setText("Steam only");
+                var row = (javafx.scene.layout.HBox) ((javafx.scene.layout.VBox) edit.lookup("#smart-rules")).getChildren().get(1);
+                ((Button) row.getChildren().getLast()).fire();
+                return null;
+            });
+            assertEquals(1, (int) fx(() -> ((javafx.scene.layout.VBox) edit.lookup("#smart-rules")).getChildren().size()));
+            press(edit, javafx.scene.control.ButtonType.OK);
+            assertTrue(waitFor(() -> lib.collection(k.id()).name().equals("Steam only")));
+            assertEquals(1, SmartRules.parse(lib.collection(k.id()).rules()).rules().size());
+
+            // Cancel changes nothing; an empty name cannot be confirmed.
+            Platform.runLater(() -> SmartRulesDialog.edit(w, lib.collection(k.id())));
+            var cancel = openDialog();
+            fx(() -> { ((javafx.scene.control.TextField) cancel.lookup("#smart-name")).setText("   "); return null; });
+            assertTrue(fx(() -> cancel.lookupButton(javafx.scene.control.ButtonType.OK).isDisabled()), "a blank name cannot be saved");
+            press(cancel, javafx.scene.control.ButtonType.CANCEL);
+            Thread.sleep(200);
+            assertEquals("Steam only", lib.collection(k.id()).name());
+            assertEquals(1, lib.collections().size());
+        } finally {
+            fx(() -> { w.stop(); w.stage.hide(); return null; });
+        }
+    }}

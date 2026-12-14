@@ -78,6 +78,7 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - 2026-12-14 — Temas `.gotheme`: lidos em memória com limites e lista fixa de entradas; só chaves de aparência; as opções de pausa continuam as do usuário.
 - 2026-12-14 — Versão continua `0.1.0-beta.5` (pom e `AppVersion`) na branch do Beta 6: a troca para beta.6 é do commit de release (os testes de atualização fixam a versão). Builds de desenvolvimento são identificados por `-DevBuildId`.
 - 2026-12-14 — Teste de arrasto real (`CollectionsWindowTest`) usa `java.awt.Robot` fora da thread do JavaFX: no Windows o arrasto roda um laço modal nessa thread e chamadas do `Robot` do JavaFX podem esperar até o tempo limite.
+- 2026-12-14 — Papel de parede animado: quadros viram imagens conforme são compostos (o heap guarda um quadro por vez) em buffers diretos compartilhados com o JavaFX (fora do heap, devolvidos ao Windows); após 20 s pausado por minimizar/bandeja/jogo/sessão bloqueada só o quadro visível fica, e volta a decodificar ao retomar. Motivo: a medição mostrou o heap com as duas cópias (int[] + imagens) e o heap do SerialGC não encolhe depois do pico — `docs/BETA6-PERFORMANCE.md`.
 
 ## Pendências
 - Instalador (Beta 2/Beta 3): cenários reais em `installer-lifecycle.yml`. Não coberto: queda de energia ou msiexec encerrado no meio da transação, instalador assinado, outras versões do Windows.
