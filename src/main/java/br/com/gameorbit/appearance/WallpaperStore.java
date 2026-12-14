@@ -175,7 +175,7 @@ public final class WallpaperStore {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
             for (Path p : files) {
                 String n = p.getFileName().toString();
-                boolean stale = (isManagedName(n) && !keep.contains(n)) || (n.startsWith("import-") && n.endsWith(".tmp"));
+                boolean stale = (isManagedName(n) && !keep.contains(n)) || ((n.startsWith("import-") || n.startsWith("asset-")) && n.endsWith(".tmp"));
                 if (stale && Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) {
                     try { Files.delete(p); removed++; } catch (IOException ignored) { /* in use: next start */ }
                 }

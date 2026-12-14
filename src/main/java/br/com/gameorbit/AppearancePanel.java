@@ -3,6 +3,7 @@ package br.com.gameorbit;
 import br.com.gameorbit.appearance.AppearanceSettings;
 import br.com.gameorbit.appearance.AppearanceSettings.Position;
 import br.com.gameorbit.appearance.AppearanceSettings.Profile;
+import br.com.gameorbit.appearance.ThemePackage;
 import br.com.gameorbit.appearance.ThemeTokens;
 import br.com.gameorbit.appearance.WallpaperStore;
 import javafx.application.Platform;
@@ -186,6 +187,10 @@ final class AppearancePanel {
         cancel.setId("appearance-cancel");
         Button reset = button(t("appearance.reset"), null, "quiet", () -> change(s -> AppearanceSettings.DEFAULT));
         reset.setId("appearance-reset");
+        Button exportTheme = button(t("theme.export"), "export", "quiet", this::exportTheme);
+        exportTheme.setId("theme-export");
+        Button importTheme = button(t("theme.import"), "folder", "quiet", this::chooseTheme);
+        importTheme.setId("theme-import");
 
         box.getChildren().addAll(
                 status,
@@ -209,7 +214,8 @@ final class AppearancePanel {
                 SettingsView.line(t("appearance.pause.tray"), pTray),
                 SettingsView.line(t("appearance.pause.game"), pGame),
                 SettingsView.line(t("appearance.pause.locked"), pLock),
-                row(8, apply, cancel, spring(), reset));
+                row(8, apply, cancel, spring(), reset),
+                row(8, importTheme, exportTheme));
         app.appearance.onLoaded = c -> refresh();
         refresh();
         loadThumbnail();
@@ -275,6 +281,100 @@ final class AppearancePanel {
                     error.setManaged(true);
                     refresh();
                     error.setText(t(e.key));
+                });
+            }
+        });
+    }
+
+    // ---- themes (Beta 6) ----------------------------------------------------------------------------------
+
+    private void exportTheme() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(t("theme.export"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("theme.filter"), "*" + ThemePackage.EXTENSION));
+        chooser.setInitialFileName(t("theme.defaultName") + ThemePackage.EXTENSION);
+        File f = chooser.showSaveDialog(box.getScene() == null ? null : box.getScene().getWindow());
+        if (f != null) exportTheme(f.toPath());
+    }
+
+    /** Exports what is on screen (the preview included); only appearance values and the wallpaper image. */
+    void exportTheme(Path target) {
+        Path file = target.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(ThemePackage.EXTENSION)
+                ? target : target.resolveSibling(target.getFileName() + ThemePackage.EXTENSION);
+        AppearanceSettings s = draft;
+        String name = file.getFileName().toString().replaceFirst("(?i)\\.gotheme$", "");
+        app.work(() -> {
+            try {
+                ThemePackage.export(s, name, app.appearance.store.resolve(s.wallpaper()), file, br.com.gameorbit.service.update.AppVersion.CURRENT);
+                Platform.runLater(() -> app.statusManager.showSuccess(() -> t("theme.exported", file.getFileName().toString())));
+            } catch (java.io.IOException e) {
+                app.logger.warn("Appearance", "Theme not exported: " + e.getClass().getSimpleName());
+                Platform.runLater(() -> app.statusManager.showError(() -> t("theme.error.write")));
+            }
+        });
+    }
+
+    private void chooseTheme() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(t("theme.import"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("theme.filter"), "*" + ThemePackage.EXTENSION, "*.zip"));
+        File f = chooser.showOpenDialog(box.getScene() == null ? null : box.getScene().getWindow());
+        if (f != null) readTheme(f.toPath(), this::confirmTheme);
+    }
+
+    /** Reads a theme off the JavaFX thread; problems are shown in the panel, nothing changes. */
+    void readTheme(Path file, Consumer<ThemePackage.Preview> then) {
+        app.work(() -> {
+            try {
+                ThemePackage.Preview p = ThemePackage.read(file);
+                Platform.runLater(() -> then.accept(p));
+            } catch (ThemePackage.ThemeException e) {
+                app.logger.warn("Appearance", "Theme not imported (" + e.key + ")");
+                Platform.runLater(() -> {
+                    error.setText(t(e.key));
+                    error.setManaged(true);
+                });
+            }
+        });
+    }
+
+    /** Shows what the theme changes before anything is applied. */
+    private void confirmTheme(ThemePackage.Preview p) {
+        Dialog<ButtonType> d = new Dialog<>();
+        d.setTitle(t("theme.import"));
+        d.setHeaderText(t("theme.preview.header", p.name().isEmpty() ? t("theme.unnamed") : p.name()));
+        ButtonType use = new ButtonType(t("theme.preview.use"), ButtonBar.ButtonData.OK_DONE);
+        d.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, use);
+        app.actions.style(d);
+        Region swatch = new Region();
+        swatch.setMinSize(18, 18);
+        swatch.setStyle("-fx-background-color: " + p.settings().accent() + "; -fx-background-radius: 9;");
+        VBox content = new VBox(8,
+                row(8, swatch, label(t(p.settings().light() ? "theme.preview.light" : "theme.preview.dark") + " · " + p.settings().accent().toUpperCase(Locale.ROOT), "muted")),
+                label(t("theme.preview.glass", p.settings().sidebarOpacity(), p.settings().cardOpacity()), "muted"),
+                label(p.hasWallpaper() ? t("theme.preview.wallpaper", p.wallpaperType().toUpperCase(Locale.ROOT), Math.max(1, p.wallpaper().length >> 10))
+                        : t("theme.preview.noWallpaper"), "muted"),
+                label(t("theme.preview.note"), "muted"));
+        if (p.hasWallpaper()) {
+            Image img = new Image(new java.io.ByteArrayInputStream(p.wallpaper()), 280, 158, true, true);
+            if (!img.isError()) content.getChildren().add(1, new ImageView(img));
+        }
+        content.getChildren().forEach(n -> { if (n instanceof Label l) l.setWrapText(true); });
+        content.setPrefWidth(420);
+        d.getDialogPane().setContent(content);
+        d.showAndWait().filter(b -> b == use).ifPresent(b -> applyTheme(p));
+    }
+
+    /** Copies the theme's image into the data folder (validated by content) and previews the theme. */
+    void applyTheme(ThemePackage.Preview p) {
+        app.work(() -> {
+            try {
+                String name = p.hasWallpaper() ? app.appearance.store.importBytes(p.wallpaper()).name() : "";
+                Platform.runLater(() -> change(s -> ThemePackage.merge(s, p, name)));
+            } catch (WallpaperStore.WallpaperException e) {
+                Platform.runLater(() -> {
+                    error.setText(t(e.key));
+                    error.setManaged(true);
                 });
             }
         });
