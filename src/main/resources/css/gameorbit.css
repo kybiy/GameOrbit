@@ -410,14 +410,14 @@
     -fx-background-color: -orbit-ink;
 }
 
-.smart-dialog-card { -fx-padding: 20 22; -fx-spacing: 14; }
+.smart-dialog-card { -fx-padding: 18 22; -fx-spacing: 12; }
 .smart-section-card {
     -fx-background-color: -orbit-bg;
     -fx-background-radius: 12;
     -fx-border-color: -orbit-line;
     -fx-border-radius: 12;
     -fx-border-width: 1;
-    -fx-padding: 14;
+    -fx-padding: 12 14;
 }
 .smart-section-title { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -orbit-ink; }
 .smart-rules-scroll { -fx-background-color: transparent; -fx-padding: 0; }
@@ -428,7 +428,7 @@
     -fx-border-color: -orbit-line;
     -fx-border-radius: 10;
     -fx-border-width: 1;
-    -fx-padding: 8 10;
+    -fx-padding: 7 10;
 }
 .smart-rule-row:hover { -fx-border-color: derive(-orbit-line, 18%); }
 .root.light .smart-rule-row:hover { -fx-border-color: derive(-orbit-line, -14%); }

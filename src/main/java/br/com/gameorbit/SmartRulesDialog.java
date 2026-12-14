@@ -164,10 +164,10 @@ final class SmartRulesDialog {
                 rulesScroll.setVisible(!empty);
                 rulesScroll.setManaged(!empty);
                 if (!empty) {
-                    double vh = Math.min(260, rows.size() * 52.0 + Math.max(0, rows.size() - 1) * 8.0 + 4.0);
+                    double vh = Math.min(208, rows.size() * 48.0 + Math.max(0, rows.size() - 1) * 8.0 + 4.0);
                     rulesScroll.setMinHeight(Region.USE_PREF_SIZE);
                     rulesScroll.setPrefViewportHeight(vh);
-                    rulesScroll.setMaxHeight(264);
+                    rulesScroll.setMaxHeight(212);
                 }
                 addRule.setDisable(rows.size() >= SmartRules.MAX_RULES);
                 if (periodChanged || !empty || empty) {

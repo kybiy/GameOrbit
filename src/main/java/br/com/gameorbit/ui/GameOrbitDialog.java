@@ -414,7 +414,13 @@ public final class GameOrbitDialog {
                         .stream().findFirst().orElse(Screen.getPrimary()).getVisualBounds()
                 : Screen.getPrimary().getVisualBounds();
         dialog.setX(Math.clamp(dialog.getX(), vb.getMinX() + 6, Math.max(vb.getMinX() + 6, vb.getMaxX() - w - 6)));
-        dialog.setY(Math.clamp(dialog.getY(), vb.getMinY() + 6, Math.max(vb.getMinY() + 6, vb.getMaxY() - h - 6)));
+        double minY = vb.getMinY() + 6;
+        double maxY = Math.max(minY, vb.getMaxY() - h - 6);
+        if (owner != null && owner.isShowing() && !owner.isIconified() && h <= owner.getHeight() - 12) {
+            minY = Math.max(minY, owner.getY() + 6);
+            maxY = Math.max(minY, Math.min(maxY, owner.getY() + owner.getHeight() - h - 6));
+        }
+        dialog.setY(Math.clamp(dialog.getY(), minY, maxY));
     }
 
     private static void positionDialog(Stage dialog, Stage owner) {
