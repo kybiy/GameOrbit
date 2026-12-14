@@ -104,5 +104,22 @@ final class SmartRulesTest {
         assertEquals(List.of("riot:1", "local:1"), Preset.UNINSTALLED_HISTORY.rules.evaluate(ctx()).stream().map(Game::id).toList());
         assertEquals(List.of("epic:1"), Preset.NEVER_PLAYED.rules.evaluate(ctx()).stream().map(Game::id).toList());
         assertEquals(List.of("steam:1", "steam:2"), Preset.STEAM.rules.evaluate(ctx()).stream().map(Game::id).toList());
+        assertEquals(List.of("riot:1", "steam:1", "local:1", "steam:2"), Preset.MOST_PLAYED.rules.evaluate(ctx()).stream().map(Game::id).toList());
+    }
+
+    @Test void selectableFieldsExcludePlayedAndLegacyPlayedRuleStillEvaluates() {
+        assertFalse(SmartRules.SELECTABLE_FIELDS.contains(Field.PLAYED), "Already played must not be selectable in UI");
+        assertEquals(9, SmartRules.SELECTABLE_FIELDS.size());
+        for (Preset p : Preset.values()) {
+            assertTrue(p.rules.rules().stream().noneMatch(r -> r.field() == Field.PLAYED), p.name() + " should not use legacy PLAYED");
+        }
+        SmartRules legacyTrue = SmartRules.parse("v1\nmatch=all\nsort=name\nperiod=30\nlimit=0\nrule=played|is|true\n");
+        assertEquals(List.of("steam:1", "local:1", "steam:2", "riot:1"), ids(legacyTrue));
+        SmartRules legacyFalse = SmartRules.parse("v1\nmatch=all\nsort=name\nperiod=30\nlimit=0\nrule=played|is|false\n");
+        assertEquals(List.of("epic:1"), ids(legacyFalse));
+        SmartRules legacyNotTrue = SmartRules.parse("v1\nmatch=all\nsort=name\nperiod=30\nlimit=0\nrule=played|not|true\n");
+        assertEquals(List.of("epic:1"), ids(legacyNotTrue));
+        SmartRules legacyNotFalse = SmartRules.parse("v1\nmatch=all\nsort=name\nperiod=30\nlimit=0\nrule=played|not|false\n");
+        assertEquals(List.of("steam:1", "local:1", "steam:2", "riot:1"), ids(legacyNotFalse));
     }
 }

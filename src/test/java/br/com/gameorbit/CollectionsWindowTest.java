@@ -222,29 +222,39 @@ final class CollectionsWindowTest {
         });
     }
 
-    private static javafx.scene.control.DialogPane openDialog() throws Exception {
+    private static javafx.scene.Parent openDialog(String selector) throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < end) {
-            var pane = fx(() -> {
+            var root = fx(() -> {
                 for (var win : javafx.stage.Window.getWindows()) {
                     if (!win.isShowing() || win.getScene() == null) continue;
-                    var root = win.getScene().getRoot();
-                    if (root.lookup("#smart-name") != null) {
-                        for (Node n = root.lookup("#smart-name"); n != null; n = n.getParent())
-                            if (n instanceof javafx.scene.control.DialogPane dp) return dp;
-                    }
+                    var r = win.getScene().getRoot();
+                    if (r.lookup(selector) != null) return r;
                 }
                 return null;
             });
-            if (pane != null) return pane;
-            Thread.sleep(40);
+            if (root != null) return root;
+            Thread.sleep(30);
         }
-        String dump = fx(() -> { StringBuilder b = new StringBuilder(); for (var win : javafx.stage.Window.getWindows()) b.append(win.getClass().getSimpleName()).append(win.isShowing() ? "+" : "-").append(win.getScene() == null ? "noscene" : win.getScene().getRoot().getClass().getSimpleName()).append(";"); return b.toString(); });
-        throw new AssertionError("the smart collection editor did not open: " + dump);
+        String dump = fx(() -> {
+            StringBuilder b = new StringBuilder();
+            for (var win : javafx.stage.Window.getWindows()) {
+                b.append(win.getClass().getSimpleName()).append(win.isShowing() ? "+" : "-")
+                        .append(win.getScene() == null ? "noscene" : win.getScene().getRoot().getClass().getSimpleName()).append(";");
+            }
+            return b.toString();
+        });
+        throw new AssertionError("the collection dialog (" + selector + ") did not open: " + dump);
     }
 
-    private static void press(javafx.scene.control.DialogPane pane, javafx.scene.control.ButtonType type) throws Exception {
-        fx(() -> { ((Button) pane.lookupButton(type)).fire(); return null; });
+    private static boolean waitNoModalDialogs() throws Exception {
+        return waitFor(() -> javafx.stage.Window.getWindows().stream()
+                .filter(javafx.stage.Window::isShowing)
+                .noneMatch(win -> win.getScene() != null && win.getScene().getRoot().getStyleClass().contains("orbit-dialog-wrapper")));
+    }
+
+    private static void press(javafx.scene.Parent root, String buttonSelector) throws Exception {
+        fx(() -> { ((Button) root.lookup(buttonSelector)).fire(); return null; });
     }
 
     /** The smart collection editor: live count, AND/OR, extra rule, limit, OK creates; editing renames and drops a rule; Cancel keeps. */
@@ -265,7 +275,7 @@ final class CollectionsWindowTest {
             fx(() -> { w.stage.setWidth(1200); w.stage.setHeight(800); w.stage.show(); w.navigate(Page.ALL_GAMES); return null; });
 
             Platform.runLater(() -> SmartRulesDialog.edit(w, null));
-            var pane = openDialog();
+            var pane = openDialog("#smart-name");
             assertTrue(fx(() -> ((Label) pane.lookup("#smart-result")).getText()).contains("3"), "default rule: platform is Steam -> 3 games");
             fx(() -> {
                 ((javafx.scene.control.TextField) pane.lookup("#smart-name")).setText("Steam or installed");
@@ -279,7 +289,7 @@ final class CollectionsWindowTest {
             assertTrue(orText.contains("4"), "Steam OR installed -> 4, shown: " + orText);
             fx(() -> { @SuppressWarnings("unchecked") var l = (javafx.scene.control.Spinner<Integer>) pane.lookup("#smart-limit"); l.getValueFactory().setValue(3); return null; });
             assertTrue(fx(() -> ((Label) pane.lookup("#smart-result")).getText()).contains("3"), "limited to 3");
-            press(pane, javafx.scene.control.ButtonType.OK);
+            press(pane, "#dialog-confirm");
             assertTrue(waitFor(() -> lib.collections().stream().anyMatch(k -> k.name().equals("Steam or installed"))), "created");
             GameCollection k = lib.collections().stream().filter(c -> c.name().equals("Steam or installed")).findFirst().orElseThrow();
             assertTrue(k.smart());
@@ -292,7 +302,7 @@ final class CollectionsWindowTest {
 
             // Edit: rename and remove the second rule.
             Platform.runLater(() -> SmartRulesDialog.edit(w, k));
-            var edit = openDialog();
+            var edit = openDialog("#smart-name");
             fx(() -> {
                 ((javafx.scene.control.TextField) edit.lookup("#smart-name")).setText("Steam only");
                 var row = (javafx.scene.layout.HBox) ((javafx.scene.layout.VBox) edit.lookup("#smart-rules")).getChildren().get(1);
@@ -300,20 +310,213 @@ final class CollectionsWindowTest {
                 return null;
             });
             assertEquals(1, (int) fx(() -> ((javafx.scene.layout.VBox) edit.lookup("#smart-rules")).getChildren().size()));
-            press(edit, javafx.scene.control.ButtonType.OK);
+            press(edit, "#dialog-confirm");
             assertTrue(waitFor(() -> lib.collection(k.id()).name().equals("Steam only")));
             assertEquals(1, SmartRules.parse(lib.collection(k.id()).rules()).rules().size());
 
             // Cancel changes nothing; an empty name cannot be confirmed.
             Platform.runLater(() -> SmartRulesDialog.edit(w, lib.collection(k.id())));
-            var cancel = openDialog();
+            var cancel = openDialog("#smart-name");
             fx(() -> { ((javafx.scene.control.TextField) cancel.lookup("#smart-name")).setText("   "); return null; });
-            assertTrue(fx(() -> cancel.lookupButton(javafx.scene.control.ButtonType.OK).isDisabled()), "a blank name cannot be saved");
-            press(cancel, javafx.scene.control.ButtonType.CANCEL);
-            Thread.sleep(200);
+            assertTrue(fx(() -> cancel.lookup("#dialog-confirm").isDisabled()), "a blank name cannot be saved");
+            press(cancel, "#dialog-cancel");
+            assertTrue(waitNoModalDialogs());
             assertEquals("Steam only", lib.collection(k.id()).name());
             assertEquals(1, lib.collections().size());
         } finally {
             fx(() -> { w.stop(); w.stage.hide(); return null; });
         }
-    }}
+    }
+
+    @Test
+    void smartRulesLayoutPeriodVisibilityTrashIconLegacyAndThemes() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        lib.settingValue("offline", "true");
+        lib.settingValue("light", "true");
+        lib.settingValue("accent", "#e05d8c");
+        lib.add(new Game("steam:1", "Elden Ring", "Steam", "", "", "", true, "", 36000, true));
+        lib.add(new Game("epic:1", "Alan Wake", "Epic Games", "", "", "", true, "", 0, false));
+        GameCollection legacy = lib.createCollection("Legado jogado", GameCollection.Kind.SMART, "filter", "#929cff",
+                "v1\nmatch=all\nsort=name\nperiod=30\nlimit=0\nrule=played|is|true\n");
+        MainWindow w = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { w.stage.setWidth(1200); w.stage.setHeight(800); w.stage.show(); w.navigate(Page.ALL_GAMES); return null; });
+
+            // New smart collection in Light + custom accent + Portuguese: no PLAYED option, conditional period, compact -> scrollable, trash icon.
+            Platform.runLater(() -> SmartRulesDialog.edit(w, null));
+            var root = openDialog("#smart-name");
+            assertTrue(fx(() -> root.getStyleClass().contains("light")), "light theme propagated to dialog wrapper");
+            assertTrue(fx(() -> root.getStyle().contains("#e05d8c")), "custom accent propagated to dialog wrapper");
+            assertFalse(fx(() -> root.lookup("#smart-period-box").isVisible()), "period selector hidden when sort=NAME and no PERIOD_HOURS rule");
+            assertFalse(fx(() -> root.lookup("#smart-period-box").isManaged()), "period selector unmanaged when hidden");
+
+            // Check Field ComboBox excludes PLAYED and remove button uses trash icon (not back arrow).
+            fx(() -> {
+                var row = (javafx.scene.layout.HBox) ((javafx.scene.layout.VBox) root.lookup("#smart-rules")).getChildren().getFirst();
+                @SuppressWarnings("unchecked")
+                var field = (javafx.scene.control.ComboBox<SmartRules.Field>) row.getChildren().getFirst();
+                assertFalse(field.getItems().contains(SmartRules.Field.PLAYED), "Already played must be removed from selectable fields");
+                var removeBtn = (Button) row.getChildren().getLast();
+                var svg = (javafx.scene.shape.SVGPath) ((javafx.scene.layout.StackPane) removeBtn.getGraphic()).getChildren().getFirst();
+                assertTrue(svg.getContent().startsWith("M4 7 H20"), "trash icon expected, found: " + svg.getContent());
+                return null;
+            });
+
+            // Conditional period selector shows when sort=PERIOD, hides on NAME, shows on PERIOD_HOURS rule.
+            fx(() -> {
+                @SuppressWarnings("unchecked")
+                var sortBox = (javafx.scene.control.ComboBox<SmartRules.Sort>) root.lookup("#smart-sort");
+                sortBox.setValue(SmartRules.Sort.PERIOD);
+                sortBox.fireEvent(new javafx.event.ActionEvent());
+                return null;
+            });
+            assertTrue(fx(() -> root.lookup("#smart-period-box").isVisible()), "period selector visible when sorting by period");
+            fx(() -> {
+                @SuppressWarnings("unchecked")
+                var sortBox = (javafx.scene.control.ComboBox<SmartRules.Sort>) root.lookup("#smart-sort");
+                sortBox.setValue(SmartRules.Sort.NAME);
+                sortBox.fireEvent(new javafx.event.ActionEvent());
+                return null;
+            });
+            assertFalse(fx(() -> root.lookup("#smart-period-box").isVisible()), "period selector hides again when sort returns to NAME");
+            fx(() -> {
+                var row = (javafx.scene.layout.HBox) ((javafx.scene.layout.VBox) root.lookup("#smart-rules")).getChildren().getFirst();
+                @SuppressWarnings("unchecked")
+                var field = (javafx.scene.control.ComboBox<SmartRules.Field>) row.getChildren().getFirst();
+                field.setValue(SmartRules.Field.PERIOD_HOURS);
+                field.fireEvent(new javafx.event.ActionEvent());
+                return null;
+            });
+            assertTrue(fx(() -> root.lookup("#smart-period-box").isVisible()), "period selector visible for PERIOD_HOURS rule");
+
+            // Compact with 1 rule vs bounded scrollable with 10 rules while footer remains visible.
+            double oneRuleHeight = fx(() -> root.getScene().getWindow().getHeight());
+            fx(() -> {
+                for (int i = 0; i < 9; i++) ((Button) root.lookup("#smart-add-rule")).fire();
+                root.applyCss();
+                root.layout();
+                return null;
+            });
+            assertTrue(waitFor(() -> {
+                double manyH = root.getScene().getWindow().getHeight();
+                var scroll = (javafx.scene.control.ScrollPane) root.lookup("#smart-rules-scroll");
+                var confirm = root.lookup("#dialog-confirm");
+                var cb = confirm.localToScene(confirm.getBoundsInLocal());
+                return manyH > oneRuleHeight && scroll.getHeight() <= 270 && cb.getMaxY() <= root.getScene().getHeight();
+            }), "dialog grows cleanly, scroll stays bounded, and footer remains visible");
+
+            // Escape closes without creating.
+            fx(() -> {
+                root.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
+                return null;
+            });
+            assertTrue(waitNoModalDialogs());
+            assertEquals(1, lib.collections().size());
+
+            // Legacy collection keeps Field.PLAYED rule safely on open & save.
+            Platform.runLater(() -> SmartRulesDialog.edit(w, legacy));
+            var legRoot = openDialog("#smart-name");
+            assertTrue(fx(() -> ((Label) legRoot.lookup("#smart-result")).getText()).contains("1"), "legacy played=true matches Elden Ring only");
+            fx(() -> {
+                var row = (javafx.scene.layout.HBox) ((javafx.scene.layout.VBox) legRoot.lookup("#smart-rules")).getChildren().getFirst();
+                @SuppressWarnings("unchecked")
+                var field = (javafx.scene.control.ComboBox<SmartRules.Field>) row.getChildren().getFirst();
+                assertEquals(SmartRules.Field.PLAYED, field.getValue());
+                return null;
+            });
+            press(legRoot, "#dialog-confirm");
+            assertTrue(waitNoModalDialogs());
+            assertEquals(SmartRules.Field.PLAYED, SmartRules.parse(lib.collection(legacy.id()).rules()).rules().getFirst().field());
+        } finally {
+            fx(() -> { w.stop(); w.stage.hide(); return null; });
+        }
+    }
+
+    @Test
+    void normalCollectionDialogsValidationKeyboardAndThemes() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.EN_US.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        lib.settingValue("offline", "true");
+        lib.settingValue("light", "false");
+        lib.settingValue("accent", "#52d1a0");
+        MainWindow w = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { w.stage.setWidth(1200); w.stage.setHeight(800); w.stage.show(); w.navigate(Page.ALL_GAMES); return null; });
+
+            // 1. Create manual collection: initial focus, blank validation, Enter confirms.
+            Platform.runLater(() -> w.collections.createManual(List.of()));
+            var createRoot = openDialog("#collection-name-field");
+            assertTrue(fx(() -> createRoot.lookup(".orbit-dialog-card") != null), "uses themed orbit-dialog-card");
+            assertNull(fx(() -> createRoot.lookup(".dialog-pane")), "does not use generic DialogPane");
+            assertTrue(fx(() -> createRoot.getStyle().contains("#52d1a0")), "uses custom accent");
+            assertTrue(waitFor(() -> createRoot.lookup("#collection-name-field").isFocused()), "initial focus on name field");
+
+            fx(() -> { ((javafx.scene.control.TextField) createRoot.lookup("#collection-name-field")).setText("   "); return null; });
+            assertTrue(fx(() -> createRoot.lookup("#dialog-confirm").isDisabled()), "blank name disables primary button");
+            fx(() -> {
+                var tf = (javafx.scene.control.TextField) createRoot.lookup("#collection-name-field");
+                tf.setText("Favorites 2026");
+                tf.fireEvent(new javafx.event.ActionEvent());
+                return null;
+            });
+            assertTrue(waitNoModalDialogs());
+            assertEquals(1, lib.collections().size());
+            assertEquals("Favorites 2026", lib.collections().getFirst().name());
+
+            // 2. Rename dialog: Escape cancels without renaming.
+            Platform.runLater(() -> w.collections.askName("edit", "Rename collection", "Choose a new name.", "Favorites 2026", "Save"));
+            var renRoot = openDialog("#collection-name-field");
+            fx(() -> {
+                ((javafx.scene.control.TextField) renRoot.lookup("#collection-name-field")).setText("Should Not Save");
+                renRoot.fireEvent(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
+                return null;
+            });
+            assertTrue(waitNoModalDialogs());
+            assertEquals("Favorites 2026", lib.collections().getFirst().name());
+        } finally {
+            fx(() -> { w.stop(); w.stage.hide(); return null; });
+        }
+    }
+
+    @Test
+    void collectionDialogsPerformanceAndMemoryRegressionCheck() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        lib.settingValue("offline", "true");
+        for (int i = 0; i < 30; i++) {
+            lib.add(new Game("steam:" + i, "Game " + i, "Steam", "", "", "", true, "", i * 1800L, i % 3 == 0));
+        }
+        MainWindow w = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { w.stage.setWidth(1200); w.stage.setHeight(800); w.stage.show(); w.navigate(Page.ALL_GAMES); return null; });
+            Runtime rt = Runtime.getRuntime();
+            System.gc();
+            long heapBefore = rt.totalMemory() - rt.freeMemory();
+            long startNs = System.nanoTime();
+            for (int i = 0; i < 15; i++) {
+                Platform.runLater(() -> SmartRulesDialog.edit(w, null));
+                var r = openDialog("#smart-name");
+                press(r, "#dialog-cancel");
+                assertTrue(waitNoModalDialogs());
+            }
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs);
+            System.gc();
+            Thread.sleep(60);
+            long heapAfter = rt.totalMemory() - rt.freeMemory();
+            long deltaMb = (heapAfter - heapBefore) / (1024 * 1024);
+            long showingModals = fx(() -> javafx.stage.Window.getWindows().stream().filter(javafx.stage.Window::isShowing).count());
+            System.out.println("DIALOG_REGRESSION_CHECK: 15x smart dialog open/close = " + elapsedMs + " ms (" + (elapsedMs / 15.0) + " ms/cycle), heapDelta=" + deltaMb + " MB, showingWindows=" + showingModals);
+            assertEquals(1L, showingModals, "only main window remains open (no leaked dialog stages)");
+            assertTrue(elapsedMs < 15_000, "dialog open/close loop took too long: " + elapsedMs + " ms");
+        } finally {
+            fx(() -> { w.stop(); w.stage.hide(); return null; });
+        }
+    }
+}

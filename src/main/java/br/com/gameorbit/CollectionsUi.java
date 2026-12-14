@@ -282,7 +282,11 @@ final class CollectionsUi {
 
     /** Asks a name and creates a manual collection, optionally with games already in it. */
     GameCollection createManual(Collection<String> gameIds) {
-        Optional<String> name = askName(app.i18n.t("collections.new.manual"), app.i18n.t("collections.name.default"));
+        Optional<String> name = askName("folder",
+                app.i18n.t("collections.dialog.new.title"),
+                app.i18n.t("collections.dialog.new.subtitle"),
+                app.i18n.t("collections.name.default"),
+                app.i18n.t("collections.dialog.create"));
         if (name.isEmpty()) return null;
         GameCollection k = app.library.createCollection(name.get(), GameCollection.Kind.MANUAL, "folder",
                 GameCollection.COLORS.get(app.library.collections().size() % GameCollection.COLORS.size()), "");
@@ -293,17 +297,18 @@ final class CollectionsUi {
         return k;
     }
 
-    Optional<String> askName(String title, String initial) {
-        TextInputDialog d = new TextInputDialog(initial);
-        d.setTitle(title);
-        d.setHeaderText(title);
-        d.setContentText(app.i18n.t("collections.name"));
-        app.actions.style(d);
-        TextField field = d.getEditor();
-        field.setTextFormatter(new TextFormatter<String>(c -> c.getControlNewText().length() <= GameCollection.MAX_NAME ? c : null));
-        Button ok = (Button) d.getDialogPane().lookupButton(ButtonType.OK);
-        ok.disableProperty().bind(Bindings.createBooleanBinding(() -> field.getText() == null || field.getText().isBlank(), field.textProperty()));
-        return d.showAndWait().map(GameCollection::cleanName).filter(s -> !s.isEmpty());
+    Optional<String> askName(String iconName, String title, String subtitle, String initial, String confirmLabel) {
+        return app.actions.promptText(
+                        iconName,
+                        title,
+                        subtitle,
+                        app.i18n.t("collections.name"),
+                        initial,
+                        app.i18n.t("collections.name.placeholder"),
+                        GameCollection.MAX_NAME,
+                        confirmLabel)
+                .map(GameCollection::cleanName)
+                .filter(s -> !s.isEmpty());
     }
 
     ContextMenu menu(GameCollection k) {
@@ -319,7 +324,12 @@ final class CollectionsUi {
     private List<MenuItem> menuItems(GameCollection k) {
         List<MenuItem> items = new ArrayList<>();
         items.add(item(app.i18n.t("collections.menu.open"), () -> app.navigate(Page.collection(k.id()))));
-        items.add(item(app.i18n.t("collections.menu.rename"), () -> askName(app.i18n.t("collections.menu.rename"), k.name()).ifPresent(n -> {
+        items.add(item(app.i18n.t("collections.menu.rename"), () -> askName(
+                "edit",
+                app.i18n.t("collections.dialog.rename.title"),
+                app.i18n.t("collections.dialog.rename.subtitle"),
+                k.name(),
+                app.i18n.t("common.save")).ifPresent(n -> {
             if (app.library.renameCollection(k.id(), n)) changed();
         })));
         if (k.smart()) items.add(item(app.i18n.t("collections.menu.rules"), () -> SmartRulesDialog.edit(app, k)));
@@ -347,10 +357,15 @@ final class CollectionsUi {
         down.setDisable(index >= app.library.collections().size() - 1);
         items.add(up);
         items.add(down);
-        items.add(item(app.i18n.t("collections.menu.duplicate"), () -> {
-            GameCollection copy = app.library.duplicateCollection(k.id(), GameCollection.cleanName(app.i18n.t("collections.copyName", k.name())));
+        items.add(item(app.i18n.t("collections.menu.duplicate"), () -> askName(
+                "copy",
+                app.i18n.t("collections.dialog.duplicate.title"),
+                app.i18n.t("collections.dialog.duplicate.subtitle"),
+                GameCollection.cleanName(app.i18n.t("collections.copyName", k.name())),
+                app.i18n.t("collections.menu.duplicate")).ifPresent(n -> {
+            GameCollection copy = app.library.duplicateCollection(k.id(), n);
             if (copy != null) changed();
-        }));
+        })));
         items.add(new SeparatorMenuItem());
         items.add(item(app.i18n.t("collections.menu.delete"), () -> delete(k)));
         return items;

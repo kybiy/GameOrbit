@@ -42,6 +42,36 @@ final class GameActions {
         );
     }
 
+    Optional<String> promptText(String iconName,
+                                String title,
+                                String subtitle,
+                                String fieldLabel,
+                                String initialValue,
+                                String promptText,
+                                int maxLength,
+                                String confirmLabel) {
+        return GameOrbitDialog.promptText(
+                app.stage,
+                app.root.getScene().getStylesheets(),
+                app.flag("light", false),
+                app.root.getStyle(),
+                app.flag("animations", true),
+                iconName, title, subtitle, fieldLabel, initialValue, promptText, maxLength,
+                app.i18n.t("common.cancel"), confirmLabel
+        );
+    }
+
+    void showCustomDialog(String title, java.util.function.Function<GameOrbitDialog.DialogHost, GameOrbitDialog.CustomContent> builder) {
+        GameOrbitDialog.showCustom(
+                app.stage,
+                app.root.getScene().getStylesheets(),
+                app.flag("light", false),
+                app.root.getStyle(),
+                app.flag("animations", true),
+                title, builder
+        );
+    }
+
     void style(Dialog<?> dialog) {
         GameOrbitDialog.styleStandardDialog(
                 dialog,

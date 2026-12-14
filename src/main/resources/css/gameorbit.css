@@ -50,18 +50,23 @@
 .brand-row { -fx-padding: 20 4 11 4; }
 .brand { -fx-font-size: 22px; -fx-font-weight: bold; }
 .brand-mark { -fx-background-color: -orbit-accent; -fx-background-radius: 9; -fx-min-width: 34; -fx-min-height: 34; }
-.brand-mark .glyph, .primary .glyph { -fx-stroke: #1b1e32; -fx-stroke-width: 2.2; }
+.brand-mark .glyph { -fx-stroke: #1b1e32; -fx-stroke-width: 2.2; }
+.button.primary .glyph { -fx-stroke: -orbit-on-accent; -fx-stroke-width: 2.2; }
 .section-label { -fx-text-fill: -orbit-muted; -fx-font-size: 10px; -fx-font-weight: bold; }
 .button, .menu-button, .combo-box, .text-field, .text-area, .switcher {
     -fx-background-color: -orbit-field; -fx-background-radius: 7; -fx-border-radius: 7;
     -fx-border-color: transparent; -fx-padding: 7 11; -fx-cursor: hand;
 }
-.button:focused, .game-tile:focused, .combo-box:focused, .text-field:focused, .check-box:focused .box, .menu-button:focused {
+.button:focused, .game-tile:focused, .combo-box:focused, .text-field:focused, .check-box:focused .box, .menu-button:focused, .spinner:focused {
     -fx-border-color: -orbit-accent; -fx-border-radius: 7;
 }
 .button:hover, .menu-button:hover, .combo-box:hover { -fx-background-color: derive(-orbit-field,12%); }
+.root.light .button:hover, .root.light .menu-button:hover, .root.light .combo-box:hover { -fx-background-color: derive(-orbit-field,-6%); }
+.button:pressed, .menu-button:pressed, .combo-box:pressed { -fx-background-color: derive(-orbit-field,-8%); }
+.root.light .button:pressed, .root.light .menu-button:pressed, .root.light .combo-box:pressed { -fx-background-color: derive(-orbit-field,-12%); }
 .button.primary, .cover-play { -fx-background-color: -orbit-accent; -fx-text-fill: -orbit-on-accent; -fx-font-weight: bold; }
 .button.primary:hover, .button.cover-play:hover { -fx-background-color: derive(-orbit-accent,12%); }
+.button.primary:pressed, .button.cover-play:pressed { -fx-background-color: derive(-orbit-accent,-10%); }
 .cover-play .glyph { -fx-stroke: -orbit-on-accent; }
 .tool { -fx-padding: 6 8; }
 .quiet { -fx-background-color: -orbit-field; }
@@ -366,3 +371,75 @@
 .game-tile.drop-before { -fx-border-color: transparent transparent transparent -orbit-accent; -fx-border-width: 0 0 0 3; }
 .selection-bar { -fx-background-color: -orbit-card-bg; -fx-background-radius: 10; -fx-border-color: -orbit-line; -fx-border-radius: 10; -fx-padding: 6 8 6 14; }
 .game-description { -fx-text-fill: -orbit-ink; -fx-font-size: 13px; }
+
+/* ---- Collection Dialogs & Smart Rules Editor (Beta 6 R2) ---- */
+.orbit-field-label { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -orbit-ink; }
+.orbit-dialog-close { -fx-background-color: transparent; -fx-padding: 6; -fx-background-radius: 8; -fx-border-radius: 8; }
+.orbit-dialog-close:hover { -fx-background-color: -orbit-field; }
+.orbit-dialog-close:hover .glyph { -fx-stroke: -orbit-ink; }
+.orbit-dialog-close:pressed { -fx-background-color: derive(-orbit-field, -8%); }
+.root.light .orbit-dialog-close:pressed { -fx-background-color: derive(-orbit-field, -12%); }
+
+.spinner {
+    -fx-background-color: -orbit-field;
+    -fx-background-radius: 7;
+    -fx-border-color: transparent;
+    -fx-border-radius: 7;
+    -fx-padding: 0;
+}
+.spinner .text-field {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 6 8;
+}
+.spinner .increment-arrow-button, .spinner .decrement-arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 3 8;
+    -fx-cursor: hand;
+}
+.spinner .increment-arrow-button:hover, .spinner .decrement-arrow-button:hover {
+    -fx-background-color: derive(-orbit-field, 14%);
+}
+.root.light .spinner .increment-arrow-button:hover, .root.light .spinner .decrement-arrow-button:hover {
+    -fx-background-color: derive(-orbit-field, -8%);
+}
+.spinner .increment-arrow, .spinner .decrement-arrow {
+    -fx-background-color: -orbit-muted;
+}
+.spinner .increment-arrow-button:hover .increment-arrow, .spinner .decrement-arrow-button:hover .decrement-arrow {
+    -fx-background-color: -orbit-ink;
+}
+
+.smart-dialog-card { -fx-padding: 20 22; -fx-spacing: 14; }
+.smart-section-card {
+    -fx-background-color: -orbit-bg;
+    -fx-background-radius: 12;
+    -fx-border-color: -orbit-line;
+    -fx-border-radius: 12;
+    -fx-border-width: 1;
+    -fx-padding: 14;
+}
+.smart-section-title { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -orbit-ink; }
+.smart-rules-scroll { -fx-background-color: transparent; -fx-padding: 0; }
+.smart-rules-scroll > .viewport { -fx-background-color: transparent; }
+.smart-rule-row {
+    -fx-background-color: -orbit-bg;
+    -fx-background-radius: 10;
+    -fx-border-color: -orbit-line;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 8 10;
+}
+.smart-rule-row:hover { -fx-border-color: derive(-orbit-line, 18%); }
+.root.light .smart-rule-row:hover { -fx-border-color: derive(-orbit-line, -14%); }
+.smart-rule-remove { -fx-background-color: transparent; -fx-padding: 6; -fx-background-radius: 7; -fx-border-radius: 7; }
+.smart-rule-remove:hover { -fx-background-color: -orbit-danger-soft; }
+.smart-rule-remove:hover .glyph { -fx-stroke: -orbit-danger-ink; }
+.smart-rule-remove:pressed { -fx-background-color: -orbit-danger; }
+.smart-rule-remove:pressed .glyph { -fx-stroke: white; }
+.smart-dialog-footer {
+    -fx-border-color: -orbit-line transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 12 0 0 0;
+}
+.smart-result-count { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -orbit-ink; }

@@ -24,7 +24,14 @@ import java.util.function.Function;
  * still shows a collection with the rules it understands.
  */
 public record SmartRules(boolean matchAll, List<Rule> rules, Sort sort, String period, int limit) {
+    /**
+     * {@link Field#PLAYED} is retained solely for backward-compatible parsing and evaluation of previously saved
+     * collections; new rules created in the UI use {@link #SELECTABLE_FIELDS} (e.g. {@link Field#HOURS} &gt; 0).
+     */
     public enum Field { PLATFORM, INSTALL, FAVORITE, HOURS, PERIOD_HOURS, LAST_PLAYED, PLAYED, ADDED, NAME, GENRE }
+    public static final List<Field> SELECTABLE_FIELDS = List.of(
+            Field.PLATFORM, Field.INSTALL, Field.FAVORITE, Field.HOURS, Field.PERIOD_HOURS,
+            Field.LAST_PLAYED, Field.ADDED, Field.NAME, Field.GENRE);
     public enum Sort { NAME, PLAYTIME, PERIOD, LAST, ADDED }
     public static final int MAX_LIMIT = 500, MAX_RULES = 20;
 
@@ -225,12 +232,12 @@ public record SmartRules(boolean matchAll, List<Rule> rules, Sort sort, String p
         RECENT("collections.preset.recent", of(true, Sort.LAST, "30", 0, new Rule(Field.LAST_PLAYED, "within", "14"))),
         LAST_7("collections.preset.last7", of(true, Sort.LAST, "7", 0, new Rule(Field.LAST_PLAYED, "within", "7"))),
         LAST_30("collections.preset.last30", of(true, Sort.LAST, "30", 0, new Rule(Field.LAST_PLAYED, "within", "30"))),
-        MOST_PLAYED("collections.preset.mostPlayed", of(true, Sort.PLAYTIME, "30", 20, new Rule(Field.PLAYED, "is", "true"))),
+        MOST_PLAYED("collections.preset.mostPlayed", of(true, Sort.PLAYTIME, "30", 20, new Rule(Field.HOURS, "gt", "0"))),
         NEVER_PLAYED("collections.preset.neverPlayed", of(true, Sort.ADDED, "30", 0, new Rule(Field.LAST_PLAYED, "never", ""))),
         NOT_30("collections.preset.notPlayed30", of(true, Sort.LAST, "30", 0, new Rule(Field.LAST_PLAYED, "before", "30"))),
         INSTALLED("collections.preset.installed", of(true, Sort.NAME, "30", 0, new Rule(Field.INSTALL, "is", "installed"))),
         UNINSTALLED_HISTORY("collections.preset.uninstalledHistory", of(true, Sort.PLAYTIME, "30", 0,
-                new Rule(Field.INSTALL, "not", "installed"), new Rule(Field.PLAYED, "is", "true"))),
+                new Rule(Field.INSTALL, "not", "installed"), new Rule(Field.HOURS, "gt", "0"))),
         STEAM("collections.preset.steam", of(true, Sort.NAME, "30", 0, new Rule(Field.PLATFORM, "is", "Steam"))),
         EPIC("collections.preset.epic", of(true, Sort.NAME, "30", 0, new Rule(Field.PLATFORM, "is", "Epic Games"))),
         RIOT("collections.preset.riot", of(true, Sort.NAME, "30", 0, new Rule(Field.PLATFORM, "is", "Riot Games"))),
