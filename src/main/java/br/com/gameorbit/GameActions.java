@@ -42,7 +42,7 @@ final class GameActions {
         );
     }
 
-    private void style(Dialog<?> dialog) {
+    void style(Dialog<?> dialog) {
         GameOrbitDialog.styleStandardDialog(
                 dialog,
                 app.stage,
@@ -65,6 +65,8 @@ final class GameActions {
                 play,
                 item(app.i18n.t("actions.menu.details"), () -> app.details(g)),
                 item(app.i18n.t(g.favorite() ? "activity.fav.remove" : "activity.fav.add"), () -> favorite(g)),
+                app.collections.addMenu(List.of(g.id())),
+                item(app.i18n.t("actions.menu.editDetails"), () -> GameDetailsDialog.edit(app, g)),
                 new SeparatorMenuItem(),
                 item(app.i18n.t("actions.menu.fetchCover"), () -> autoFetchArt(g, Artwork.Kind.COVER)),
                 item(app.i18n.t("actions.menu.fetchBanner"), () -> autoFetchArt(g, Artwork.Kind.BANNER)),

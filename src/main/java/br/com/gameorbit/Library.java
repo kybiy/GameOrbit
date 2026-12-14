@@ -422,6 +422,53 @@ public final class Library {
         return removedIds;
     }
 
+    /** Replaces the member list (undo of a removal, keeps the given order); unknown and repeated ids are dropped. */
+    public synchronized boolean setCollectionMembers(String id, List<String> gameIds) {
+        GameCollection k = collections.get(id);
+        if (k == null || k.smart()) return false;
+        List<String> clean = gameIds.stream().filter(games::containsKey).distinct().toList();
+        if (clean.equals(k.members())) return false;
+        collections.put(id, k.withMembers(clean));
+        touchCollections();
+        return true;
+    }
+
+    /**
+     * Moves members of a manual collection so they come right before {@code beforeId} (null: to the end),
+     * keeping their relative order (drag to reorder).
+     */
+    public synchronized boolean moveMembers(String id, Collection<String> moving, String beforeId) {
+        GameCollection k = collections.get(id);
+        if (k == null || k.smart()) return false;
+        Set<String> set = new LinkedHashSet<>(moving);
+        List<String> kept = new ArrayList<>(k.members().stream().filter(m -> !set.contains(m)).toList());
+        List<String> moved = k.members().stream().filter(set::contains).toList();
+        if (moved.isEmpty() || (beforeId != null && set.contains(beforeId))) return false; // dropped on itself
+        int at = beforeId == null ? -1 : kept.indexOf(beforeId);
+        kept.addAll(at < 0 ? kept.size() : at, moved);
+        return setCollectionMembers(id, kept);
+    }
+
+    /** What smart rules read, from the in-memory library (no disk access). */
+    public SmartRules.Context smartContext(Instant now, java.time.ZoneId zone) {
+        List<Game> all = snapshot();
+        return new SmartRules.Context(all, sessions(), this::state,
+                gameId -> { try { return Long.parseLong(setting("added." + gameId, "0")); } catch (NumberFormatException e) { return 0L; } },
+                this::metadata, this::title, now, zone);
+    }
+
+    /** The games of a collection in its own order: members for a manual one, the rules' result for a smart one. */
+    public List<Game> collectionGames(GameCollection k, SmartRules.Context ctx, SmartRules.History history) {
+        if (k == null) return List.of();
+        if (k.smart()) return SmartRules.parse(k.rules()).evaluate(ctx, history);
+        List<Game> out = new ArrayList<>(k.members().size());
+        for (String id : k.members()) {
+            Game g = get(id);
+            if (g != null) out.add(g);
+        }
+        return out;
+    }
+
     /** Manual collections that contain this game. */
     public synchronized Set<String> collectionsOf(String gameId) {
         Set<String> out = new LinkedHashSet<>();

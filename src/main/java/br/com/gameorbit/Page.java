@@ -10,8 +10,8 @@ import java.util.Objects;
  * A platform page carries the canonical platform name ({@code "Steam"}, {@code "Local"}...), which is
  * the value stored in the database and is never translated.
  */
-public record Page(Kind kind, String platform) {
-    public enum Kind { ALL_GAMES, FAVORITES, RECENT, STATS, STORAGE, DEALS, DIAGNOSTICS, SETTINGS, ABOUT, PLATFORM }
+public record Page(Kind kind, String key) {
+    public enum Kind { ALL_GAMES, FAVORITES, RECENT, STATS, STORAGE, DEALS, DIAGNOSTICS, SETTINGS, ABOUT, PLATFORM, COLLECTION }
 
     public static final Page ALL_GAMES = new Page(Kind.ALL_GAMES, null);
     public static final Page FAVORITES = new Page(Kind.FAVORITES, null);
@@ -27,9 +27,24 @@ public record Page(Kind kind, String platform) {
 
     public Page {
         Objects.requireNonNull(kind, "kind");
-        if ((kind == Kind.PLATFORM) == (platform == null || platform.isBlank())) {
-            throw new IllegalArgumentException("A platform page needs a platform; other pages must not have one");
+        boolean keyed = kind == Kind.PLATFORM || kind == Kind.COLLECTION;
+        if (keyed == (key == null || key.isBlank())) {
+            throw new IllegalArgumentException("Platform and collection pages need a key; other pages must not have one");
         }
+    }
+
+    /** The canonical platform name of a platform page, otherwise null. */
+    public String platform() {
+        return kind == Kind.PLATFORM ? key : null;
+    }
+
+    /** Beta 6: the id of a collection page ({@link GameCollection}), otherwise null. */
+    public String collection() {
+        return kind == Kind.COLLECTION ? key : null;
+    }
+
+    public static Page collection(String id) {
+        return new Page(Kind.COLLECTION, id);
     }
 
     /** Library filtered to one canonical platform name. */
@@ -39,6 +54,6 @@ public record Page(Kind kind, String platform) {
 
     /** True for pages that show the game library (grid/list). */
     public boolean isLibrary() {
-        return kind == Kind.ALL_GAMES || kind == Kind.FAVORITES || kind == Kind.RECENT || kind == Kind.PLATFORM;
+        return kind == Kind.ALL_GAMES || kind == Kind.FAVORITES || kind == Kind.RECENT || kind == Kind.PLATFORM || kind == Kind.COLLECTION;
     }
 }

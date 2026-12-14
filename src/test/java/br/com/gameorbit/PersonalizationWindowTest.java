@@ -10,7 +10,6 @@ import javafx.scene.control.Button;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -32,7 +31,7 @@ final class PersonalizationWindowTest {
     @TempDir Path dir;
 
     @BeforeAll static void initFx() { FxToolkit.start(); }
-    @AfterAll static void shutdownFx() { Platform.exit(); }
+    // No Platform.exit() here: the toolkit is shared with the UI test classes that run after this one.
 
     private static <T> T fx(Callable<T> job) throws Exception {
         FutureTask<T> task = new FutureTask<>(job);

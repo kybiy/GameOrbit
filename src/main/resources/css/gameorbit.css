@@ -351,3 +351,18 @@
 .appearance-error { -fx-text-fill: -orbit-danger-ink; }
 .slider .track { -fx-background-color: -orbit-field; }
 .slider .thumb { -fx-background-color: -orbit-accent; }
+
+/* ---- Collections (Beta 6) ---- */
+.collections-toggle { -fx-padding: 4 6 4 10; }
+.collections-toggle .section-label { -fx-text-fill: -orbit-muted; }
+.collections-add { -fx-padding: 3 6; -fx-background-color: transparent; }
+.collections-add:hover { -fx-background-color: -orbit-field; }
+.collection-count { -fx-text-fill: -orbit-muted; -fx-font-size: 11px; }
+.button.collection-nav { -fx-padding: 4 34 4 8; }
+.collection-count.on-accent { -fx-text-fill: -orbit-on-accent; }
+.button.collection-nav.pinned { -fx-font-weight: bold; }
+.game-tile.selected-tile { -fx-border-color: -orbit-accent; -fx-border-width: 2; -fx-border-radius: 9; -fx-background-color: derive(-orbit-accent, -70%); -fx-background-radius: 9; }
+.root.light .game-tile.selected-tile { -fx-background-color: derive(-orbit-accent, 75%); }
+.game-tile.drop-before { -fx-border-color: transparent transparent transparent -orbit-accent; -fx-border-width: 0 0 0 3; }
+.selection-bar { -fx-background-color: -orbit-card-bg; -fx-background-radius: 10; -fx-border-color: -orbit-line; -fx-border-radius: 10; -fx-padding: 6 8 6 14; }
+.game-description { -fx-text-fill: -orbit-ink; -fx-font-size: 13px; }

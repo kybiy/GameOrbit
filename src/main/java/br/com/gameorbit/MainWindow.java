@@ -48,6 +48,8 @@ public final class MainWindow {
     final DesktopTray tray = new DesktopTray();
     /** Theme, accent, translucency and wallpaper (Beta 6); its shell is the scene's root, behind {@link #root}. */
     final AppearanceController appearance;
+    /** Collections in the sidebar and their actions (Beta 6). */
+    final CollectionsUi collections;
 
     private final ScheduledExecutorService monitor = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("gameorbit-monitor").factory());
@@ -149,6 +151,7 @@ public final class MainWindow {
         this.actions = new GameActions(this);
         this.shelf = new LibraryView(this);
 
+        this.collections = new CollectionsUi(this, compactMenu);
         this.appearance = new AppearanceController(this, root, data);
         Scene scene = new Scene(appearance.shell);
         root.getStyleClass().add("main-shell");
@@ -282,6 +285,10 @@ public final class MainWindow {
         if (flag("scanOnStart", true)) scan();
         else statusManager.showTemporaryInfo(() -> scanStatus);
 
+        monitor.scheduleAtFixedRate(() -> Platform.runLater(() -> {
+            collections.forceRefresh();
+            if (root.getCenter() == shelf && page.kind() == Page.Kind.COLLECTION) shelf.refresh();
+        }), 1, 1, TimeUnit.HOURS);
         if (flag("update.auto", true)) {
             monitor.schedule(() -> checkUpdatesAsync(false, null), 2, TimeUnit.SECONDS);
         }
@@ -378,6 +385,7 @@ public final class MainWindow {
         prefer("language", pref.code());
         i18n.setPreference(pref);
         i18nUpdaters.forEach(Runnable::run);
+        collections.texts();
         tray.updateTexts(i18n);
         monitorLabel.setText(i18n.t(monitorOk ? "monitor.active" : "monitor.unavailable"));
         refreshScanStatusText();
@@ -553,6 +561,7 @@ public final class MainWindow {
         activity = null;
         Button next = navigation.get(page);
         if (next != null) next.getStyleClass().add("selected");
+        collections.select(page);
         switch (name.kind()) {
             case DIAGNOSTICS -> {
                 diagnosticsView = buildDiagnosticsView();
@@ -699,7 +708,7 @@ public final class MainWindow {
 
     private ParallelTransition entry;
 
-    private void enter() {
+    void enter() {
         if (entry != null) {
             entry.stop();
             Node old = entry.getNode();
@@ -756,6 +765,8 @@ public final class MainWindow {
         nav(links, Page.STATS, "chart", () -> i18n.t("nav.stats"), false);
         nav(links, Page.STORAGE, "storage", () -> i18n.t("nav.storage"), false);
         nav(links, Page.DEALS, "tag", () -> i18n.t("nav.deals"), false);
+
+        links.getChildren().add(collections.node());
 
         group(links, "nav.section.platforms");
         for (String p : PLATFORMS) {
@@ -879,8 +890,15 @@ public final class MainWindow {
         box.getChildren().add(b);
     }
 
+    /** A collection was created, changed or deleted: the library page and sidebar follow. */
+    void collectionsChanged() {
+        collections.refresh();
+        if (root.getCenter() == shelf) shelf.refresh();
+    }
+
     void changed() {
         save();
+        collections.refresh();
         if (gameId != null) {
             Game g = library.get(gameId);
             if (g != null) showDetails(g);
@@ -908,6 +926,7 @@ public final class MainWindow {
             playing = active;
             updateStoragePause();
             boolean anyGame = !active.isEmpty();
+            Platform.runLater(collections::refresh); // smart collections follow sessions (no polling)
             Platform.runLater(() -> appearance.gameRunning(anyGame));
         }
         var launchers = tracker.activeLauncherPlatforms();
