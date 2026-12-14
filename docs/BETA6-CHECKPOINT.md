@@ -47,6 +47,15 @@ Out of scope, as asked: video/MP4 wallpapers and Wallpaper Engine.
 * Private bytes for animated wallpapers stay above working set; not traced.
 * A first-run Windows-delayed minimize was seen once in the probe.
 
+## R2 Refinement (Collections UI)
+* Package: `dist-beta6-dev-r2` (dev build id `beta6-dev-r2-d84edc9`, isolated data only; `dist-beta6-dev-r1` kept intact).
+* **Normal collection dialogs** (new, rename, duplicate): replaced generic JavaFX `TextInputDialog` / question-mark styling with reusable themed `GameOrbitDialog.promptText(...)` cards using GameOrbit icons (`folder`, `edit`, `copy`), initial field focus, blank-name validation, and Enter/Escape support.
+* **Smart collection editor (`SmartRulesDialog`)**: rebuilt on `GameOrbitDialog.showCustom(...)` with themed header (`filter` icon + explanation + close button), compact 2-column General Settings card, conditional Time period selector (visible only when `Sort.PERIOD` or `Field.PERIOD_HOURS` is active), individual rule cards with trash remove icon, dynamic rule-list height with bounded scrolling and always-visible footer (live count + auto-update note + Cancel/Create or Save).
+* **Smart rules cleanup & clarity**: removed redundant `Already played` (`Field.PLAYED`) from selectable UI options and presets (`MOST_PLAYED` / `UNINSTALLED_HISTORY` now use `HOURS > 0`), while preserving internal `PLAYED` parsing and evaluation for backward compatibility with saved collections. Clarified PT-BR / EN-US labels and added field tooltips.
+* **Tests & coverage (R2)**: `test.ps1 -Full -Ui` → **524 run, 0 failures, 2 skipped** (4 new tests); JaCoCo coverage **80.6% lines (14,315 / 17,765) / 63.5% branches**.
+* **Focused dialog regression check**: 15× smart collection dialog open/close cycles completed in **906 ms (60.4 ms/cycle)**, `heapDelta=0 MB`, `showingWindows=1` (no leaked modal stages).
+* **Real R2 verification**: 7 real screenshots captured from `dist-beta6-dev-r2\app-image\GameOrbit\GameOrbit.exe` with isolated `GAMEORBIT_DATA_DIR` and real OS mouse/keyboard input across dark, light, and custom accent (`#e05d8c`) profiles.
+* **Note on GIF memory**: user manual observation of lower memory in Maximum Quality mode does not invalidate the earlier synthetic 45-run benchmark (GIF memory depends on frame dimensions, count, disposal, and memory accounting); all GIF optimizations remain active and the large-library memory item remains open.
+
 ## Commits
-`git log v0.1.0-beta.5..HEAD` (12 commits: schema, wallpaper engine, window integration, collections UI, artwork,
-themes, i18n/tests, harness, memory fixes, fixes). The package was built from `548c97a`; later commits only add docs.
+`git log v0.1.0-beta.5..HEAD` (R1 built from `548c97a`, checkpoint `e218cfb`; R2 built from `d84edc9` after `312f75f`).

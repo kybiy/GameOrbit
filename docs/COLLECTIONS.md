@@ -35,18 +35,20 @@ no polling and no database query per rule. They refresh when the library or sess
 date-relative rules ("played in the last 7 days").
 
 * **Match** all rules (AND) or any rule (OR); up to 20 rules.
-* Fields and operators:
+* Fields and operators (in the redesigned themed editor `SmartRulesDialog`):
 
   | Field | Operators |
   |---|---|
-  | platform, installation state, favorite, has been played | is, is not |
-  | total hours, hours in the period | more than, less than |
+  | platform, installation state, favorite | is, is not |
+  | total playtime (hours), playtime in period (hours) | more than, less than |
   | last played | within N days, before N days, never |
-  | added | within N days |
-  | name, genre | contains, does not contain (case ignored; the edited and the detected name both count) |
+  | date added | within N days |
+  | game name, genre | contains, does not contain (case ignored; the edited and the detected name both count) |
 
+* The redundant *Already played* (`PLAYED`) rule was removed from selectable UI options and presets (replaced by `HOURS > 0` in presets) while remaining supported internally for backward compatibility with previously saved collections.
 * **Sort** by name, total playtime, playtime in the period, last played or date added; **period** 7 days, 30 days
-  or this month; **limit** 0 (none) to 500.
+  or this month (the period selector is shown only when period sorting or a period-playtime rule is selected); **limit** 0 (none) to 500.
+* Normal collection dialogs (create, rename, duplicate) and the smart collection editor share `GameOrbitDialog`'s themed modal card shell (dark, light, and custom accent colors, keyboard Enter/Escape, initial focus, and blank-name validation).
 * Presets: recently played, played in the last 7 / 30 days, most played (top 20), never played, not played for
   30 days, installed, uninstalled with history, Steam, Epic Games, Riot Games, Xbox, local games.
 * Games can't be added to a smart collection by hand; trying shows a short explanation.
