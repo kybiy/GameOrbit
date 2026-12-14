@@ -418,62 +418,86 @@ final class LibraryView extends VBox {
         updateHeading();
         // Games that are gone and were never played are not shown anywhere (their records stay).
         // A collection shows its own games (manual members, or the rules' result) whatever their state.
-        List<Game> all;
-        Map<String, Integer> collectionOrder = new HashMap<>();
+        List<Game> source;
         if (collection != null) {
-            var ctx = app.library.smartContext(java.time.Instant.now(), java.time.ZoneId.systemDefault());
-            all = app.library.collectionGames(collection, ctx, new SmartRules.History(ctx));
-            for (int i = 0; i < all.size(); i++) collectionOrder.put(all.get(i).id(), i);
+            source = app.library.collectionGames(collection, java.time.Instant.now(), java.time.ZoneId.systemDefault());
         } else {
-            all = app.library.snapshot().stream().filter(app.library::listed).toList();
+            source = app.library.snapshot();
         }
-        List<Game> installedAll = all.stream().filter(g -> app.library.state(g).available()).toList();
         int installIdx = Math.max(0, install.getSelectionModel().getSelectedIndex());
-        List<Game> pool = installIdx == 0 ? installedAll : all.stream().filter(g -> switch (installIdx) {
-            case 1 -> app.library.state(g) == InstallState.UNAVAILABLE;
-            case 2 -> app.library.state(g) == InstallState.NOT_INSTALLED;
-            default -> true;
-        }).toList();
-        Map<String, Long> last = new HashMap<>();
-        if (section.kind() == Page.Kind.RECENT || sort.getSelectionModel().getSelectedIndex() == 2)
-            app.library.history(null).forEach(s -> last.merge(s.gameId(), s.end(), Math::max));
+        Map<String, Long> last = null;
+        if (section.kind() == Page.Kind.RECENT || sort.getSelectionModel().getSelectedIndex() == 2) {
+            last = new HashMap<>();
+            for (Session s : app.library.history(null)) last.merge(s.gameId(), s.end(), Math::max);
+        }
 
         int order = section.kind() == Page.Kind.RECENT ? 2 : sort.getSelectionModel().getSelectedIndex();
         sort.setVisible(section.kind() != Page.Kind.RECENT);
         sort.setManaged(sort.isVisible());
 
-        Comparator<Game> byName = Comparator.comparing(app.library::title, String.CASE_INSENSITIVE_ORDER);
-        Comparator<Game> by = switch (order) {
-            case 1 -> Comparator.comparingLong(Game::seconds).reversed();
-            case 2 -> Comparator.<Game>comparingLong(g -> last.getOrDefault(g.id(), 0L)).reversed();
-            case 3 -> Comparator.<Game>comparingLong(g -> Long.parseLong(app.library.setting("added." + g.id(), "0"))).reversed();
-            // Collection order: manual order of a collection, rule order of a smart one (name elsewhere).
-            case 4 -> collection == null ? byName : Comparator.<Game>comparingInt(g -> collectionOrder.getOrDefault(g.id(), Integer.MAX_VALUE));
-            default -> byName;
-        };
+        Map<String, Integer> collectionOrder = null;
+        if (collection != null && order == 4) {
+            collectionOrder = new HashMap<>(source.size() * 2 + 1);
+            for (int i = 0; i < source.size(); i++) collectionOrder.put(source.get(i).id(), i);
+        }
 
         int platIdx = platform.getSelectionModel().getSelectedIndex();
         String canonicalPlatformFilter = platIdx > 0 && platIdx <= MainWindow.PLATFORMS.size()
                 ? MainWindow.PLATFORMS.get(platIdx - 1)
                 : null;
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
+        boolean checkTitles = !query.isEmpty() && app.library.hasEditedTitles();
+        boolean favoritesOnly = section.kind() == Page.Kind.FAVORITES;
+        boolean recentOnly = section.kind() == Page.Kind.RECENT;
 
-        List<Game> result = pool.stream()
-                .filter(g -> query.isEmpty() || g.name().toLowerCase(Locale.ROOT).contains(query)
-                        || app.library.title(g).toLowerCase(Locale.ROOT).contains(query))
-                .filter(g -> canonicalPlatformFilter == null || g.platform().equals(canonicalPlatformFilter))
-                .filter(g -> section.kind() != Page.Kind.FAVORITES || g.favorite())
-                .filter(g -> section.kind() != Page.Kind.RECENT || last.containsKey(g.id()))
-                .sorted(by.thenComparing(byName))
-                .toList();
+        boolean hasAnyListed = false;
+        boolean hasAnyAvailable = false;
+        List<Game> result = new ArrayList<>();
+        for (Game g : source) {
+            if (collection == null && !app.library.listed(g)) continue;
+            hasAnyListed = true;
+            InstallState st = app.library.state(g);
+            if (st.available()) hasAnyAvailable = true;
+            boolean installOk = switch (installIdx) {
+                case 0 -> st.available();
+                case 1 -> st == InstallState.UNAVAILABLE;
+                case 2 -> st == InstallState.NOT_INSTALLED;
+                default -> true;
+            };
+            if (!installOk) continue;
+            if (canonicalPlatformFilter != null && !g.platform().equals(canonicalPlatformFilter)) continue;
+            if (favoritesOnly && !g.favorite()) continue;
+            if (recentOnly && !last.containsKey(g.id())) continue;
+            if (!query.isEmpty()) {
+                boolean match = g.name().toLowerCase(Locale.ROOT).contains(query)
+                        || (checkTitles && app.library.title(g).toLowerCase(Locale.ROOT).contains(query));
+                if (!match) continue;
+            }
+            result.add(g);
+        }
+
+        Comparator<Game> byName = app.library.hasEditedTitles()
+                ? Comparator.comparing(app.library::title, String.CASE_INSENSITIVE_ORDER)
+                : Comparator.comparing(Game::name, String.CASE_INSENSITIVE_ORDER);
+        final Map<String, Long> lastMap = last;
+        final Map<String, Integer> orderMap = collectionOrder;
+        Comparator<Game> by = switch (order) {
+            case 1 -> Comparator.comparingLong(Game::seconds).reversed();
+            case 2 -> Comparator.<Game>comparingLong(g -> lastMap.getOrDefault(g.id(), 0L)).reversed();
+            case 3 -> Comparator.<Game>comparingLong(g -> app.library.addedAt(g.id())).reversed();
+            // Collection order: manual order of a collection, rule order of a smart one (name elsewhere).
+            case 4 -> collection == null ? byName : Comparator.<Game>comparingInt(g -> orderMap.getOrDefault(g.id(), Integer.MAX_VALUE));
+            default -> byName;
+        };
+        if (result.size() > 1) result.sort(order == 0 ? byName : by.thenComparing(byName));
 
         var now = app.tracker.sessions().keySet();
         String countKey = result.size() == 1 ? "library.count.one" : "library.count.many";
         count.setText(app.i18n.t(countKey, app.i18n.formatInt(result.size()), platform.getValue()));
 
         if (result.isEmpty()) {
-            String state = collection != null ? (!query.isEmpty() || !all.isEmpty() ? "filter" : collection.smart() ? "smart" : "collection")
-                    : installedAll.isEmpty() && installIdx == 0 ? "library" : query.isEmpty() ? emptyState(section) : "filter";
+            String state = collection != null ? (!query.isEmpty() || hasAnyListed ? "filter" : collection.smart() ? "smart" : "collection")
+                    : !hasAnyAvailable && installIdx == 0 ? "library" : query.isEmpty() ? emptyState(section) : "filter";
             if (!lastEmpty.equals(state)) {
                 body.getChildren().setAll(empty(state));
                 lastEmpty = state;
@@ -819,7 +843,11 @@ final class LibraryView extends VBox {
     }
 
     private void selectionChanged() {
-        selected.retainAll(shown.stream().map(Game::id).collect(java.util.stream.Collectors.toSet()));
+        if (!selected.isEmpty()) {
+            Set<String> shownIds = new HashSet<>(shown.size() * 2 + 1);
+            for (Game g : shown) shownIds.add(g.id());
+            selected.retainAll(shownIds);
+        }
         boolean any = !selected.isEmpty();
         selectionBar.setVisible(any);
         selectionBar.setManaged(any);

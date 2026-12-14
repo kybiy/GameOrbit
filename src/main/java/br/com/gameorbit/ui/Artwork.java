@@ -62,12 +62,14 @@ public final class Artwork implements AutoCloseable {
     private final ArtworkDiskCache disk;
     private final LocalArtworkFinder localFinder;
     private final HttpClient httpClient;
-    private final ExecutorService pool = Executors.newFixedThreadPool(
-            3, Thread.ofPlatform().daemon().name("gameorbit-art-", 0).factory());
+    private final ThreadPoolExecutor pool = new ThreadPoolExecutor(
+            3, 3, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(),
+            Thread.ofPlatform().daemon().name("gameorbit-art-", 0).factory());
     private static final class Request {
         final List<Consumer<Image>> viewers = new ArrayList<>();
         final List<Runnable> missViewers = new ArrayList<>();
         Future<?> work;
+        volatile boolean cancelled;
     }
     private final Map<String, Request> pending = new HashMap<>();
     // Serialize resolution of the same disk asset across display sizes and explicit batch lookups.
@@ -135,6 +137,21 @@ public final class Artwork implements AutoCloseable {
         return load(g, kind, local, width, show, null);
     }
 
+    private static String imageCacheKey(Game g, Kind kind, String custom, int width) {
+        if (!custom.isBlank() && !GridDb.isOfficialCdnUrl(custom)) {
+            Path p = safePath(custom);
+            if (p != null) return "file/" + kind + "/" + width + "/" + p;
+        }
+        return g.id() + "/" + kind + "/" + width + "/" + custom;
+    }
+
+    /** Fast synchronous lookup of an already-decoded image in the memory cache (FX thread). */
+    public Image cached(Game g, Kind kind, String local, int width) {
+        if (closed || g == null) return null;
+        String custom = local == null ? "" : local.strip();
+        return images.get(imageCacheKey(g, kind, custom, width));
+    }
+
     /**
      * Like {@link #load(Game, Kind, String, int, Consumer)}, and {@code onMiss} runs (on the FX thread) when no image exists.
      * Public for the Deals page, which shows small official Steam images of catalog games (same cache, limits and offline rule).
@@ -144,40 +161,48 @@ public final class Artwork implements AutoCloseable {
     public Runnable load(Game g, Kind kind, String local, int width, Consumer<Image> show, Runnable onMiss) {
         if (closed) return () -> {};
         String custom = local == null ? "" : local.strip();
-        String key = g.id() + "/" + kind + "/" + width + "/" + custom;
-        Image hit = images.get(key);
+        String cacheKey = imageCacheKey(g, kind, custom, width);
+        String missKey = g.id() + "/" + kind + "/" + width + "/" + custom;
+        Image hit = images.get(cacheKey);
         if (hit != null) {
             show.accept(hit);
             return () -> {};
         }
-        if (misses.getOrDefault(key, Instant.EPOCH).isAfter(Instant.now())) {
+        if (misses.getOrDefault(missKey, Instant.EPOCH).isAfter(Instant.now())) {
             if (onMiss != null) onMiss.run();
             return () -> {};
         }
-        Request request = pending.computeIfAbsent(key, k -> new Request());
+        Request request = pending.computeIfAbsent(cacheKey, k -> new Request());
         request.viewers.add(show);
         if (onMiss != null) request.missViewers.add(onMiss);
         if (request.work == null) {
             request.work = pool.submit(() -> {
+                if (closed || request.cancelled || Thread.currentThread().isInterrupted()) return;
                 Image result = resolve(g, kind, custom, width);
-                if (!closed) Platform.runLater(() -> finish(key, request, result));
+                if (!closed && !request.cancelled) Platform.runLater(() -> finish(cacheKey, missKey, request, result));
             });
         }
         return () -> {
             request.viewers.remove(show);
             if (onMiss != null) request.missViewers.remove(onMiss);
-            if (request.viewers.isEmpty() && pending.remove(key, request)) request.work.cancel(true);
+            if (request.viewers.isEmpty() && pending.remove(cacheKey, request)) {
+                request.cancelled = true;
+                if (request.work != null) {
+                    request.work.cancel(true);
+                    if (request.work instanceof Runnable r) pool.remove(r);
+                }
+            }
         };
     }
 
-    private void finish(String key, Request request, Image image) {
-        if (!pending.remove(key, request) || closed) return;
+    private void finish(String cacheKey, String missKey, Request request, Image image) {
+        if (!pending.remove(cacheKey, request) || closed) return;
         if (image == null) {
-            misses.put(key, Instant.now().plusSeconds(300));
+            misses.put(missKey, Instant.now().plusSeconds(300));
             for (var viewer : List.copyOf(request.missViewers)) viewer.run();
         } else {
             if (!background.get()) {
-                Image previous = images.put(key, image);
+                Image previous = images.put(cacheKey, image);
                 decodedBytes += bytes(image) - (previous == null ? 0 : bytes(previous));
                 while (decodedBytes > 16L * 1024 * 1024 && !images.isEmpty())
                     decodedBytes -= bytes(images.pollFirstEntry().getValue());
@@ -220,7 +245,7 @@ public final class Artwork implements AutoCloseable {
         String prefix = gameId + "/" + kind + "/";
         misses.keySet().removeIf(k -> k.startsWith(prefix));
         runOnFxIfStarted(() -> {
-            images.keySet().removeIf(k -> k.startsWith(prefix));
+            images.keySet().removeIf(k -> k.startsWith(prefix) || k.startsWith("file/" + kind + "/"));
             recomputeDecodedBytes();
         });
     }
@@ -234,6 +259,7 @@ public final class Artwork implements AutoCloseable {
         });
         runOnFxIfStarted(() -> {
             images.keySet().removeIf(k -> {
+                if (k.startsWith("file/")) return true;
                 int slash = k.indexOf('/');
                 return slash > 0 && ids.contains(k.substring(0, slash));
             });
@@ -277,8 +303,7 @@ public final class Artwork implements AutoCloseable {
             if (!custom.isBlank() && !catalog) {
                 Path p = safePath(custom);
                 if (p != null && Files.isRegularFile(p)) {
-                    byte[] bytes = LocalArtworkFinder.readBoundedImageFile(p);
-                    Image img = decode(bytes, kind, width);
+                    Image img = decodeFile(p, kind, width);
                     if (img != null) {
                         record(diagKey, g, kind, custom, "Local custom file", "HIT_CUSTOM", false, 0, "User-configured artwork");
                         return img;
@@ -292,8 +317,8 @@ public final class Artwork implements AutoCloseable {
             // 2. Valid disk cache
             Path cacheFile = cacheFileFor(g, kind, custom);
             if (Files.isRegularFile(cacheFile)) {
-                try (InputStream in = Files.newInputStream(cacheFile)) {
-                    Image cached = decode(in.readNBytes(MAX_IMAGE_BYTES + 1), kind, width);
+                try {
+                    Image cached = decodeFile(cacheFile, kind, width);
                     if (cached != null) {
                         record(diagKey, g, kind, cacheFile.getFileName().toString(),
                                 "Disk cache", catalog ? "HIT_CUSTOM" : "HIT_CACHE", true, 0, "Loaded from persistent cache");
@@ -626,29 +651,50 @@ public final class Artwork implements AutoCloseable {
         throw lastEx != null ? lastEx : new IOException("Request failed");
     }
 
+    private Image decodeFile(Path p, Kind kind, int width) throws IOException {
+        long size = Files.size(p);
+        if (size <= 0 || size > MAX_IMAGE_BYTES) return null;
+        if (closed || Thread.currentThread().isInterrupted()) return null;
+        int decodeWidth;
+        try (var input = javax.imageio.ImageIO.createImageInputStream(p.toFile())) {
+            if (input == null) return null;
+            decodeWidth = readDecodeWidth(input, kind, width);
+        }
+        if (decodeWidth <= 0 || closed || Thread.currentThread().isInterrupted()) return null;
+        try (InputStream in = new BufferedInputStream(Files.newInputStream(p), 16384)) {
+            Image image = new Image(in, decodeWidth, 0, true, true);
+            return image.isError() ? null : image;
+        }
+    }
+
+    private static int readDecodeWidth(javax.imageio.stream.ImageInputStream input, Kind kind, int width) throws IOException {
+        var readers = javax.imageio.ImageIO.getImageReaders(input);
+        if (!readers.hasNext()) return -1;
+        var reader = readers.next();
+        try {
+            reader.setInput(input);
+            String fmt = reader.getFormatName().toLowerCase(Locale.ROOT);
+            if (!Set.of("png", "jpeg").contains(fmt)) return -1;
+            long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+            if (pixels <= 0 || pixels > MAX_PIXELS) return -1;
+            int sourceW = reader.getWidth(0), sourceH = reader.getHeight(0);
+            double targetH = kind == Kind.COVER ? width * 1.5 : width * 0.375;
+            double cropScale = Math.max((double) width / sourceW, targetH / sourceH);
+            double maxScale = Math.min((kind == Kind.COVER ? 384.0 : 1280.0) / sourceW,
+                    (kind == Kind.COVER ? 576.0 : 480.0) / sourceH);
+            return Math.max(1, (int) Math.ceil(sourceW * Math.min(1, Math.min(cropScale, maxScale))));
+        } finally {
+            reader.dispose();
+        }
+    }
+
     private Image decode(byte[] bytes, Kind kind, int width) throws IOException {
         if (bytes == null || bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) return null;
         int decodeWidth;
         try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
-            var readers = javax.imageio.ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) return null;
-            var reader = readers.next();
-            try {
-                reader.setInput(input);
-                String fmt = reader.getFormatName().toLowerCase(Locale.ROOT);
-                if (!Set.of("png", "jpeg").contains(fmt)) return null;
-                long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
-                if (pixels <= 0 || pixels > MAX_PIXELS) return null;
-                int sourceW = reader.getWidth(0), sourceH = reader.getHeight(0);
-                double targetH = kind == Kind.COVER ? width * 1.5 : width * 0.375;
-                double cropScale = Math.max((double) width / sourceW, targetH / sourceH);
-                double maxScale = Math.min((kind == Kind.COVER ? 384.0 : 1280.0) / sourceW,
-                        (kind == Kind.COVER ? 576.0 : 480.0) / sourceH);
-                decodeWidth = Math.max(1, (int) Math.ceil(sourceW * Math.min(1, Math.min(cropScale, maxScale))));
-            } finally {
-                reader.dispose();
-            }
+            decodeWidth = readDecodeWidth(input, kind, width);
         }
+        if (decodeWidth <= 0) return null;
         var in = new ByteArrayInputStream(bytes);
         Image image = new Image(in, decodeWidth, 0, true, true);
         return image.isError() ? null : image;

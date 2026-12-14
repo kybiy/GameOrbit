@@ -37,9 +37,11 @@ final class AppearanceController implements AutoCloseable {
     private final ExecutorService decoder = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("gameorbit-wallpaper-decode").priority(Thread.NORM_PRIORITY - 1).factory());
     private final AtomicLong generation = new AtomicLong();
-    private AppearanceSettings saved = AppearanceSettings.DEFAULT, shown = AppearanceSettings.DEFAULT;
-    private boolean previewing;
+    private final AtomicLong pruneGen = new AtomicLong();
+    private volatile AppearanceSettings saved = AppearanceSettings.DEFAULT, shown = AppearanceSettings.DEFAULT;
+    private volatile boolean previewing;
     private String decodedKey;
+    private WallpaperDecoder.Target decodedTarget;
     private String error; // i18n key of the last wallpaper failure, null when fine
     private boolean decoding;
     // Raw conditions; the settings decide which of them pause the animation.
@@ -48,6 +50,7 @@ final class AppearanceController implements AutoCloseable {
     private volatile boolean animating;
     /** Called on the JavaFX thread after a wallpaper finished loading or failed (Settings refreshes its status). */
     Consumer<AppearanceController> onLoaded = c -> {};
+    private final javafx.animation.PauseTransition resizeTimer = new javafx.animation.PauseTransition(javafx.util.Duration.millis(400));
 
     AppearanceController(MainWindow app, BorderPane root, Path dataDir) {
         this.app = app;
@@ -56,6 +59,14 @@ final class AppearanceController implements AutoCloseable {
         shell.getChildren().addAll(layer, root);
         shell.getStyleClass().add("app-shell");
         trimTimer.setOnFinished(e -> trimIfStillAway());
+        resizeTimer.setOnFinished(e -> checkResizeTarget());
+        if (app.stage != null) {
+            ChangeListener<Number> resized = (o, a, b) -> {
+                if (shown.hasWallpaper() && layer.showing() && !minimized && !hidden) resizeTimer.playFromStart();
+            };
+            app.stage.widthProperty().addListener(resized);
+            app.stage.heightProperty().addListener(resized);
+        }
         ChangeListener<Bounds> sidebarMoved = (o, a, b) -> layer.sidebarBounds(b);
         root.leftProperty().addListener((o, old, side) -> {
             if (old != null) old.boundsInParentProperty().removeListener(sidebarMoved);
@@ -97,11 +108,22 @@ final class AppearanceController implements AutoCloseable {
     void commit(AppearanceSettings s) {
         for (Map.Entry<String, String> e : s.toSettings().entrySet()) app.library.settingValue(e.getKey(), e.getValue());
         app.save();
+        AppearanceSettings beforeSaved = saved;
+        boolean wasPreviewing = previewing;
         saved = s;
         previewing = false;
         show(s);
-        Set<String> keep = s.hasWallpaper() ? Set.of(s.wallpaper()) : Set.of();
-        app.work(() -> store.prune(keep));
+        if (!beforeSaved.wallpaper().equals(s.wallpaper()) || wasPreviewing) {
+            long pg = pruneGen.incrementAndGet();
+            app.work(() -> {
+                if (pruneGen.get() != pg) return;
+                AppearanceSettings curSaved = saved, curShown = shown;
+                Set<String> keep = new java.util.HashSet<>(2);
+                if (curSaved.hasWallpaper()) keep.add(curSaved.wallpaper());
+                if (previewing && curShown.hasWallpaper()) keep.add(curShown.wallpaper());
+                store.prune(keep);
+            });
+        }
     }
 
     private void show(AppearanceSettings s) {
@@ -114,19 +136,22 @@ final class AppearanceController implements AutoCloseable {
         root.setStyle(ThemeTokens.accentStyle(s.accent()));
         if (!s.hasWallpaper()) {
             generation.incrementAndGet();
+            resizeTimer.stop();
             decoding = false;
             pendingKey = null;
             layer.clear();
             decodedKey = null;
+            decodedTarget = null;
             error = null;
             animating = false;
             trimmed = false;
         } else {
-            String key = decodeKey(s);
+            WallpaperDecoder.Target t = target();
+            String key = decodeKey(s, t);
             if (key.equals(decodedKey) && (layer.showing() || error != null)) {
                 if (layer.showing()) layer.apply(s);
             } else if (!key.equals(pendingKey)) {
-                decode(s, key);
+                decode(s, t, key);
             }
         }
         refreshTokens();
@@ -136,22 +161,21 @@ final class AppearanceController implements AutoCloseable {
 
     private String pendingKey;
 
-    /** What requires decoding again: the file, the baked blur, the frosted copy and the profile's limits. */
-    private static String decodeKey(AppearanceSettings s) {
-        return s.wallpaper() + '|' + s.blur() + '|' + s.sidebarBlur() + '|' + s.profile();
+    /** What requires decoding again: the file, the baked blur, the frosted copy, profile limits and target bucket. */
+    private static String decodeKey(AppearanceSettings s, WallpaperDecoder.Target t) {
+        return s.wallpaper() + '|' + s.blur() + '|' + s.sidebarBlur() + '|' + s.profile() + '|' + t.width() + 'x' + t.height();
     }
 
-    private void decode(AppearanceSettings s, String key) {
+    private void decode(AppearanceSettings s, WallpaperDecoder.Target target, String key) {
         long gen = generation.incrementAndGet();
         Path file = store.resolve(s.wallpaper());
-        WallpaperDecoder.Target target = target();
         decoding = true;
         pendingKey = key;
         decoder.submit(() -> {
             try {
                 if (file == null) throw new WallpaperStore.WallpaperException("appearance.error.missing", "not a managed wallpaper");
                 var probe = WallpaperStore.probe(file);
-                // Frames become images as they are composed: the heap holds one frame at a time, not the animation.
+                // Frames become off-heap buffers as they are composed: the heap holds one frame at a time.
                 var collector = new WallpaperLayer.Collector();
                 var decoded = WallpaperDecoder.decode(file, probe, target, s.profile(), s.blur(), s.sidebarBlur(), () -> generation.get() != gen, collector);
                 var prepared = collector.prepared(decoded);
@@ -160,7 +184,7 @@ final class AppearanceController implements AutoCloseable {
                         + decoded.sourceFrames() + " frames, " + (decoded.bytes() >> 20) + " MB";
                 Platform.runLater(() -> {
                     if (generation.get() != gen) return;
-                    finished(key, null);
+                    finished(key, target, null);
                     layer.show(prepared, shown, effectivePauses());
                     animating = prepared.source().animated();
                     trimmed = false;
@@ -171,26 +195,27 @@ final class AppearanceController implements AutoCloseable {
                 });
             } catch (WallpaperStore.WallpaperException e) {
                 if ("appearance.error.cancelled".equals(e.key)) return;
-                failed(gen, key, e.key, e.getMessage());
+                failed(gen, key, target, e.key, e.getMessage());
             } catch (OutOfMemoryError e) {
-                failed(gen, key, "appearance.error.tooLarge", "out of memory");
+                failed(gen, key, target, "appearance.error.tooLarge", "out of memory");
             } catch (RuntimeException e) {
-                failed(gen, key, "appearance.error.corrupt", e.getClass().getSimpleName());
+                failed(gen, key, target, "appearance.error.corrupt", e.getClass().getSimpleName());
             }
         });
     }
 
-    private void finished(String key, String errorKey) {
+    private void finished(String key, WallpaperDecoder.Target target, String errorKey) {
         decoding = false;
         pendingKey = null;
         decodedKey = key;
+        decodedTarget = target;
         error = errorKey;
     }
 
-    private void failed(long gen, String key, String errorKey, String detail) {
+    private void failed(long gen, String key, WallpaperDecoder.Target target, String errorKey, String detail) {
         Platform.runLater(() -> {
             if (generation.get() != gen) return;
-            finished(key, errorKey);
+            finished(key, target, errorKey);
             layer.clear();
             animating = false;
             refreshTokens();
@@ -200,14 +225,35 @@ final class AppearanceController implements AutoCloseable {
         });
     }
 
-    /** Largest screen in device pixels: frames are decoded once for any window size on any monitor. */
-    private static WallpaperDecoder.Target target() {
-        double w = 1280, h = 720;
-        for (Screen screen : Screen.getScreens()) {
-            w = Math.max(w, screen.getBounds().getWidth() * screen.getOutputScaleX());
-            h = Math.max(h, screen.getBounds().getHeight() * screen.getOutputScaleY());
+    private void checkResizeTarget() {
+        if (!shown.hasWallpaper() || !layer.showing() || minimized || hidden || decodedTarget == null) return;
+        WallpaperDecoder.Target next = target();
+        boolean grew = next.width() > decodedTarget.width() || next.height() > decodedTarget.height();
+        long curArea = (long) decodedTarget.width() * decodedTarget.height();
+        long nextArea = (long) next.width() * next.height();
+        boolean shrankMuch = animating && nextArea * 10L < curArea * 7L;
+        if (grew || shrankMuch) {
+            String key = decodeKey(shown, next);
+            if (!key.equals(pendingKey)) decode(shown, next, key);
         }
-        return new WallpaperDecoder.Target((int) Math.min(w, 7680), (int) Math.min(h, 4320));
+    }
+
+    /** Window size in device pixels (rounded up to 128 px, capped at screen bounds) so frames match actual display size. */
+    WallpaperDecoder.Target target() {
+        Screen scr = Screen.getPrimary();
+        if (app.stage != null && app.stage.getWidth() >= 320 && app.stage.getHeight() >= 240) {
+            scr = Screen.getScreensForRectangle(app.stage.getX(), app.stage.getY(),
+                            app.stage.getWidth(), app.stage.getHeight())
+                    .stream().findFirst().orElse(scr);
+        }
+        double sx = scr.getOutputScaleX(), sy = scr.getOutputScaleY();
+        double maxW = Math.min(7680, scr.getBounds().getWidth() * sx);
+        double maxH = Math.min(4320, scr.getBounds().getHeight() * sy);
+        double winW = app.stage != null && app.stage.getWidth() >= 320 ? app.stage.getWidth() * sx : Math.min(1280 * sx, maxW);
+        double winH = app.stage != null && app.stage.getHeight() >= 240 ? app.stage.getHeight() * sy : Math.min(820 * sy, maxH);
+        int bw = Math.min((int) Math.ceil(maxW), ((int) Math.ceil(winW) + 127) & ~127);
+        int bh = Math.min((int) Math.ceil(maxH), ((int) Math.ceil(winH) + 127) & ~127);
+        return new WallpaperDecoder.Target(Math.max(320, bw), Math.max(240, bh));
     }
 
     private void refreshTokens() {
@@ -269,7 +315,8 @@ final class AppearanceController implements AutoCloseable {
             trimTimer.stop();
             if (trimmed && animating && shown.hasWallpaper()) {
                 trimmed = false;
-                decode(shown, decodeKey(shown)); // the still frame stays on screen until the animation is back
+                WallpaperDecoder.Target t = target();
+                decode(shown, t, decodeKey(shown, t)); // the still frame stays on screen until the animation is back
             }
         }
     }
@@ -299,6 +346,7 @@ final class AppearanceController implements AutoCloseable {
         generation.incrementAndGet();
         decoder.shutdownNow();
         trimTimer.stop();
+        resizeTimer.stop();
         layer.clear();
         animating = false;
     }

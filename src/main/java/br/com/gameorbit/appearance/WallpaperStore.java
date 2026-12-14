@@ -117,7 +117,7 @@ public final class WallpaperStore {
     public record Imported(String name, Probe probe) {}
 
     /** Validates and copies a file into the managed folder. The same content imported twice is stored once. */
-    public Imported importFile(Path source) throws WallpaperException {
+    public synchronized Imported importFile(Path source) throws WallpaperException {
         Probe probe = probe(source);
         try {
             Files.createDirectories(dir);
@@ -137,7 +137,7 @@ public final class WallpaperStore {
                 }
                 String name = "wp-" + HexFormat.of().formatHex(sha.digest()).substring(0, 16) + "." + probe.format().extension;
                 Path target = dir.resolve(name);
-                if (Files.exists(target)) Files.delete(temp);
+                if (Files.exists(target)) Files.deleteIfExists(temp);
                 else Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
                 return new Imported(name, probe);
             } finally {
@@ -151,7 +151,7 @@ public final class WallpaperStore {
     }
 
     /** Writes bytes (a theme package's asset) as a managed wallpaper after the same validation as a file. */
-    public Imported importBytes(byte[] data) throws WallpaperException {
+    public synchronized Imported importBytes(byte[] data) throws WallpaperException {
         try {
             Files.createDirectories(dir);
             Path temp = Files.createTempFile(dir, "asset-", ".tmp");
@@ -169,7 +169,7 @@ public final class WallpaperStore {
     }
 
     /** Removes managed wallpapers that are not in {@code keep}; files this store did not write are never touched. */
-    public int prune(Set<String> keep) {
+    public synchronized int prune(Set<String> keep) {
         int removed = 0;
         if (!Files.isDirectory(dir)) return 0;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {

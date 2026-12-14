@@ -4,8 +4,8 @@ import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelBuffer;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -21,17 +21,42 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * The layer behind the whole window (sidebar included) that shows the wallpaper (Beta 6). It owns the frames,
  * the player and the overlay; {@link #clear()} releases all of them. Brightness is a translucent overlay and
- * blur is baked into the frames by {@link WallpaperDecoder}, so nothing is recalculated per frame. The frosted
- * sidebar shows a strongly blurred low-resolution copy, clipped to the sidebar's area and aligned with the main
- * image, so only the background behind the sidebar is blurred — never its text or icons.
+ * blur is baked into the frames by {@link WallpaperDecoder}, so nothing is recalculated per frame.
+ *
+ * <p>For animated wallpapers, decoded frames stay in off-heap {@link FrameBuffer}s while only ONE GPU-backed
+ * {@link WritableImage}/{@link PixelBuffer} is kept per layer (main and optional frosted backdrop), avoiding
+ * uploading N separate textures to Prism/Direct3D. When trimmed while away, all N-1 hidden frames are released.
  */
 public final class WallpaperLayer extends Region {
+    /** Off-heap premultiplied ARGB frame pixels (native byte order). */
+    public record FrameBuffer(int width, int height, ByteBuffer direct) {
+        Image toImage() {
+            IntBuffer ib = direct.duplicate().order(ByteOrder.nativeOrder()).asIntBuffer();
+            ib.rewind();
+            return new WritableImage(new PixelBuffer<>(width, height, ib, PixelFormat.getIntArgbPreInstance()));
+        }
+    }
+
     /** Frames converted for JavaFX; built off the JavaFX thread by {@link #prepare}. */
-    public record Prepared(List<Image> frames, List<Image> backdrop, Info source) {}
+    public record Prepared(List<FrameBuffer> mainBuffers, List<FrameBuffer> backdropBuffers, Info source) {
+        /** Zero-copy JavaFX image views of the main frames (used by tests and single-frame display). */
+        public List<Image> frames() {
+            List<Image> out = new ArrayList<>(mainBuffers.size());
+            for (FrameBuffer fb : mainBuffers) out.add(fb.toImage());
+            return List.copyOf(out);
+        }
+
+        /** Zero-copy JavaFX image views of the frosted backdrop frames. */
+        public List<Image> backdrop() {
+            List<Image> out = new ArrayList<>(backdropBuffers.size());
+            for (FrameBuffer fb : backdropBuffers) out.add(fb.toImage());
+            return List.copyOf(out);
+        }
+    }
 
     /**
      * What the layer needs after decoding — sizes and timing, never pixels: the decoded arrays are garbage once the
-     * images exist (keeping them doubled the memory of an animated wallpaper).
+     * buffers exist (keeping them doubled the memory of an animated wallpaper).
      */
     public record Info(int sourceWidth, int sourceHeight, int[] delays, int loops) {
         public boolean animated() { return delays.length > 1; }
@@ -48,6 +73,12 @@ public final class WallpaperLayer extends Region {
     private final java.util.concurrent.atomic.AtomicBoolean posted = new java.util.concurrent.atomic.AtomicBoolean();
     private int shown = -1;
     private Bounds sidebar;
+
+    // Single reusable GPU texture / PixelBuffer per surface for animated playback.
+    private ByteBuffer mainScratchDirect, frostScratchDirect;
+    private IntBuffer mainScratchInts, frostScratchInts;
+    private PixelBuffer<IntBuffer> mainPixelBuf, frostPixelBuf;
+    private WritableImage mainDisplayImage, frostDisplayImage;
 
     public WallpaperLayer() {
         getStyleClass().add("wallpaper-layer");
@@ -70,11 +101,11 @@ public final class WallpaperLayer extends Region {
         setVisible(false);
     }
 
-    /** Converts decoded pixels to images. Any thread; the decoded arrays can be dropped afterwards. */
+    /** Converts decoded pixels to off-heap frame buffers. Any thread; the decoded arrays can be dropped afterwards. */
     public static Prepared prepare(WallpaperDecoder.Decoded d) {
-        List<Image> main = new ArrayList<>(d.frames().size()), back = new ArrayList<>(d.backdrop().size());
-        for (var f : d.frames()) main.add(image(f));
-        for (var f : d.backdrop()) back.add(image(f));
+        List<FrameBuffer> main = new ArrayList<>(d.frames().size()), back = new ArrayList<>(d.backdrop().size());
+        for (var f : d.frames()) main.add(frameBuffer(f));
+        for (var f : d.backdrop()) back.add(frameBuffer(f));
         return new Prepared(List.copyOf(main), List.copyOf(back), info(d));
     }
 
@@ -84,15 +115,15 @@ public final class WallpaperLayer extends Region {
     }
 
     /**
-     * Decoder sink that turns each frame into an image as soon as it is composed and drops its pixel array, so the
-     * Java heap never holds the whole animation (only the frame being composed). Use one per decode, then
+     * Decoder sink that turns each frame into an off-heap buffer as soon as it is composed and drops its pixel array,
+     * so the Java heap never holds the whole animation (only the frame being composed). Use one per decode, then
      * {@link #prepared}.
      */
     public static final class Collector implements WallpaperDecoder.Sink {
-        private final List<Image> main = new ArrayList<>(), back = new ArrayList<>();
+        private final List<FrameBuffer> main = new ArrayList<>(), back = new ArrayList<>();
 
         @Override public WallpaperDecoder.RasterFrame accept(WallpaperDecoder.RasterFrame f, boolean backdrop) {
-            (backdrop ? back : main).add(image(f));
+            (backdrop ? back : main).add(frameBuffer(f));
             return new WallpaperDecoder.RasterFrame(f.width(), f.height(), null, f.delayMs());
         }
 
@@ -101,14 +132,11 @@ public final class WallpaperLayer extends Region {
         }
     }
 
-    /**
-     * One frame as an image whose pixels live outside the Java heap (a direct buffer shared with JavaFX, no copy):
-     * released frames give their memory back to Windows, while a grown Java heap would keep it.
-     */
-    static Image image(WallpaperDecoder.RasterFrame f) {
+    static FrameBuffer frameBuffer(WallpaperDecoder.RasterFrame f) {
         int w = f.width(), h = f.height();
         int[] src = f.argb();
-        IntBuffer buf = ByteBuffer.allocateDirect(4 * w * h).order(ByteOrder.nativeOrder()).asIntBuffer();
+        ByteBuffer raw = ByteBuffer.allocateDirect(4 * w * h).order(ByteOrder.nativeOrder());
+        IntBuffer buf = raw.asIntBuffer();
         int[] row = new int[w];
         for (int y = 0; y < h; y++) {
             int base = y * w;
@@ -123,8 +151,13 @@ public final class WallpaperLayer extends Region {
             }
             buf.put(row);
         }
-        buf.rewind();
-        return new WritableImage(new PixelBuffer<>(w, h, buf, PixelFormat.getIntArgbPreInstance()));
+        raw.rewind();
+        return new FrameBuffer(w, h, raw);
+    }
+
+    /** One frame as an image whose pixels live outside the Java heap. */
+    static Image image(WallpaperDecoder.RasterFrame f) {
+        return frameBuffer(f).toImage();
     }
 
     /** Shows new frames (JavaFX thread). The previous frames, player and task are released first. */
@@ -133,6 +166,7 @@ public final class WallpaperLayer extends Region {
         current = p;
         settings = s;
         shown = -1;
+        initDisplaySurface(p);
         if (p.source().animated()) {
             player = WallpaperPlayer.of(p.source().delays(), p.source().loops(), s.loop(), this::request);
             for (var r : pausedFor) player.pause(r);
@@ -145,13 +179,45 @@ public final class WallpaperLayer extends Region {
         apply(s);
     }
 
-    /** Releases frames, the player and its scheduled task; the layer shows nothing afterwards. */
+    private void initDisplaySurface(Prepared p) {
+        if (p.mainBuffers().isEmpty()) return;
+        FrameBuffer first = p.mainBuffers().getFirst();
+        if (p.source().animated() && p.mainBuffers().size() > 1) {
+            mainScratchDirect = ByteBuffer.allocateDirect(first.direct().capacity()).order(ByteOrder.nativeOrder());
+            mainScratchInts = mainScratchDirect.asIntBuffer();
+            mainPixelBuf = new PixelBuffer<>(first.width(), first.height(), mainScratchInts, PixelFormat.getIntArgbPreInstance());
+            mainDisplayImage = new WritableImage(mainPixelBuf);
+        } else {
+            mainDisplayImage = (WritableImage) first.toImage();
+        }
+        if (!p.backdropBuffers().isEmpty()) {
+            FrameBuffer bf = p.backdropBuffers().getFirst();
+            if (p.source().animated() && p.backdropBuffers().size() > 1) {
+                frostScratchDirect = ByteBuffer.allocateDirect(bf.direct().capacity()).order(ByteOrder.nativeOrder());
+                frostScratchInts = frostScratchDirect.asIntBuffer();
+                frostPixelBuf = new PixelBuffer<>(bf.width(), bf.height(), frostScratchInts, PixelFormat.getIntArgbPreInstance());
+                frostDisplayImage = new WritableImage(frostPixelBuf);
+            } else {
+                frostDisplayImage = (WritableImage) bf.toImage();
+            }
+        }
+    }
+
+    /** Releases frames, the player, reusable texture buffers and scheduled task; the layer shows nothing afterwards. */
     public void clear() {
         if (player != null) player.close();
         player = null;
         current = null;
         shown = -1;
         requested.set(-1);
+        mainPixelBuf = null;
+        frostPixelBuf = null;
+        mainScratchInts = null;
+        frostScratchInts = null;
+        mainScratchDirect = null;
+        frostScratchDirect = null;
+        mainDisplayImage = null;
+        frostDisplayImage = null;
         main.setImage(null);
         frost.setImage(null);
         tile.setBackground(null);
@@ -160,24 +226,36 @@ public final class WallpaperLayer extends Region {
     }
 
     /**
-     * Keeps only the frame on screen and releases the others and the player (their memory goes back to Windows
-     * after the next collection). Used while the animation is paused because nobody can see it; the controller
-     * decodes again when it may play. Returns false when there is nothing to release.
+     * Keeps only the frame on screen and releases the others, the scratch upload buffer and the player (their memory
+     * goes back to Windows after the next collection). Used while the animation is paused because nobody can see it;
+     * the controller decodes again when it may play. Returns false when there is nothing to release.
      */
     public boolean trimToShownFrame() {
         if (current == null || !current.source().animated()) return false;
-        int i = Math.max(0, Math.min(shown, current.frames().size() - 1));
-        Image img = current.frames().get(i);
-        List<Image> back = current.backdrop().isEmpty() ? List.of()
-                : List.of(current.backdrop().get(Math.min(i, current.backdrop().size() - 1)));
+        int i = Math.max(0, Math.min(shown, current.mainBuffers().size() - 1));
+        FrameBuffer img = current.mainBuffers().get(i);
+        List<FrameBuffer> back = current.backdropBuffers().isEmpty() ? List.of()
+                : List.of(current.backdropBuffers().get(Math.min(i, current.backdropBuffers().size() - 1)));
         if (player != null) player.close();
         player = null;
         requested.set(-1);
+        mainPixelBuf = null;
+        frostPixelBuf = null;
+        mainScratchInts = null;
+        frostScratchInts = null;
+        mainScratchDirect = null;
+        frostScratchDirect = null;
         Info info = current.source();
         current = new Prepared(List.of(img), back, new Info(info.sourceWidth(), info.sourceHeight(), new int[] {0}, info.loops()));
+        initDisplaySurface(current);
+        if (settings.position() == AppearanceSettings.Position.TILE) {
+            tile.setBackground(null);
+            frostTile.setBackground(null);
+        }
         display(0);
         return true;
     }
+
     public WallpaperPlayer player() { return player; }
     public boolean showing() { return current != null; }
     public Prepared prepared() { return current; }
@@ -194,18 +272,32 @@ public final class WallpaperLayer extends Region {
     }
 
     private void display(int index) {
-        if (current == null || index >= current.frames().size()) return;
+        if (current == null || index >= current.mainBuffers().size()) return;
         shown = index;
-        Image img = current.frames().get(index);
-        Image back = current.backdrop().isEmpty() ? null : current.backdrop().get(Math.min(index, current.backdrop().size() - 1));
+        if (mainPixelBuf != null && mainScratchDirect != null) {
+            ByteBuffer src = current.mainBuffers().get(index).direct().duplicate();
+            src.rewind();
+            mainScratchDirect.clear();
+            mainScratchDirect.put(src);
+            mainScratchDirect.rewind();
+            mainPixelBuf.updateBuffer(b -> null);
+        }
+        if (frostPixelBuf != null && frostScratchDirect != null && !current.backdropBuffers().isEmpty()) {
+            ByteBuffer bsrc = current.backdropBuffers().get(Math.min(index, current.backdropBuffers().size() - 1)).direct().duplicate();
+            bsrc.rewind();
+            frostScratchDirect.clear();
+            frostScratchDirect.put(bsrc);
+            frostScratchDirect.rewind();
+            frostPixelBuf.updateBuffer(b -> null);
+        }
         if (settings.position() == AppearanceSettings.Position.TILE) {
-            tile.setBackground(tiled(img));
-            frostTile.setBackground(back == null ? null : tiled(back));
+            if (tile.getBackground() == null && mainDisplayImage != null) tile.setBackground(tiled(mainDisplayImage));
+            if (frostTile.getBackground() == null && frostDisplayImage != null) frostTile.setBackground(tiled(frostDisplayImage));
             main.setImage(null);
             frost.setImage(null);
         } else {
-            main.setImage(img);
-            frost.setImage(back);
+            if (main.getImage() != mainDisplayImage) main.setImage(mainDisplayImage);
+            if (frost.getImage() != frostDisplayImage) frost.setImage(frostDisplayImage);
             tile.setBackground(null);
             frostTile.setBackground(null);
         }

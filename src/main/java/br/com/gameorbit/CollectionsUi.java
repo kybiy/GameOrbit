@@ -95,15 +95,15 @@ final class CollectionsUi {
     /** Rebuilds the list when collections, game details or sessions changed (counts of smart collections). */
     void refresh() {
         long version = app.library.collectionsVersion(), catalog = app.library.catalogVersion();
-        int sessions = app.library.sessions().size();
+        int sessions = app.library.sessionsCount();
         if (version == shownVersion && catalog == shownCatalog && sessions == shownSessions) return;
         shownVersion = version;
         shownCatalog = catalog;
         shownSessions = sessions;
         buttons.clear();
         list.getChildren().clear();
-        var ctx = app.library.smartContext(Instant.now(), ZoneId.systemDefault());
-        var history = new SmartRules.History(ctx);
+        Instant now = Instant.now();
+        ZoneId zone = ZoneId.systemDefault();
         List<GameCollection> all = app.library.collections();
         if (all.isEmpty()) {
             Label empty = label(app.i18n.t("collections.sidebar.empty"), "muted");
@@ -114,7 +114,9 @@ final class CollectionsUi {
             list.getChildren().add(empty);
         }
         for (GameCollection k : all) {
-            int count = app.library.collectionGames(k, ctx, history).size();
+            int count = k.smart()
+                    ? app.library.collectionGames(k, now, zone).size()
+                    : app.library.manualCollectionGames(k).size();
             list.getChildren().add(entry(k, count));
         }
         select(selected);
@@ -391,7 +393,7 @@ final class CollectionsUi {
         List<String> ids = List.copyOf(gameIds);
         for (GameCollection k : app.library.collections()) {
             if (k.smart()) continue;
-            boolean all = k.members().containsAll(ids);
+            boolean all = app.library.collectionContainsAll(k.id(), ids);
             CheckMenuItem it = new CheckMenuItem(k.name());
             it.setMnemonicParsing(false);
             it.setSelected(all);

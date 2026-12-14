@@ -71,6 +71,27 @@ public record SmartRules(boolean matchAll, List<Rule> rules, Sort sort, String p
         return b.toString();
     }
 
+    private static final int PARSE_CACHE_MAX = 128;
+    private static final Map<String, SmartRules> PARSE_CACHE = new LinkedHashMap<>(32, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, SmartRules> eldest) {
+            return size() > PARSE_CACHE_MAX;
+        }
+    };
+
+    /** Cached version of {@link #parse(String)} for repeated sidebar/library evaluations. */
+    public static SmartRules parseCached(String text) {
+        String key = text == null ? "" : text;
+        synchronized (PARSE_CACHE) {
+            SmartRules cached = PARSE_CACHE.get(key);
+            if (cached != null) return cached;
+        }
+        SmartRules parsed = parse(key);
+        synchronized (PARSE_CACHE) {
+            PARSE_CACHE.putIfAbsent(key, parsed);
+            return PARSE_CACHE.get(key);
+        }
+    }
+
     /** Never throws: anything unreadable becomes "all games, by name". */
     public static SmartRules parse(String text) {
         boolean all = true;

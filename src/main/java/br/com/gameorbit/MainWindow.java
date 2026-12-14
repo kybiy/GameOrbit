@@ -553,8 +553,11 @@ public final class MainWindow {
         }
         disposeStorageView();
         disposeDealsView();
-        // An appearance preview that was not applied ends when Settings is left.
-        if (name.kind() != Page.Kind.SETTINGS) appearance.revert();
+        // An appearance preview that was not applied ends when Settings is left, and its listener is released.
+        if (name.kind() != Page.Kind.SETTINGS) {
+            appearance.onLoaded = c -> {};
+            appearance.revert();
+        }
         Button prev = navigation.get(page);
         if (prev != null) prev.getStyleClass().remove("selected");
         page = name;
