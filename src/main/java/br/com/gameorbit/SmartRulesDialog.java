@@ -43,11 +43,11 @@ final class SmartRulesDialog {
         ComboBox<SmartRules.Sort> sort = new ComboBox<>();
         sort.getItems().setAll(SmartRules.Sort.values());
         sort.setValue(start.sort());
-        sort.setConverter(conv(s -> app.i18n.t("collections.sort." + s.name().toLowerCase(Locale.ROOT))));
+        sort.setConverter(conv(s -> app.i18n.t(sortKey(s))));
         ComboBox<String> period = new ComboBox<>();
-        period.getItems().setAll("7", "30", "month");
+        period.getItems().setAll(PERIODS);
         period.setValue(start.period());
-        period.setConverter(conv(p -> app.i18n.t("collections.period." + p)));
+        period.setConverter(conv(p -> app.i18n.t(periodKey(p))));
         Spinner<Integer> limit = new Spinner<>(0, SmartRules.MAX_LIMIT, start.limit());
         limit.setEditable(true);
         limit.setPrefWidth(90);
@@ -127,6 +127,39 @@ final class SmartRulesDialog {
     }
 
     /** One rule: field, operator and value controls that fit the field. */
+    static final List<String> PERIODS = List.of("7", "30", "month");
+    static final List<String> INSTALL_VALUES = List.of("installed", "unavailable", "notInstalled", "unverified");
+
+    static List<String> ops(Field f) {
+        return switch (f) {
+            case PLATFORM, INSTALL, FAVORITE, PLAYED -> List.of("is", "not");
+            case HOURS, PERIOD_HOURS -> List.of("gt", "lt");
+            case LAST_PLAYED -> List.of("within", "before", "never");
+            case ADDED -> List.of("within");
+            case NAME, GENRE -> List.of("contains", "notContains");
+        };
+    }
+
+    // Keys built from values; every one of them is listed by dynamicKeys() and checked by a test.
+    static String sortKey(SmartRules.Sort s) { return "collections.sort." + s.name().toLowerCase(Locale.ROOT); }
+    static String periodKey(String p) { return "collections.period." + p; }
+    static String fieldKey(Field f) { return "collections.field." + f.name().toLowerCase(Locale.ROOT); }
+    static String opKey(String o) { return "collections.op." + o; }
+    static String installKey(String v) { return "collections.install." + v; }
+
+    static java.util.Set<String> dynamicKeys() {
+        java.util.Set<String> keys = new java.util.TreeSet<>();
+        for (SmartRules.Sort s : SmartRules.Sort.values()) keys.add(sortKey(s));
+        for (String p : PERIODS) keys.add(periodKey(p));
+        for (Field f : Field.values()) {
+            keys.add(fieldKey(f));
+            for (String o : ops(f)) keys.add(opKey(o));
+        }
+        for (String v : INSTALL_VALUES) keys.add(installKey(v));
+        for (String i : GameCollection.ICONS) keys.add(CollectionsUi.iconKey(i));
+        return keys;
+    }
+
     private static final class RuleRow {
         final HBox box = new HBox(8);
         final ComboBox<Field> field = new ComboBox<>();
@@ -142,8 +175,8 @@ final class SmartRulesDialog {
             this.app = app;
             this.changed = changed;
             field.getItems().setAll(Field.values());
-            field.setConverter(conv(f -> app.i18n.t("collections.field." + f.name().toLowerCase(Locale.ROOT))));
-            op.setConverter(conv(o -> app.i18n.t("collections.op." + o)));
+            field.setConverter(conv(f -> app.i18n.t(fieldKey(f))));
+            op.setConverter(conv(o -> app.i18n.t(opKey(o))));
             choice.setConverter(conv(this::choiceName));
             text.setPrefColumnCount(10);
             remove = tool(app.i18n.t("collections.rules.remove"), "back", () -> {});
@@ -160,26 +193,20 @@ final class SmartRulesDialog {
         private String choiceName(String v) {
             return switch (field.getValue()) {
                 case PLATFORM -> app.i18n.platformName(v);
-                case INSTALL -> app.i18n.t("collections.install." + v);
-                default -> app.i18n.t("true".equals(v) ? "common.yes" : "common.no");
+                case INSTALL -> app.i18n.t(installKey(v));
+                default -> app.i18n.t(Boolean.parseBoolean(v) ? "common.yes" : "common.no");
             };
         }
 
         private void fill(Field f, String opValue, String value) {
             building = true;
             try {
-                List<String> ops = switch (f) {
-                    case PLATFORM, INSTALL, FAVORITE, PLAYED -> List.of("is", "not");
-                    case HOURS, PERIOD_HOURS -> List.of("gt", "lt");
-                    case LAST_PLAYED -> List.of("within", "before", "never");
-                    case ADDED -> List.of("within");
-                    case NAME, GENRE -> List.of("contains", "notContains");
-                };
+                List<String> ops = ops(f);
                 op.getItems().setAll(ops);
                 op.setValue(opValue != null && ops.contains(opValue) ? opValue : ops.getFirst());
                 List<String> choices = switch (f) {
                     case PLATFORM -> MainWindow.PLATFORMS;
-                    case INSTALL -> List.of("installed", "unavailable", "notInstalled", "unverified");
+                    case INSTALL -> INSTALL_VALUES;
                     case FAVORITE, PLAYED -> List.of("true", "false");
                     default -> List.of();
                 };

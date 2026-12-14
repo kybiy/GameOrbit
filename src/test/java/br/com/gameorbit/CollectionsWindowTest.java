@@ -108,19 +108,20 @@ final class CollectionsWindowTest {
 
             // Drag the selection onto the sidebar collection (real mouse press, move and release).
             var target = fx(() -> center(w.root.lookup("#collection-" + favs.id())));
-            fx(() -> {
-                Robot r = new Robot();
-                r.mouseMove(alpha);
-                r.mousePress(MouseButton.PRIMARY);
-                return null;
-            });
-            for (int i = 1; i <= 12; i++) {
-                double t = i / 12.0;
-                var p = new javafx.geometry.Point2D(alpha.getX() + (target.getX() - alpha.getX()) * t, alpha.getY() + (target.getY() - alpha.getY()) * t);
-                fx(() -> { new Robot().mouseMove(p); return null; });
-                Thread.sleep(30);
+            // Real OS input from this thread (java.awt.Robot): once the drag starts, Windows runs its drag loop on
+            // the JavaFX thread, so input must not wait for that thread (a JavaFX Robot call would).
+            java.awt.Robot os = new java.awt.Robot();
+            os.mouseMove((int) Math.round(alpha.getX()), (int) Math.round(alpha.getY()));
+            os.delay(60);
+            os.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+            for (int i = 1; i <= 16; i++) {
+                double t = i / 16.0;
+                os.mouseMove((int) Math.round(alpha.getX() + (target.getX() - alpha.getX()) * t),
+                        (int) Math.round(alpha.getY() + (target.getY() - alpha.getY()) * t));
+                os.delay(35);
             }
-            fx(() -> { new Robot().mouseRelease(MouseButton.PRIMARY); return null; });
+            os.delay(150);
+            os.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
             boolean dropped = waitFor(() -> lib.collection(favs.id()).members().size() == 2);
             if (!dropped) fx(() -> { w.collections.add(favs.id(), w.shelfView().selection()); return null; });
             assertEquals(List.of("local:c0", "local:c2"), lib.collection(favs.id()).members());

@@ -158,7 +158,7 @@ final class CollectionsUi {
         b.textProperty().bind(Bindings.when(compact).then("").otherwise(name));
         b.setMaxWidth(Double.MAX_VALUE);
         b.setMnemonicParsing(false);
-        String a11y = app.i18n.t(k.smart() ? "collections.a11y.smart" : "collections.a11y.manual", k.name(), count)
+        String a11y = app.i18n.plural(k.smart() ? "collections.a11y.smart" : "collections.a11y.manual", count, k.name(), count)
                 + (k.pinned() ? " · " + app.i18n.t("collections.a11y.pinned") : "");
         b.setAccessibleText(a11y);
         Tooltip tip = new Tooltip(a11y);
@@ -325,7 +325,7 @@ final class CollectionsUi {
         if (k.smart()) items.add(item(app.i18n.t("collections.menu.rules"), () -> SmartRulesDialog.edit(app, k)));
         Menu iconMenu = new Menu(app.i18n.t("collections.menu.icon"));
         if (!k.smart()) for (String i : GameCollection.ICONS) {
-            MenuItem it = item(app.i18n.t("collections.icon." + i), () -> { if (app.library.styleCollection(k.id(), i, k.color())) changed(); });
+            MenuItem it = item(app.i18n.t(iconKey(i)), () -> { if (app.library.styleCollection(k.id(), i, k.color())) changed(); });
             it.setGraphic(icon(i));
             iconMenu.getItems().add(it);
         }
@@ -397,4 +397,6 @@ final class CollectionsUi {
         m.getItems().add(item(app.i18n.t("collections.addTo.new"), () -> createManual(ids)));
         return m;
     }
+
+    static String iconKey(String icon) { return "collections.icon." + icon; }
 }
