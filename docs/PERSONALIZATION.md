@@ -43,13 +43,17 @@ below 70 %, text in the sidebar gets a subtle shadow. Dialogs stay opaque.
   budget the scale is reduced first (down to a 240 px short side), then more frames are dropped — never the speed.
   Decoding runs off the JavaFX thread and is cancelled when another file is chosen.
 * One shared daemon thread schedules frames for the whole app; the JavaFX thread only shows the newest frame.
-* **Memory:** each frame is turned into an image as soon as it is composed, so the Java heap holds one frame at a
-  time, never the animation. Frame images live in direct buffers shared with JavaFX (outside the Java heap), so
-  memory released later goes back to Windows instead of staying in a grown heap.
+* **Memory:** each frame is turned into an off-heap `FrameBuffer` as soon as it is composed, so the Java heap holds one
+  frame at a time, never the animation. Animated playback keeps **one** reusable GPU-backed `WritableImage` /
+  `PixelBuffer` per surface (main and frosted backdrop) and copies the active frame into it on frame ticks, avoiding
+  uploading N separate textures. Decode targets adapt to the current window size in device pixels (rounded to 128 px
+  buckets, debounced 400 ms on resize and capped at monitor bounds).
 * **Released while away:** when the animation has been paused for 20 s by minimizing, the tray, a tracked game or
-  a locked session, only the frame on screen is kept and the rest is released. When it may play again it is decoded
-  again (about 1–1.5 s for a 1080p GIF; the still frame stays meanwhile). A pause by the user keeps the frames, so
-  play resumes instantly.
+  a locked session, `trimToShownFrame()` keeps only the frame on screen and releases the N−1 remaining buffers plus the
+  upload scratch buffer so memory returns to Windows after GC. When it may play again it is decoded again (~0.9–1.6 s
+  for a 1080p GIF; the still frame stays meanwhile). A pause by the user keeps the frames, so play resumes instantly.
+* **Synchronized pruning:** `WallpaperStore` serializes `importFile`, `importBytes`, and `prune` so rapid wallpaper
+  replacements cannot delete an in-flight import; theme-only `commit` changes skip unnecessary disk pruning.
 * **Pause reasons overlap**: user pause, minimized, tray, tracked game, session locked, and "preview hidden". The
   animation runs only when none applies; removing one reason does not resume while another remains. While paused,
   no timer is scheduled (no CPU wake-ups). Session lock is checked from the existing 2-second monitor tick, and

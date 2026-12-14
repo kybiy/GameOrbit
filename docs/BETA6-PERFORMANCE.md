@@ -122,3 +122,63 @@ forced GC was 371 MB vs 100 MB**. These two are open findings (see below). Scrol
    GPUs were not tested (AMD and Intel graphics cache validation limitations stay documented).
 6. One desktop, 3 runs, medians only: no confidence intervals. Raw per-run files are in
    `dist-beta6-dev-r1/performance` (ignored by Git).
+
+---
+
+## R3 Root-Cause Investigation, Optimizations, and 3-Way Results (Beta 5 × Beta 6 R2 × Beta 6 R3)
+
+### Confirmed Root Causes (from NMT, `jcmd` class histograms, and code inspection on R2)
+
+1. **Large-library (2,000 games, 40 manual + 13 smart collections) heap & platform-switch overhead:**
+   - **Heap spike (370.9 MB post-GC on R2):** during rapid 40-page switches in `PerfProbe`, `Artwork.pool` accumulated queued cover decode runnables without queue removal on cancel (`ThreadPoolExecutor.remove` requires storing the `Runnable` rather than lambdas behind `Future.cancel`) and decoded local files via `readNBytes`/`readBoundedImageFile` into temporary full-file `byte[]` without deduplicating identical local file paths (`jcmd GC.class_histogram` measured 113.3 MB in `[B` right after page switching).
+   - **Platform switch 2× slower (34.3 ms vs 16.6 ms):** `LibraryView.refresh()` chained multiple intermediate lists/streams, acquired `Library`'s `synchronized` monitor ~44,000× per refresh in `title(g)` / `played(g)` / `listed(g)` during sorting, scanned session histories per zero-second game, and evaluated smart collection helpers even for manual collections; `SmartRules.parse(...)` re-parsed rules strings repeatedly.
+   - *(Note on synthetic fixture transparency: `PerfProbe`'s 2,000-game fixture references a single shared `cover.png`; local-path deduplication avoids re-decoding the same file, while real libraries with distinct covers remain bounded by the 16 MiB decoded-pixel LRU cap, task queue cancellation/removal, and streaming `ImageInputStream` decoding without full-file `byte[]` buffering.)*
+2. **Animated GIF native & Direct3D Private Bytes (815.6 MB Quality, 433.8–447.3 MB paused away on R2):**
+   - `jcmd VM.native_memory summary` on R2 `gifQuality` (`Private=715.6 MB, WS=586.2 MB`) showed only ~101.5 MB Java heap and 312.6 MB native `malloc` (`48 × DirectByteBuffer`), leaving ~240 MB outside NMT tracking from JavaFX Prism uploading 48 separate `WritableImage`s as 48 Direct3D9 textures that remained committed even after `trimToShownFrame()` released `N-1` `FrameBuffer`s.
+   - `AppearanceController.target()` always decoded against the full monitor resolution rather than the actual window size.
+3. **Settings UI listener & prune concurrency:**
+   - Navigating away from `Page.SETTINGS` left `AppearanceController.onLoaded` referencing the outgoing `AppearancePanel` tree.
+   - `AppearanceController.commit()` scheduled `WallpaperStore.prune()` unsynchronized against `importFile`/`importBytes` and unconditionally on theme/accent-only commits.
+
+### R3 Optimizations Implemented
+
+* **Lock-free read snapshots & caches (`Library`, `SmartRules`, `CollectionsUi`, `LibraryView`):** volatile read snapshots (`gamesListSnapshot`, `gamesMapSnapshot`, `displayTitles`, `playedSessionGameIds`, `addedTimestamps`, `memberSets`, per-minute `smartEvalCache`), 128-entry `SmartRules.parseCached`, single-pass `LibraryView.refresh()`, O(1) `manualCollectionGames()` and `collectionsOf()`, conditional order map only when collection sort is selected, and fast title comparator when no custom titles exist.
+* **Streaming artwork & real queue removal (`ui/Artwork`, `ui/Poster`):** `ThreadPoolExecutor` cancels and removes unstarted tasks (`remove`), `Poster` checks synchronous `Artwork.cached(...)` before scheduling, local paths deduplicate via `"file/" + kind + "/" + width + "/" + path`, and decoding streams via `ImageIO.createImageInputStream` + `BufferedInputStream`.
+* **Single-texture GIF playback & adaptive decode sizing (`WallpaperLayer`, `AppearanceController`, `WallpaperStore`):** stores frames off-heap as `FrameBuffer`s and copies the active frame into **one** reusable `WritableImage`/`PixelBuffer` per surface (main + frosted backdrop), releasing `N-1` buffers plus scratch upload buffer on `trimToShownFrame()` and all buffers on `clear()`; window-sized `target()` rounded to 128 px buckets (400 ms debounced resize, closed cleanly); clears `onLoaded` when leaving Settings; synchronizes `WallpaperStore` `importFile`/`importBytes`/`prune`.
+
+### JVM Configuration Review (Phase 7)
+
+Tested 1 run each (`IdleSeconds=15`, `none`, `gifBalanced`, `large`) on identical builds before choosing the packaged configuration:
+
+| JVM Options | `none` Private (MB) | `large` Private / Commit / Post-GC Heap (MB) | `gifBalanced` Private (MB) | Notes |
+|---|---|---|---|---|
+| `-Xms16m -XX:+UseSerialGC` (kept) | 233.1–237.2 | 261.7–263.7 / 59.1–277.8 end / 65.2 | 365.4 | 85–86 GCs, best balance of low Private Bytes & smooth latency |
+| `-Xms16m -XX:+UseSerialGC -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=35` | 222.2 | 242.4 / 43.3 / 64.3 | 367.7 | Saves ~15–20 MB Private in idle, but raises GC frequency (108 vs 85–86) & switch time (`40.0` vs `35.7 ms`) |
+| `-Xms16m -XX:+UseG1GC -XX:+UseStringDeduplication -XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=35` | 302.9 | 320.1 / 52.0 / 34.9 | 448.6 | Shrinks Java heap (`34.9 MB`), but G1 native metadata adds **+56–83 MB OS Private Bytes** and higher `large` idle CPU |
+
+Decision: keep `-Xms16m -XX:+UseSerialGC` in `build-windows.ps1` (preserving total OS Private Bytes over G1GC's hidden native footprint).
+
+### Controlled 3-Way Results (3 runs each, 30 s idle, alternating Beta 5 × R3 + identical R2 runs)
+
+Raw CSV/summary files in `dist-beta6-dev-r3/performance/`.
+
+| Scenario | Private B5 / R2 / R3 (MB) | Δ Private R3 vs R2 (vs B5) | WS B5 / R2 / R3 (MB) | Heap Post-GC B5 / R2 / R3 (MB) | Δ Heap GC R3 vs R2 | Startup B5 / R2 / R3 (ms) | Plat Switch B5 / R2 / R3 (ms) | CPU % B5 / R2 / R3 | FPS R2 / R3 |
+|---|---|---|---|---|---|---|---|---|---|
+| `none` | 276.3 / 268.7 / **232.6** | -13.4% (-15.8%) | 255.3 / 247.2 / **206.3** | 97.9 / 102.5 / **33.0** | -67.8% | 3885 / 3844 / 3811 | 15.9 / 15.5 / 16.0 | 0.06 / 0.07 / 0.07 | 0.0 / 0.0 |
+| `static1080` | — / 290.9 / **256.2** | -11.9% | — / 263.9 / **230.6** | — / 82.2 / **17.4** | -78.8% | — / 3916 / 3898 | — / 15.8 / 16.0 | — / 0.06 / 0.07 | 0.0 / 0.0 |
+| `static4k` | — / 337.8 / **290.7** | -14.0% | — / 304.3 / **264.1** | — / 98.6 / **32.2** | -67.3% | — / 3982 / 3941 | — / 15.9 / 16.4 | — / 0.07 / 0.07 | 0.0 / 0.0 |
+| `gifEconomy` | — / 394.9 / **294.9** | -25.3% | — / 328.3 / **269.9** | — / 95.7 / **32.2** | -66.4% | — / 3887 / 3939 | — / 16.0 / 14.9 | — / 0.36 / 0.40 | 12.4 / 12.4 |
+| `gifBalanced` | — / 560.3 / **358.5** | -36.0% | — / 415.9 / **332.1** | — / 83.3 / **18.8** | -77.4% | — / 3882 / 3941 | — / 15.1 / 16.8 | — / 0.40 / 0.54 | 24.6 / 24.6 |
+| `gifQuality` | — / 815.6 / **544.7** | -33.2% | — / 537.5 / **520.7** | — / 96.7 / **31.5** | -67.4% | — / 3904 / 3950 | — / 15.3 / 16.1 | — / 0.59 / 0.89 | 48.5 / 48.5 |
+| `gifMinimized` | 282.5 / 433.8 / **284.1** | -34.5% (+0.6%) | 262.4 / 287.0 / **257.4** | 97.8 / 94.5 / **30.8** | -67.4% | 3871 / 3913 / 3951 | 15.8 / 14.7 / 15.6 | 0.07 / 0.06 / 0.07 | 0.0 / 0.0 |
+| `gifTray` | 279.6 / 447.3 / **281.1** | -37.2% (+0.6%) | 261.4 / 292.6 / **256.5** | 100.2 / 95.2 / **30.4** | -68.1% | 3894 / 3878 / 3862 | 14.4 / 21.7 / 16.0 | 0.07 / 0.06 / 0.07 | 0.0 / 0.0 |
+| `gifGame` | 286.0 / 433.4 / **290.6** | -32.9% (+1.6%) | 267.6 / 283.5 / **258.8** | 98.6 / 95.0 / **31.5** | -66.8% | 3896 / 3912 / 3853 | 16.2 / 14.3 / 15.4 | 0.07 / 0.07 / 0.06 | 0.0 / 0.0 |
+| `large` | 289.3 / 328.9 / **261.8** | -20.4% (-9.5%) | 266.5 / 306.2 / **239.2** | 101.0 / 370.9 / **65.2** | -82.4% (-35.4% vs B5) | 3890 / 4105 / 4010 | 16.6 / 34.3 / 27.1 | 0.06 / 0.07 / 0.06 | 0.0 / 0.0 |
+
+Run-to-run variation (R3 min–max across 3 runs): `none` Private `231.7–233.5 MB`; `gifQuality` Private `543.9–556.0 MB`; `gifBalanced` Private `358.3–358.6 MB`; `gifMinimized` Private `281.2–285.5 MB`; `large` Private `261.2–262.6 MB`, post-GC heap `65.1–66.0 MB`, platform switch `26.7–27.8 ms`, collection switch `24.3–25.1 ms`. Scroll p95 stayed `16.0–16.8 ms` across every scenario; R3 threads were `25–28`.
+
+### Tradeoffs & Remaining Limitations
+
+* **Single-texture CPU/GPU upload (`gifQuality`):** copying decoded frames into one reusable `PixelBuffer` raises idle `gifQuality` CPU from `0.59%` (R2) to `0.89%` (`14.2%` of 1 core, ~2.0% RTX 5070 GPU) in exchange for eliminating 47 D3D9 textures (~271 MB Private Bytes). Minimized/tray/game CPU remains `0.06–0.07%` (0.0 FPS).
+* **Large-library platform switching:** improved from `34.3 ms` (R2) to `27.1 ms` (R3, < 2 frames), still above Beta 5 (`16.6 ms`) because Beta 6 maintains frosted/card CSS layers and collection/install-state UI across 2,000 games.
+* **Synthetic benchmark vs manual observation:** real-world memory still varies with source GIF dimensions, frame count, and Windows scaling; user manual tests on custom GIFs complement rather than replace controlled synthetic runs.

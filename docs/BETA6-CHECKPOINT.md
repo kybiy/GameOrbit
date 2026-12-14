@@ -41,11 +41,9 @@ Out of scope, as asked: video/MP4 wallpapers and Wallpaper Engine.
 * The ZIP was not run through the installer path (portable only); no installer was built.
 
 ## Open items
-* Large library (2000 games, 40 collections): platform switch 30.6 ms vs 15.8 ms on Beta 5, and Java heap after GC
-  371 MB vs 100 MB — cause not yet found (see the performance report).
-* Animated wallpapers hold 150–550 MB more than Beta 5 while visible (profile dependent); away states +30 MB working set.
-* Private bytes for animated wallpapers stay above working set; not traced.
-* A first-run Windows-delayed minimize was seen once in the probe.
+* Administrator/elevated-game launch is still pending external validation with a real game.
+* Remaining hardware limits: AMD and Intel graphics caches verified with synthetic folders only; GPU benchmark sampled only on NVIDIA RTX 5070.
+* First-run delayed Windows minimize notification can occur on fast probe startup.
 
 ## R2 Refinement (Collections UI)
 * Package: `dist-beta6-dev-r2` (dev build id `beta6-dev-r2-d84edc9`, isolated data only; `dist-beta6-dev-r1` kept intact).
@@ -55,7 +53,16 @@ Out of scope, as asked: video/MP4 wallpapers and Wallpaper Engine.
 * **Tests & coverage (R2)**: `test.ps1 -Full -Ui` → **524 run, 0 failures, 2 skipped** (4 new tests); JaCoCo coverage **80.6% lines (14,315 / 17,765) / 63.5% branches**.
 * **Focused dialog regression check**: 15× smart collection dialog open/close cycles completed in **906 ms (60.4 ms/cycle)**, `heapDelta=0 MB`, `showingWindows=1` (no leaked modal stages).
 * **Real R2 verification**: 7 real screenshots captured from `dist-beta6-dev-r2\app-image\GameOrbit\GameOrbit.exe` with isolated `GAMEORBIT_DATA_DIR` and real OS mouse/keyboard input across dark, light, and custom accent (`#e05d8c`) profiles.
-* **Note on GIF memory**: user manual observation of lower memory in Maximum Quality mode does not invalidate the earlier synthetic 45-run benchmark (GIF memory depends on frame dimensions, count, disposal, and memory accounting); all GIF optimizations remain active and the large-library memory item remains open.
+
+## R3 Performance Optimization & Stability
+* Package: `dist-beta6-dev-r3` (dev build id `beta6-dev-r3-fc08145`, isolated data only; `dist-beta6-dev-r1` and `dist-beta6-dev-r2` kept intact).
+* **Confirmed root causes resolved:**
+  * *Large library (2,000 games, 53 collections):* `Artwork` decode queue accumulated uncancelled lambdas and buffered full cover files into `byte[]` without file-path dedup (driving R2 post-GC heap to `370.9 MB`), while `LibraryView.refresh()` + synchronized `Library` lookups slowed switches to `34.3 ms`. Fixed with lock-free snapshots, `SmartRules.parseCached`, single-pass `LibraryView.refresh()`, `ThreadPoolExecutor.remove` on cancel, streaming `ImageInputStream` decoding, synchronous `Poster` cache check, and local-path dedup (`large` post-GC heap → **65.2 MB**, Private → **261.8 MB**, platform switch → **27.1 ms**, collection switch → **24.3 ms**).
+  * *Animated GIF memory:* NMT + Prism analysis showed N `WritableImage`s uploaded N separate D3D9 textures (~240 MB Private Bytes even after `trimToShownFrame()`). Fixed by single-texture `PixelBuffer`/`WritableImage` per surface in `WallpaperLayer` + window-adaptive decode targets in `AppearanceController` (`gifQuality` Private `815.6 → 544.7 MB`, `gifBalanced` `560.3 → 358.5 MB`, `gifMinimized`/`gifTray`/`gifGame` `433.4–447.3 → 281.1–290.6 MB`, matching Beta 5's `279.6–286.0 MB`).
+  * *Stability & retention:* cleared `AppearanceController.onLoaded` when leaving Settings and synchronized `WallpaperStore` `importFile`/`importBytes`/`prune` against stale-prune races.
+* **JVM configuration review:** kept `-Xms16m -XX:+UseSerialGC` after measuring `SerialGC` tighter free ratios (`-XX:MinHeapFreeRatio=15 -XX:MaxHeapFreeRatio=35`, higher GC frequency) and `G1GC + StringDeduplication` (+56–83 MB OS Private Bytes).
+* **Tests & coverage (R3):** `test.ps1 -Full -Ui` → **529 run, 0 failures, 2 skipped** (including cache invalidation, 50/500/2000/5000 scaling, single-texture trim/clear memory reclamation, and 50× settings/dialogs + 100× platform/collection switches + repeated theme/wallpaper/pause-resume stress tests); JaCoCo coverage **80.8% lines (14,582 / 18,047) / 63.5% branches**.
+* **Packaged R3 verification & 3-way benchmarks:** `verify-dist.ps1` passed; 75 controlled runs (Beta 5 × R2 × R3, 3 runs × 30 s idle) recorded in `dist-beta6-dev-r3/performance/`; real packaged `GameOrbit.exe` verified across GIF wallpaper, 2,000-game library, restart persistence, and graceful exit (`Closed: final checkpoint saved`), with screenshots in `dist-beta6-dev-r3/screenshots/`.
 
 ## Commits
-`git log v0.1.0-beta.5..HEAD` (R1 built from `548c97a`, checkpoint `e218cfb`; R2 built from `d84edc9` after `312f75f`).
+`git log v0.1.0-beta.5..HEAD` (R1 built from `548c97a`, checkpoint `e218cfb`; R2 built from `d84edc9`; R3 built from `fc08145` after `08251ad`).
