@@ -12,6 +12,12 @@ public final class Library {
     private final Set<String> changed = new HashSet<>(), removed = new HashSet<>();
     private final Map<String,Session> checkpoints = new HashMap<>();
     private final Map<String,String> preferences = new HashMap<>();
+    /** Beta 6: collections by id and details typed by the user; both saved with the library (schema v3). */
+    private final Map<String,GameCollection> collections = new LinkedHashMap<>();
+    private final Map<String,GameMetadata> metadata = new HashMap<>();
+    private final Map<String,GameMetadata> metadataChanges = new HashMap<>();
+    private boolean collectionsDirty;
+    private long collectionsVersion;
     private final GameDatabase database;
     private long catalogVersion;
     public synchronized long catalogVersion() { return catalogVersion; }
@@ -25,7 +31,10 @@ public final class Library {
     public Library(Path legacy) throws IOException { this(legacy, Credential.DPAPI); }
     Library(Path legacy, Credential.Codec codec) throws IOException {
         database = new GameDatabase(legacy.resolveSibling("library.db"), codec);
-        database.load(games,sessions,settings,legacy);
+        var extras = new GameDatabase.Extras();
+        database.load(games,sessions,settings,legacy,extras);
+        collections.putAll(extras.collections);
+        metadata.putAll(extras.metadata);
         // A legacy plaintext key that could not be sealed yet is retried on save, never re-written in plaintext.
         if (database.credentialStatus() == Credential.Status.PROTECT_FAILED && !settings.getOrDefault(GameDatabase.KEY, "").isEmpty())
             preferences.put(GameDatabase.KEY, settings.get(GameDatabase.KEY));
@@ -294,14 +303,165 @@ public final class Library {
         }
     }
 
-    public synchronized void favorite(String id) { Game g=get(id); if(g!=null)add(g.withFavorite(!g.favorite())); }
-    public synchronized void monitor(String id,String exe) { Game g=get(id); if(g!=null)add(g.withMonitor(exe)); }
+    public synchronized void favorite(String id) { Game g=games.get(id); if(g!=null)add(g.withFavorite(!g.favorite())); }
+    public synchronized void monitor(String id,String exe) { Game g=games.get(id); if(g!=null)add(g.withMonitor(exe)); }
     public synchronized void remove(String id) {
         if (games.remove(id) != null) catalogVersion++;
         changed.remove(id); removed.add(id);
         sessions.values().removeIf(s -> s.gameId().equals(id));
         checkpoints.values().removeIf(s -> s.gameId().equals(id));
+        // The database removes member rows and details with the game (foreign keys); memory follows.
+        for (GameCollection k : List.copyOf(collections.values()))
+            if (k.members().contains(id)) collections.put(k.id(), k.withMembers(k.members().stream().filter(m -> !m.equals(id)).toList()));
+        metadata.remove(id);
+        metadataChanges.remove(id);
+        collectionsVersion++;
     }
+    // ---- Collections (Beta 6) ------------------------------------------------------------------
+    // Only stable game ids are referenced. Nothing here touches games, sessions, artwork or files.
+
+    /** Changes on every collection or detail change (sidebar counts and collection pages follow it). */
+    public synchronized long collectionsVersion() { return collectionsVersion; }
+
+    /** Display order: pinned first, then by position. */
+    public synchronized List<GameCollection> collections() {
+        return collections.values().stream()
+                .sorted(Comparator.comparing((GameCollection k) -> !k.pinned()).thenComparingInt(GameCollection::position).thenComparing(GameCollection::id))
+                .toList();
+    }
+
+    public synchronized GameCollection collection(String id) { return id == null ? null : collections.get(id); }
+
+    private void touchCollections() { collectionsDirty = true; collectionsVersion++; }
+
+    public synchronized GameCollection createCollection(String name, GameCollection.Kind kind, String icon, String color, String rules) {
+        int next = collections.values().stream().mapToInt(GameCollection::position).max().orElse(-1) + 1;
+        String id = "c-" + UUID.randomUUID();
+        GameCollection k = new GameCollection(id, name, kind, icon, color, next, false, rules, Instant.now().getEpochSecond(), List.of());
+        collections.put(id, k);
+        touchCollections();
+        return k;
+    }
+
+    private synchronized boolean update(String id, java.util.function.UnaryOperator<GameCollection> change) {
+        GameCollection k = collections.get(id);
+        if (k == null) return false;
+        GameCollection next = change.apply(k);
+        if (next.equals(k)) return false;
+        collections.put(id, next);
+        touchCollections();
+        return true;
+    }
+
+    public boolean renameCollection(String id, String name) { return update(id, k -> k.withName(name)); }
+    public boolean styleCollection(String id, String icon, String color) { return update(id, k -> k.withStyle(icon, color)); }
+    public boolean pinCollection(String id, boolean pinned) { return update(id, k -> k.withPinned(pinned)); }
+    public boolean setCollectionRules(String id, String rules) { return update(id, k -> k.smart() ? k.withRules(rules) : k); }
+
+    /** Deletes only the collection and its member list: games, files, sessions and playtime stay. */
+    public synchronized boolean deleteCollection(String id) {
+        if (collections.remove(id) == null) return false;
+        touchCollections();
+        return true;
+    }
+
+    /** A copy right after the original, with the same members or rules. */
+    public synchronized GameCollection duplicateCollection(String id, String name) {
+        GameCollection k = collections.get(id);
+        if (k == null) return null;
+        GameCollection copy = createCollection(name, k.kind(), k.icon(), k.color(), k.rules()).withMembers(k.members());
+        collections.put(copy.id(), copy);
+        List<GameCollection> order = new ArrayList<>(collections());
+        order.remove(copy);
+        order.add(order.indexOf(k) + 1, copy);
+        renumber(order);
+        return collections.get(copy.id());
+    }
+
+    /** Moves a collection to {@code index} of the display order ({@link #collections()}); pinned ones stay first. */
+    public synchronized boolean moveCollection(String id, int index) {
+        GameCollection k = collections.get(id);
+        if (k == null) return false;
+        List<GameCollection> order = new ArrayList<>(collections());
+        int from = order.indexOf(k);
+        order.remove(from);
+        int to = Math.clamp(index, 0, order.size());
+        order.add(to, k);
+        if (from == to) return false;
+        renumber(order);
+        return true;
+    }
+
+    private void renumber(List<GameCollection> order) {
+        for (int i = 0; i < order.size(); i++) collections.put(order.get(i).id(), collections.get(order.get(i).id()).withPosition(i));
+        touchCollections();
+    }
+
+    /** Adds known games to a manual collection; a game already there is not added twice. @return how many were added */
+    public synchronized int addToCollection(String id, Collection<String> gameIds) {
+        GameCollection k = collections.get(id);
+        if (k == null || k.smart()) return 0;
+        LinkedHashSet<String> members = new LinkedHashSet<>(k.members());
+        int before = members.size();
+        for (String g : gameIds) if (games.containsKey(g)) members.add(g);
+        if (members.size() == before) return 0;
+        collections.put(id, k.withMembers(List.copyOf(members)));
+        touchCollections();
+        return members.size() - before;
+    }
+
+    /** @return the ids that were members and were removed (for undo) */
+    public synchronized List<String> removeFromCollection(String id, Collection<String> gameIds) {
+        GameCollection k = collections.get(id);
+        if (k == null || k.smart()) return List.of();
+        Set<String> drop = new HashSet<>(gameIds);
+        List<String> removedIds = k.members().stream().filter(drop::contains).toList();
+        if (removedIds.isEmpty()) return List.of();
+        collections.put(id, k.withMembers(k.members().stream().filter(m -> !drop.contains(m)).toList()));
+        touchCollections();
+        return removedIds;
+    }
+
+    /** Manual collections that contain this game. */
+    public synchronized Set<String> collectionsOf(String gameId) {
+        Set<String> out = new LinkedHashSet<>();
+        for (GameCollection k : collections()) if (k.members().contains(gameId)) out.add(k.id());
+        return out;
+    }
+
+    /** Every recorded session, oldest first (smart collections read history without copying it twice per game). */
+    public synchronized List<Session> sessions() { return List.copyOf(sessions.values()); }
+
+    // ---- Edited details (Beta 6) ---------------------------------------------------------------
+
+    public synchronized GameMetadata metadata(String gameId) {
+        GameMetadata m = metadata.get(gameId);
+        return m == null ? GameMetadata.empty(gameId) : m;
+    }
+
+    /** Stores what the user typed; an empty record removes the details. Never changes the detected game. */
+    public synchronized void setMetadata(GameMetadata m) {
+        if (m == null || !games.containsKey(m.gameId())) return;
+        GameMetadata old = metadata.get(m.gameId());
+        if (m.isEmpty()) {
+            if (old == null) return;
+            metadata.remove(m.gameId());
+        } else {
+            if (m.equals(old)) return;
+            metadata.put(m.gameId(), m);
+        }
+        metadataChanges.put(m.gameId(), m);
+        collectionsVersion++;
+        catalogVersion++;
+    }
+
+    /** The name shown to the user: the edited display name when there is one, otherwise the detected name. */
+    public synchronized String title(Game g) {
+        if (g == null) return "";
+        GameMetadata m = metadata.get(g.id());
+        return m == null || m.displayName().isEmpty() ? g.name() : m.displayName();
+    }
+
     public Path restore(Path source)throws IOException{ return restore(source,List.of()); }
 
     /** Test hook: runs after the restored data is loaded and before it replaces the live state. */
@@ -324,8 +484,9 @@ public final class Library {
             Map<String,Game> nextGames=new LinkedHashMap<>();
             Map<String,Session> nextSessions=new LinkedHashMap<>();
             Map<String,String> nextSettings=new HashMap<>();
+            var nextExtras=new GameDatabase.Extras();
             try {
-                database.load(nextGames,nextSessions,nextSettings,database.file.resolveSibling("library.properties"));
+                database.load(nextGames,nextSessions,nextSettings,database.file.resolveSibling("library.properties"),nextExtras);
             } catch(IOException failed) {
                 // The restored file could not be read back: put the pre-restore copy back.
                 try { database.restore(safety,database.file.resolveSibling("failed-restore-"+UUID.randomUUID()+".db"),Backups.RECOVERY_MARK); }
@@ -338,6 +499,9 @@ public final class Library {
                 sessions.clear();sessions.putAll(nextSessions);
                 settings.clear();settings.putAll(nextSettings);
                 changed.clear();removed.clear();checkpoints.clear();preferences.clear();
+                collections.clear();collections.putAll(nextExtras.collections);
+                metadata.clear();metadata.putAll(nextExtras.metadata);
+                metadataChanges.clear();collectionsDirty=false;collectionsVersion++;
                 for(Session s:active){
                     Game g=games.get(s.gameId());
                     if(g==null)continue; // not in the backup: cannot be attributed, never invented
@@ -384,14 +548,19 @@ public final class Library {
             Set<String> deletes;
             Map<String,Session> history;
             Map<String,String> config;
+            List<GameCollection> shelves;
+            Map<String,GameMetadata> details;
             synchronized(this) {
-                if(changed.isEmpty()&&removed.isEmpty()&&checkpoints.isEmpty()&&preferences.isEmpty())return;
+                if(changed.isEmpty()&&removed.isEmpty()&&checkpoints.isEmpty()&&preferences.isEmpty()&&!collectionsDirty&&metadataChanges.isEmpty())return;
                 updates=changed.stream().map(games::get).toList();deletes=Set.copyOf(removed);
                 history=Map.copyOf(checkpoints);config=Map.copyOf(preferences);
+                shelves=collectionsDirty?List.copyOf(collections.values()):null;
+                details=new HashMap<>(metadataChanges);
                 changed.clear();removed.clear();checkpoints.clear();preferences.clear();
+                collectionsDirty=false;metadataChanges.clear();
             }
             try {
-                boolean keyStored=database.save(updates,deletes,history.values(),config);
+                boolean keyStored=database.save(updates,deletes,history.values(),config,shelves,details);
                 lastSavedAt=Instant.now();lastSaveOk=true;lastSaveError="";
                 // Hours, sessions and settings were committed; an unprotectable key stays in memory
                 // only and is retried silently on later saves (a newer user value takes precedence).
@@ -405,6 +574,8 @@ public final class Library {
                     removed.addAll(deletes);
                     history.forEach((key,value)->{if(sessions.containsKey(key))checkpoints.putIfAbsent(key,value);});
                     config.forEach(preferences::putIfAbsent);
+                    if(shelves!=null)collectionsDirty=true;
+                    details.forEach(metadataChanges::putIfAbsent);
                 }
                 throw e;
             }
