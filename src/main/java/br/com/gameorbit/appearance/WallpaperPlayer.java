@@ -57,8 +57,11 @@ public final class WallpaperPlayer implements AutoCloseable {
     }
 
     public static WallpaperPlayer of(WallpaperDecoder.Decoded d, boolean forceLoop, IntConsumer show) {
-        int[] delays = d.frames().stream().mapToInt(WallpaperDecoder.RasterFrame::delayMs).toArray();
-        return new WallpaperPlayer(delays, d.loops(), forceLoop, show, DEFAULT_SCHEDULER, () -> System.nanoTime() / 1_000_000);
+        return of(d.frames().stream().mapToInt(WallpaperDecoder.RasterFrame::delayMs).toArray(), d.loops(), forceLoop, show);
+    }
+
+    public static WallpaperPlayer of(int[] delays, int loops, boolean forceLoop, IntConsumer show) {
+        return new WallpaperPlayer(delays.clone(), loops, forceLoop, show, DEFAULT_SCHEDULER, () -> System.nanoTime() / 1_000_000);
     }
 
     /** Shows the first frame and starts unless a pause reason is already active. */

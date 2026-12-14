@@ -23,7 +23,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class WallpaperLayer extends Region {
     /** Frames converted for JavaFX; built off the JavaFX thread by {@link #prepare}. */
-    public record Prepared(List<Image> frames, List<Image> backdrop, WallpaperDecoder.Decoded source) {}
+    public record Prepared(List<Image> frames, List<Image> backdrop, Info source) {}
+
+    /**
+     * What the layer needs after decoding — sizes and timing, never pixels: the decoded arrays are garbage once the
+     * images exist (keeping them doubled the memory of an animated wallpaper).
+     */
+    public record Info(int sourceWidth, int sourceHeight, int[] delays, int loops) {
+        public boolean animated() { return delays.length > 1; }
+    }
 
     private final ImageView main = new ImageView(), frost = new ImageView();
     private final Region tile = new Region(), frostTile = new Region();
@@ -60,7 +68,8 @@ public final class WallpaperLayer extends Region {
 
     /** Converts decoded pixels to images. Any thread; the decoded arrays can be dropped afterwards. */
     public static Prepared prepare(WallpaperDecoder.Decoded d) {
-        return new Prepared(images(d.frames()), images(d.backdrop()), d);
+        int[] delays = d.frames().stream().mapToInt(WallpaperDecoder.RasterFrame::delayMs).toArray();
+        return new Prepared(images(d.frames()), images(d.backdrop()), new Info(d.sourceWidth(), d.sourceHeight(), delays, d.loops()));
     }
 
     private static List<Image> images(List<WallpaperDecoder.RasterFrame> frames) {
@@ -80,7 +89,7 @@ public final class WallpaperLayer extends Region {
         settings = s;
         shown = -1;
         if (p.source().animated()) {
-            player = WallpaperPlayer.of(p.source(), s.loop(), this::request);
+            player = WallpaperPlayer.of(p.source().delays(), p.source().loops(), s.loop(), this::request);
             for (var r : pausedFor) player.pause(r);
             if (!s.playing()) player.pause(WallpaperPlayer.Reason.USER);
             player.start();

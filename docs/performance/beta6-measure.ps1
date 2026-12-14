@@ -1,4 +1,4 @@
-<#
+﻿<#
   Beta 6 x Beta 5: mede cada configuração do Beta 6 (PHASE 13) contra o Beta 5 oficial, com execuções alternadas.
 
   Uso:
@@ -30,6 +30,13 @@ $out = (New-Item -ItemType Directory -Path $Results).FullName
 $java = if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\javac.exe")) { "$env:JAVA_HOME\bin" } else { Split-Path (Get-Command javac).Source }
 $baselineFor = @{ none = 'none'; gifMinimized = 'minimized'; gifTray = 'tray'; gifGame = 'game'; large = 'large' }
 
+# Native tools write warnings to stderr; with ErrorActionPreference=Stop PowerShell 5.1 would treat them as errors.
+function Invoke-Native([string]$exe) {
+    $ErrorActionPreference = 'Continue'
+    & $exe @args 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^(WARNING: |Note: )' } | Out-Host
+    $LASTEXITCODE
+}
+
 function Prepare-Image([string]$image, [string]$label) {
     $copy = Join-Path $out "image-$label"
     Copy-Item -LiteralPath $image -Destination $copy -Recurse
@@ -37,10 +44,8 @@ function Prepare-Image([string]$image, [string]$label) {
     $jar = (Get-ChildItem $app -Filter 'gameorbit-*.jar' | Select-Object -First 1).FullName
     $classes = (New-Item -Type Directory -Path (Join-Path $out "probe-$label")).FullName
     $cp = "$jar;$app\lib\*"
-    & "$java\javac.exe" -nowarn -encoding UTF-8 --release 21 -cp $cp -d $classes "$PSScriptRoot\PerfProbe.java"
-    if ($LASTEXITCODE) { throw "Falha ao compilar o PerfProbe contra $label" }
-    & "$java\jar.exe" cf "$app\probe.jar" -C $classes .
-    if ($LASTEXITCODE) { throw "Falha ao empacotar o PerfProbe" }
+    if (Invoke-Native "$java\javac.exe" -nowarn -encoding UTF-8 --release 21 -cp $cp -d $classes "$PSScriptRoot\PerfProbe.java") { throw "Falha ao compilar o PerfProbe contra $label" }
+    if (Invoke-Native "$java\jar.exe" cf "$app\probe.jar" -C $classes .) { throw "Falha ao empacotar o PerfProbe" }
     $cfg = Join-Path $app 'GameOrbit.cfg'
     $text = [IO.File]::ReadAllText($cfg).Replace('[JavaOptions]', 'app.classpath=$APPDIR\probe.jar' + "`r`n`r`n[JavaOptions]")
     [IO.File]::WriteAllText($cfg, $text.TrimEnd() + "`r`njava-options=-Djavafx.preloader=br.com.gameorbit.PerfProbe`r`njava-options=-Dprobe.idle=$IdleSeconds`r`n")
@@ -65,8 +70,7 @@ function Measure-Run($img, [string]$scenario, [int]$run) {
     $env:LOCALAPPDATA = Join-Path $dir 'profile'
     New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
     try {
-        & "$java\java.exe" -cp $img.Cp 'br.com.gameorbit.PerfProbe$Seed' $scenario $Fixtures $env:GAMEORBIT_PROBE_GAME
-        if ($LASTEXITCODE) { throw "Falha ao preparar $scenario" }
+        if (Invoke-Native "$java\java.exe" -cp $img.Cp 'br.com.gameorbit.PerfProbe$Seed' $scenario $Fixtures $env:GAMEORBIT_PROBE_GAME) { throw "Falha ao preparar $scenario" }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $launcher = Start-Process -FilePath $img.Exe -PassThru
         $process = $null
@@ -107,8 +111,7 @@ $base = Prepare-Image $Baseline 'beta5'
 $cand = Prepare-Image $Candidate 'beta6'
 Copy-Item -LiteralPath "$env:SystemRoot\System32\PING.EXE" -Destination (Join-Path $out 'FixtureGame.exe')
 if (!(Test-Path (Join-Path $Fixtures 'animated-1080p.gif'))) {
-    & "$java\java.exe" -cp $cand.Cp 'br.com.gameorbit.PerfProbe$Fixtures' $Fixtures
-    if ($LASTEXITCODE) { throw "Falha ao gerar as imagens de teste" }
+    if (Invoke-Native "$java\java.exe" -cp $cand.Cp 'br.com.gameorbit.PerfProbe$Fixtures' $Fixtures) { throw "Falha ao gerar as imagens de teste" }
 }
 $hw = Get-CimInstance Win32_Processor | Select-Object -First 1
 $gpuName = (Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join ' / '

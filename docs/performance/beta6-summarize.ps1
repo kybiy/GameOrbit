@@ -1,4 +1,4 @@
-<#
+﻿<#
   Resume uma pasta do beta6-measure.ps1: mediana entre execuções de cada valor por execução.
   Uso: .\docs\performance\beta6-summarize.ps1 -Results <pasta> [-Markdown <arquivo>]
 
@@ -21,7 +21,7 @@ function Median($xs) { $s = @($xs | Where-Object { $null -ne $_ } | Sort-Object)
 function Num($v) { if ($null -eq $v -or $v -eq '') { $null } else { [double]::Parse($v, $inv) } }
 function Fmt($v, $d = 1) { if ($null -eq $v) { '—' } else { ([math]::Round([double]$v, $d)).ToString("0.$('0' * $d)", $inv) } }
 
-$rows = foreach ($runDir in Get-ChildItem $Results -Directory -Recurse -Filter 'run*') {
+$rows = foreach ($runDir in Get-ChildItem $Results -Directory -Recurse | Where-Object Name -match '^run\d+$') {
     $scenario = $runDir.Parent.Name; $label = $runDir.Parent.Parent.Name
     $sumFile = Join-Path $runDir.FullName 'summary.properties'
     if (!(Test-Path $sumFile) -or (Test-Path (Join-Path $runDir.FullName 'failure.txt'))) { continue }
@@ -41,7 +41,8 @@ $rows = foreach ($runDir in Get-ChildItem $Results -Directory -Recurse -Filter '
     }
     $gpu = @($wIdle | ForEach-Object { Num $_.gpuPct } | Where-Object { $_ -ge 0 })
     $startEnd = if ($startup) { [long]$startup.endEpochMs } else { 0 }
-    $wStart = @($win | Where-Object { [long]$_.epochMs -le $startEnd + 1000 })
+    # Cumulative counters at the first sample after the window appeared: everything read/written while starting.
+    $wStart = @($win | Where-Object { [long]$_.epochMs -ge $startEnd } | Select-Object -First 1)
     [pscustomobject]@{
         label = $label; scenario = $scenario
         startupMs = Num $sum.revealMs
@@ -54,8 +55,8 @@ $rows = foreach ($runDir in Get-ChildItem $Results -Directory -Recurse -Filter '
         gpuPct = if ($gpu.Count) { ($gpu | Measure-Object -Average).Average } else { $null }
         idleReadKB = if ($wIdle.Count -ge 2) { ([double]$wIdle[-1].ioReadBytes - [double]$wIdle[0].ioReadBytes) / 1KB } else { $null }
         idleWriteKB = if ($wIdle.Count -ge 2) { ([double]$wIdle[-1].ioWriteBytes - [double]$wIdle[0].ioWriteBytes) / 1KB } else { $null }
-        startupReadMB = if ($wStart.Count) { [double]$wStart[-1].ioReadBytes / 1MB } else { $null }
-        startupWriteKB = if ($wStart.Count) { [double]$wStart[-1].ioWriteBytes / 1KB } else { $null }
+        startupReadMB = if ($wStart.Count) { [double]$wStart[0].ioReadBytes / 1MB } else { $null }
+        startupWriteKB = if ($wStart.Count) { [double]$wStart[0].ioWriteBytes / 1KB } else { $null }
         scrollP95 = Num $sum.scrollFrameP95Ms; scrollMax = Num $sum.scrollFrameMaxMs
         platformSwitch = Num $sum.platformSwitchMedianMs; collectionSwitch = Num $sum.collectionSwitchMedianMs
         wallpaperMs = Num $sum.wallpaperShownMs; wallpaperChange = Num $sum.wallpaperChangeMedianMs
@@ -92,6 +93,6 @@ $md.Add('|---|---|---|---|---|---|---|---|---|---|---|')
 foreach ($a in $agg) {
     $md.Add("| $($a.label) | $($a.scenario) | $(Fmt $a.scrollP95) / $(Fmt $a.scrollMax) | $(Fmt $a.platformSwitch) | $(Fmt $a.collectionSwitch) | $(Fmt $a.wallpaperMs 0) | $(Fmt $a.wallpaperChange 0) | $(Fmt $a.wallpaperHeapDelta) | $(Fmt $a.idleFps) | $(Fmt $a.heapAfterGc) | $($a.pauses) |")
 }
-$skipped = @(Get-ChildItem $Results -Directory -Recurse -Filter 'run*' | Where-Object { (Test-Path "$($_.FullName)\failure.txt") -or !(Test-Path "$($_.FullName)\summary.properties") })
+$skipped = @(Get-ChildItem $Results -Directory -Recurse | Where-Object Name -match '^run\d+$' | Where-Object { (Test-Path "$($_.FullName)\failure.txt") -or !(Test-Path "$($_.FullName)\summary.properties") })
 if ($skipped.Count) { $md.Add(''); $md.Add("Execuções incompletas (fora das medianas): " + (($skipped | ForEach-Object { "$($_.Parent.Parent.Name)/$($_.Parent.Name)/$($_.Name)" }) -join ', ')) }
 if ($Markdown) { $md | Set-Content -Encoding utf8 $Markdown; "Resumo em $Markdown" } else { $md }

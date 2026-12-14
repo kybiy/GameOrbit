@@ -151,14 +151,16 @@ final class AppearanceController implements AutoCloseable {
                 var probe = WallpaperStore.probe(file);
                 var decoded = WallpaperDecoder.decode(file, probe, target, s.profile(), s.blur(), s.sidebarBlur(), () -> generation.get() != gen);
                 var prepared = WallpaperLayer.prepare(decoded);
+                // Only these few values outlive this task: the decoded pixel arrays become garbage here.
+                String summary = probe.format() + " " + probe.width() + "x" + probe.height() + ", " + decoded.frames().size() + "/"
+                        + decoded.sourceFrames() + " frames, " + (decoded.bytes() >> 20) + " MB";
                 Platform.runLater(() -> {
                     if (generation.get() != gen) return;
                     finished(key, null);
                     layer.show(prepared, shown, effectivePauses());
-                    animating = decoded.animated();
+                    animating = prepared.source().animated();
                     refreshTokens();
-                    app.logger.info("Appearance", "Wallpaper shown: " + probe.format() + " " + probe.width() + "x" + probe.height()
-                            + ", " + decoded.frames().size() + "/" + decoded.sourceFrames() + " frames, " + (decoded.bytes() >> 20) + " MB");
+                    app.logger.info("Appearance", "Wallpaper shown: " + summary);
                     onLoaded.accept(this);
                 });
             } catch (WallpaperStore.WallpaperException e) {
