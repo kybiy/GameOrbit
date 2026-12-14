@@ -90,4 +90,4 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - Beta 3 Armazenamento: HDD, unidade removível, exFAT/FAT, rede e leitor de tela reais não testados (máquina só tem SSDs NTFS) — `docs/dev/BETA3_PROGRESS.md`.
 - Beta 4 Promoções: feed HTTPS hospedado não existe ainda (só arquivo local testado com dados reais); permissão de redistribuição do GG.deals/GamerPower pendente; leitor de tela real não testado na página.
 - `WindowTest#storagePageScrollsToTheBottomWithEverySectionExpanded` (rolagem real com Robot) falha às vezes, também no Beta 5 oficial (1 de 3 execuções): instabilidade dependente da área de trabalho, não regressão do Beta 6.
-- Beta 6: `SmartRulesDialog` sem teste de interface (13% de cobertura de linhas); regras cobertas por `SmartRulesTest`.
+- Beta 6: biblioteca grande (2000 jogos, 40 coleções) — troca de plataforma 30,6 ms vs 15,8 ms no Beta 5 e heap após GC 371 MB vs 100 MB; causa não investigada — `docs/BETA6-PERFORMANCE.md`.
