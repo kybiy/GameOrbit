@@ -48,5 +48,5 @@ Out of scope, as asked: video/MP4 wallpapers and Wallpaper Engine.
 * A first-run Windows-delayed minimize was seen once in the probe.
 
 ## Commits
-`git log v0.1.0-beta.5..HEAD` (15 commits: schema, wallpaper engine, window integration, collections UI, artwork,
-themes, i18n/tests, harness, memory fixes, fixes).
+`git log v0.1.0-beta.5..HEAD` (12 commits: schema, wallpaper engine, window integration, collections UI, artwork,
+themes, i18n/tests, harness, memory fixes, fixes). The package was built from `548c97a`; later commits only add docs.
