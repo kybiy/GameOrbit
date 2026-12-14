@@ -215,5 +215,118 @@ final class CollectionsTest {
         assertTrue(saveMs < 20_000, "saving 30k memberships took " + saveMs + " ms");
     }
 
+    @Test void collectionCacheInvalidatesAcrossMembershipEditsSessionsAndSmartRules() throws Exception {
+        Library lib = open();
+        lib.add(new Game("steam:1", "Portal", "Steam", "", "", "", true, "", 0, false));
+        lib.add(new Game("steam:2", "Hades", "Steam", "", "", "", true, "", 7200, true));
+        lib.add(new Game("epic:3", "Control", "Epic", "", "", "", false, "", 1800, false));
+
+        var manual = lib.createCollection("Co-op", GameCollection.Kind.MANUAL, null, null, "");
+        assertEquals(List.of(), lib.manualCollectionGames(manual));
+        assertFalse(lib.collectionContainsAll(manual.id(), List.of("steam:1")));
+
+        lib.addToCollection(manual.id(), List.of("steam:1", "steam:2"));
+        assertEquals(List.of("steam:1", "steam:2"), lib.manualCollectionGames(lib.collection(manual.id())).stream().map(Game::id).toList());
+        assertTrue(lib.collectionContainsAll(manual.id(), List.of("steam:1", "steam:2")));
+
+        lib.removeFromCollection(manual.id(), List.of("steam:1"));
+        assertEquals(List.of("steam:2"), lib.manualCollectionGames(lib.collection(manual.id())).stream().map(Game::id).toList());
+        assertFalse(lib.collectionContainsAll(manual.id(), List.of("steam:1", "steam:2")));
+        assertTrue(lib.collectionContainsAll(manual.id(), List.of("steam:2")));
+
+        lib.renameCollection(manual.id(), "Favorites");
+        assertEquals(List.of("steam:2"), lib.manualCollectionGames(lib.collection(manual.id())).stream().map(Game::id).toList());
+
+        Instant now = Instant.parse("2026-12-14T15:00:00Z");
+        ZoneId zone = ZoneId.of("UTC");
+        String rules1 = SmartRules.of(true, SmartRules.Sort.NAME, "30", 0,
+                new SmartRules.Rule(SmartRules.Field.HOURS, "gt", "1")).encode();
+        var smart = lib.createCollection("Long", GameCollection.Kind.SMART, null, null, rules1);
+        assertEquals(List.of("steam:2"), lib.collectionGames(smart, now, zone).stream().map(Game::id).toList());
+        assertSame(lib.collectionGames(smart, now, zone), lib.collectionGames(smart, now, zone), "per-minute smart cache hit");
+
+        // Adding a qualifying game invalidates smart cache.
+        lib.add(new Game("steam:4", "Elden Ring", "Steam", "", "", "", true, "", 10_000, false));
+        assertEquals(List.of("steam:4", "steam:2"),
+                lib.collectionGames(smart, now, zone).stream().map(Game::id).toList());
+
+        // Recording a session pushes "steam:1" above 1h and invalidates cache.
+        long end = now.minusSeconds(600).getEpochSecond();
+        lib.checkpoint(new Session("sess-1", "steam:1", end - 5000, end, 5000), 5000);
+        assertEquals(List.of("steam:4", "steam:2", "steam:1"),
+                lib.collectionGames(smart, now, zone).stream().map(Game::id).toList());
+
+        // Editing metadata invalidates display-title ordering inside smart evaluation.
+        lib.setMetadata(new GameMetadata("steam:1", "AAA Portal", "", "", "", "", 0));
+        assertEquals(List.of("steam:1", "steam:4", "steam:2"),
+                lib.collectionGames(smart, now, zone).stream().map(Game::id).toList());
+
+        // Editing smart rules invalidates previous smart cache entry.
+        String rules2 = SmartRules.of(true, SmartRules.Sort.NAME, "30", 0,
+                new SmartRules.Rule(SmartRules.Field.FAVORITE, "is", "true")).encode();
+        lib.setCollectionRules(smart.id(), rules2);
+        assertEquals(List.of("steam:2"),
+                lib.collectionGames(lib.collection(smart.id()), now, zone).stream().map(Game::id).toList());
+
+        // Deleting a game updates both manual membership views and smart results.
+        lib.remove("steam:2");
+        assertEquals(List.of(), lib.manualCollectionGames(lib.collection(manual.id())));
+        assertEquals(List.of(), lib.collectionGames(lib.collection(smart.id()), now, zone));
+        assertTrue(lib.collectionsOf("steam:2").isEmpty());
+        assertTrue(lib.deleteCollection(manual.id()));
+    }
+
+    @Test void scalingAcrossLibrarySizesAndDatabaseIntegrity() throws Exception {
+        int[][] cases = { {50, 5}, {500, 15}, {2000, 40}, {5000, 100} };
+        Instant now = Instant.parse("2026-12-14T15:00:00Z");
+        ZoneId zone = ZoneId.of("UTC");
+        for (int[] c : cases) {
+            int nGames = c[0], nManual = c[1];
+            Path subDir = Files.createTempDirectory(dir, "scale-" + nGames);
+            Library lib = new Library(subDir.resolve("library.properties"), new StorageReliabilityTest.FakeCodec());
+            List<String> allIds = new ArrayList<>(nGames);
+            for (int i = 0; i < nGames; i++) {
+                String id = "steam:" + i;
+                allIds.add(id);
+                lib.add(new Game(id, "Game " + String.format("%04d", i), i % 3 == 0 ? "Steam" : "Epic",
+                        "", "", "", i % 2 == 0, "", i * 120L, i % 10 == 0));
+            }
+            for (int k = 0; k < nManual; k++) {
+                var col = lib.createCollection("Manual " + k, GameCollection.Kind.MANUAL, null, null, "");
+                int start = (k * 37) % nGames;
+                int len = Math.min(80, nGames - start);
+                lib.addToCollection(col.id(), allIds.subList(start, start + len));
+            }
+            for (int s = 0; s < 5; s++) {
+                String enc = SmartRules.of(true, SmartRules.Sort.PLAYTIME, "30", 50,
+                        new SmartRules.Rule(SmartRules.Field.INSTALL, "is", "installed")).encode();
+                lib.createCollection("Smart " + s, GameCollection.Kind.SMART, null, null, enc);
+            }
+            long t0 = System.nanoTime();
+            int totalMatched = 0;
+            for (GameCollection k : lib.collections()) {
+                totalMatched += k.smart() ? lib.collectionGames(k, now, zone).size() : lib.manualCollectionGames(k).size();
+            }
+            long evalMs = (System.nanoTime() - t0) / 1_000_000;
+            assertTrue(totalMatched > 0, "matched games for n=" + nGames);
+            assertTrue(evalMs < 5_000, "collection lookup+smart eval too slow for " + nGames + " games: " + evalMs + " ms");
+
+            lib.save();
+            Library reopened = new Library(subDir.resolve("library.properties"), new StorageReliabilityTest.FakeCodec());
+            assertEquals(nGames, reopened.snapshot().size());
+            assertEquals(nManual + 5, reopened.collections().size());
+            try (var conn = DriverManager.getConnection("jdbc:sqlite:" + subDir.resolve("library.db"));
+                 var st = conn.createStatement()) {
+                try (var fk = st.executeQuery("PRAGMA foreign_key_check")) {
+                    assertFalse(fk.next(), "no FK violations for scale " + nGames);
+                }
+                try (var ic = st.executeQuery("PRAGMA integrity_check")) {
+                    assertTrue(ic.next());
+                    assertEquals("ok", ic.getString(1));
+                }
+            }
+        }
+    }
+
     private static List<String> names(Library lib) { return lib.collections().stream().map(GameCollection::name).toList(); }
 }

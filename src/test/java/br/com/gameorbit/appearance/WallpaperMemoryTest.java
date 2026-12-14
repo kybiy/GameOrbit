@@ -1,14 +1,23 @@
 package br.com.gameorbit.appearance;
 
 import br.com.gameorbit.FxToolkit;
+import javafx.application.Platform;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static br.com.gameorbit.appearance.GifFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,5 +74,76 @@ final class WallpaperMemoryTest {
             var reader = prepared.frames().get(i).getPixelReader();
             assertEquals(kept.frames().get(i).argb()[0], reader.getArgb(0, 0), "frame " + i + " shows the decoded color");
         }
+    }
+
+    @Test void singleTextureAnimatedLayerUpdatesPixelsInPlaceAndFreesOnTrimAndClear() throws Exception {
+        Path gif = write(dir, "single-tex.gif", gif(List.of(
+                Frame.fill(0, 0, 16, 16, RED, 5, "none"),
+                Frame.fill(0, 0, 16, 16, GREEN, 5, "none"),
+                Frame.fill(0, 0, 16, 16, WHITE, 5, "none")), 0));
+        WallpaperLayer layer = fx(WallpaperLayer::new);
+        List<WeakReference<ByteBuffer>> refs = loadAndShow(layer, gif);
+        Image initialImage = fx(() -> ((ImageView) layer.getChildrenUnmodifiable().getFirst()).getImage());
+        assertNotNull(initialImage);
+
+        Set<Integer> seenColors = new HashSet<>();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline && seenColors.size() < 2) {
+            fx(() -> {
+                Image cur = ((ImageView) layer.getChildrenUnmodifiable().getFirst()).getImage();
+                assertSame(initialImage, cur, "animated wallpaper must reuse a single WritableImage");
+                if (layer.shownFrame() >= 0) {
+                    seenColors.add(cur.getPixelReader().getArgb(0, 0));
+                }
+                return null;
+            });
+            if (seenColors.size() < 2) Thread.sleep(25);
+        }
+        assertTrue(seenColors.size() >= 2, "expected single PixelBuffer image to update in place across frames, saw: " + seenColors);
+
+        // Trim releases N-1 frame buffers and stops player while keeping the shown frame visible.
+        assertTrue(fx(layer::trimToShownFrame));
+        assertNull(fx(layer::player));
+        assertTrue(fx(layer::showing));
+        awaitReclaimed(refs, refs.size() - 1);
+        long aliveAfterTrim = refs.stream().filter(r -> r.get() != null).count();
+        assertEquals(1, aliveAfterTrim, "only the currently shown frame buffer stays allocated after trim");
+
+        // Clear releases the last buffer as well.
+        fx(() -> { layer.clear(); return null; });
+        assertFalse(fx(layer::showing));
+        awaitReclaimed(refs, refs.size());
+        long aliveAfterClear = refs.stream().filter(r -> r.get() != null).count();
+        assertEquals(0, aliveAfterClear, "all off-heap frame buffers are reclaimable after clear");
+    }
+
+    private List<WeakReference<ByteBuffer>> loadAndShow(WallpaperLayer layer, Path gif) throws Exception {
+        var probe = WallpaperStore.probe(gif);
+        var collector = new WallpaperLayer.Collector();
+        var decoded = WallpaperDecoder.decode(gif, probe, new WallpaperDecoder.Target(128, 128),
+                AppearanceSettings.Profile.QUALITY, 0, true, () -> false, collector);
+        WallpaperLayer.Prepared prepared = collector.prepared(decoded);
+        List<WeakReference<ByteBuffer>> refs = prepared.mainBuffers().stream()
+                .map(b -> new WeakReference<>(b.direct())).toList();
+        fx(() -> {
+            layer.show(prepared, AppearanceSettings.DEFAULT.withWallpaper("single-tex.gif"), Set.of());
+            return null;
+        });
+        return refs;
+    }
+
+    private static void awaitReclaimed(List<WeakReference<ByteBuffer>> refs, int expectedCollected) throws InterruptedException {
+        for (int i = 0; i < 60; i++) {
+            System.gc();
+            long collected = refs.stream().filter(r -> r.get() == null).count();
+            if (collected >= expectedCollected) return;
+            Thread.sleep(25);
+        }
+    }
+
+    private static <T> T fx(Callable<T> job) throws Exception {
+        FutureTask<T> task = new FutureTask<>(job);
+        Platform.runLater(task);
+        return task.get(15, TimeUnit.SECONDS);
     }
 }

@@ -303,6 +303,95 @@ final class PersonalizationWindowTest {
         }
     }
 
+    @Test
+    void stressThemesWallpaperReplacementsProfilesPausesAndAdaptiveTarget() throws Exception {
+        Library lib = library();
+        Path gif = animatedGif();
+        Path png = Files.createDirectories(dir.resolve("pics")).resolve("alt.png");
+        BufferedImage img = new BufferedImage(800, 450, BufferedImage.TYPE_INT_RGB);
+        var g = img.createGraphics();
+        g.setColor(new java.awt.Color(0x1f, 0x5c, 0x7a));
+        g.fillRect(0, 0, 800, 450);
+        g.dispose();
+        ImageIO.write(img, "png", png.toFile());
+
+        MainWindow w = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { w.stage.setWidth(900); w.stage.setHeight(620); w.stage.show(); w.navigate(Page.ALL_GAMES); return null; });
+            var compactTarget = fx(() -> w.appearance.target());
+            fx(() -> { w.stage.setWidth(1400); w.stage.setHeight(900); return null; });
+            var largerTarget = fx(() -> w.appearance.target());
+            assertTrue(largerTarget.width() >= compactTarget.width() && largerTarget.height() >= compactTarget.height(),
+                    "adaptive target tracks window size");
+
+            // Leaving Settings clears onLoaded listener so obsolete panel is not retained.
+            fx(() -> { w.navigate(Page.SETTINGS); return null; });
+            var panelCallback = fx(() -> w.appearance.onLoaded);
+            fx(() -> { w.navigate(Page.ALL_GAMES); return null; });
+            assertNotSame(panelCallback, fx(() -> w.appearance.onLoaded), "leaving Settings detaches panel callback");
+
+            System.gc();
+            Thread.sleep(50);
+            Runtime rt = Runtime.getRuntime();
+            long heapBase = rt.totalMemory() - rt.freeMemory();
+            int threadsBase = Thread.activeCount();
+
+            // Repeated theme toggles (light/dark) + accent + card opacity.
+            for (int i = 0; i < 20; i++) {
+                final boolean light = i % 2 == 0;
+                fx(() -> {
+                    w.appearance.commit(w.appearance.saved().withLight(light).withAccent(light ? "#ff9e64" : "#63b7aa"));
+                    return null;
+                });
+            }
+
+            // Repeated wallpaper replacements & quality profile switches + wait for shown and prune.
+            var profiles = AppearanceSettings.Profile.values();
+            for (int i = 0; i < 6; i++) {
+                final String wp = w.appearance.store.importFile(i % 2 == 0 ? gif : png).name();
+                final var prof = profiles[i % profiles.length];
+                fx(() -> {
+                    w.appearance.commit(w.appearance.saved().withWallpaper(wp).withAnimation(prof, true, true));
+                    return null;
+                });
+                assertTrue(waitFor(() -> !w.appearance.decoding() && w.appearance.wallpaperShown() && wp.equals(w.appearance.shown().wallpaper())));
+                assertTrue(waitForPlain(() -> {
+                    try (var files = Files.list(dir.resolve("wallpapers"))) { return files.count() == 1; }
+                }));
+            }
+
+            // Switch to animated GIF and exercise 15 minimize/tray/game pause-resume cycles.
+            final String activeGif = w.appearance.store.importFile(gif).name();
+            fx(() -> { w.appearance.commit(w.appearance.saved().withWallpaper(activeGif).withAnimation(AppearanceSettings.Profile.BALANCED, true, true)); return null; });
+            assertTrue(waitFor(() -> !w.appearance.decoding() && w.appearance.wallpaperShown() && w.appearance.layer.player() != null));
+            for (int i = 0; i < 15; i++) {
+                fx(() -> {
+                    w.appearance.windowState(true, false);
+                    w.appearance.gameRunning(true);
+                    w.appearance.windowState(false, true);
+                    w.appearance.windowState(false, false);
+                    w.appearance.gameRunning(false);
+                    return null;
+                });
+            }
+            assertFalse(fx(() -> w.appearance.layer.player().paused()), "animation resumed after all pause reasons ended");
+
+            // Persistence after closing AppearanceController + reopening library.
+            fx(() -> { lib.save(); w.stop(); w.stage.hide(); return null; });
+            assertEquals(activeGif, new Library(dir.resolve("library.properties")).setting("appearance.wallpaper", ""));
+
+            System.gc();
+            Thread.sleep(80);
+            long heapAfter = rt.totalMemory() - rt.freeMemory();
+            long deltaMb = (heapAfter - heapBase) / (1024 * 1024);
+            int threadsAfter = Thread.activeCount();
+            assertTrue(threadsAfter <= threadsBase + 6, "thread count grew after close: " + threadsBase + " -> " + threadsAfter);
+            assertTrue(deltaMb < 50, "heap grew unexpectedly across wallpaper/theme stress cycles: " + deltaMb + " MB");
+        } finally {
+            fx(() -> { w.stop(); w.stage.hide(); return null; });
+        }
+    }
+
     private static boolean waitForPlain(Callable<Boolean> check) throws Exception {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (System.nanoTime() < end) {

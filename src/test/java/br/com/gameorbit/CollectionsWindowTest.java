@@ -519,4 +519,97 @@ final class CollectionsWindowTest {
             fx(() -> { w.stop(); w.stage.hide(); return null; });
         }
     }
+
+    @Test
+    void stressSettingsDialogsPlatformCollectionSwitchesCreateDeleteAndRescan() throws Exception {
+        Library lib = new Library(dir.resolve("library.properties"));
+        lib.settingValue("language", LanguagePreference.PT_BR.code());
+        lib.settingValue("update.auto", "false");
+        lib.settingValue("animations", "false");
+        lib.settingValue("offline", "true");
+        for (int i = 0; i < 200; i++) {
+            String plat = switch (i % 3) { case 0 -> "Steam"; case 1 -> "Epic"; default -> "Local"; };
+            lib.add(new Game("local:" + i, "Game " + i, plat, "", "", "", i % 2 == 0, "", i * 600L, i % 5 == 0));
+        }
+        var colA = lib.createCollection("A", GameCollection.Kind.MANUAL, null, null, "");
+        var colB = lib.createCollection("B", GameCollection.Kind.MANUAL, null, null, "");
+        lib.addToCollection(colA.id(), List.of("local:0", "local:3", "local:6", "local:9"));
+        lib.addToCollection(colB.id(), List.of("local:1", "local:4", "local:7"));
+        var smart = lib.createCollection("Top", GameCollection.Kind.SMART, null, null,
+                SmartRules.of(true, SmartRules.Sort.PLAYTIME, "30", 25,
+                        new SmartRules.Rule(SmartRules.Field.FAVORITE, "is", "true")).encode());
+
+        MainWindow w = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            fx(() -> { w.stage.setWidth(1200); w.stage.setHeight(800); w.stage.show(); w.navigate(Page.ALL_GAMES); return null; });
+            // Warm up once before capturing post-GC baseline so FX caches/CSS init don't skew delta.
+            fx(() -> { w.navigate(Page.SETTINGS); w.navigate(Page.ALL_GAMES); return null; });
+            System.gc();
+            Thread.sleep(50);
+            Runtime rt = Runtime.getRuntime();
+            long heapBase = rt.totalMemory() - rt.freeMemory();
+            int threadsBase = Thread.activeCount();
+
+            // 50x Settings open/close + verified onLoaded cleanup when leaving Settings.
+            for (int i = 0; i < 50; i++) {
+                fx(() -> { w.navigate(Page.SETTINGS); w.navigate(Page.ALL_GAMES); return null; });
+            }
+
+            // 50x collection dialogs (25 manual, 25 smart) open and cancel.
+            for (int i = 0; i < 25; i++) {
+                Platform.runLater(() -> w.collections.createManual(List.of()));
+                var mRoot = openDialog("#collection-name-field");
+                press(mRoot, "#dialog-cancel");
+                assertTrue(waitNoModalDialogs());
+
+                Platform.runLater(() -> SmartRulesDialog.edit(w, null));
+                var sRoot = openDialog("#smart-name");
+                press(sRoot, "#dialog-cancel");
+                assertTrue(waitNoModalDialogs());
+            }
+
+            // 100x platform switches + 100x collection switches + 10x create/delete + 10x library rescan merge.
+            String[] plats = {"Steam", "Epic", "Local"};
+            for (int i = 0; i < 100; i++) {
+                final String p = plats[i % plats.length];
+                final Page colPage = switch (i % 3) {
+                    case 0 -> Page.collection(colA.id());
+                    case 1 -> Page.collection(colB.id());
+                    default -> Page.collection(smart.id());
+                };
+                fx(() -> {
+                    w.navigate(Page.platform(p));
+                    w.navigate(colPage);
+                    return null;
+                });
+            }
+
+            for (int i = 0; i < 10; i++) {
+                final int idx = i;
+                fx(() -> {
+                    var temp = lib.createCollection("Temp " + idx, GameCollection.Kind.MANUAL, null, null, "");
+                    lib.addToCollection(temp.id(), List.of("local:0", "local:1"));
+                    w.collections.changed();
+                    lib.deleteCollection(temp.id());
+                    w.collections.changed();
+                    List<Game> snapshot = lib.snapshot();
+                    lib.merge(snapshot, false);
+                    w.navigate(Page.ALL_GAMES);
+                    return null;
+                });
+            }
+
+            System.gc();
+            Thread.sleep(80);
+            long heapAfter = rt.totalMemory() - rt.freeMemory();
+            long deltaMb = (heapAfter - heapBase) / (1024 * 1024);
+            int threadsAfter = Thread.activeCount();
+            long showingWindows = fx(() -> javafx.stage.Window.getWindows().stream().filter(javafx.stage.Window::isShowing).count());
+            assertEquals(1L, showingWindows, "only main stage remains showing");
+            assertTrue(threadsAfter <= threadsBase + 6, "thread count grew unexpectedly: " + threadsBase + " -> " + threadsAfter);
+            assertTrue(deltaMb < 50, "heap grew too much after GC across stress cycles: " + deltaMb + " MB");
+        } finally {
+            fx(() -> { w.stop(); w.stage.hide(); return null; });
+        }
+    }
 }
