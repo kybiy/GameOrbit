@@ -139,6 +139,7 @@ public final class MainWindow {
         this.art.limit(Integer.parseInt(library.setting("cacheMb", "256")));
         this.art.setGridDbKeySupplier(() -> library.setting("gridDbKey", ""));
         this.art.setSteamRootsSupplier(() -> SteamDetector.steamRoots(customSearchDirs()));
+        this.art.setTitleFunction(library::title);
         this.logger = new AppLogger(data);
         directLaunch.log(step -> logger.info("DirectLaunch", step));
         this.logger.info("App", "GameOrbit initialized (v" + AppVersion.CURRENT + ")");

@@ -260,7 +260,7 @@ final class GameActions {
             message(GameOrbitDialog.Kind.INFO, app.i18n.t("actions.griddb.noKeyTitle"), app.i18n.t("actions.griddb.noKeyBody"));
             return;
         }
-        TextInputDialog search = new TextInputDialog(br.com.gameorbit.ui.TitleNormalizer.searchQueries(g).stream().findFirst().orElse(g.name()));
+        TextInputDialog search = new TextInputDialog(br.com.gameorbit.ui.TitleNormalizer.searchQueries(g, app.library.title(g)).stream().findFirst().orElse(g.name()));
         search.setHeaderText(app.i18n.t("actions.griddb.searchHeader"));
         style(search);
         search.showAndWait().filter(query -> !query.isBlank()).ifPresent(query -> app.work(() -> {

@@ -80,6 +80,8 @@ public final class Artwork implements AutoCloseable {
 
     private volatile Supplier<String> gridDbKeySupplier = () -> "";
     private volatile Supplier<List<Path>> steamRootsSupplier = List::of;
+    /** Beta 6: the name the user gave the game (edited details), searched before the detected one. */
+    private volatile java.util.function.Function<Game, String> titleFunction = Game::name;
     private long decodedBytes;
     private final ReadOnlyBooleanWrapper background = new ReadOnlyBooleanWrapper();
 
@@ -95,6 +97,16 @@ public final class Artwork implements AutoCloseable {
 
     public void setGridDbKeySupplier(Supplier<String> supplier) {
         this.gridDbKeySupplier = supplier == null ? () -> "" : supplier;
+    }
+
+    public void setTitleFunction(java.util.function.Function<Game, String> f) {
+        titleFunction = f == null ? Game::name : f;
+    }
+
+    private int score(Game g, String candidate) {
+        String title = titleFunction.apply(g);
+        int detected = TitleNormalizer.scoreMatch(g.name(), candidate);
+        return title == null || title.equals(g.name()) ? detected : Math.max(detected, TitleNormalizer.scoreMatch(title, candidate));
     }
 
     public void setSteamRootsSupplier(Supplier<List<Path>> supplier) {
@@ -438,7 +450,7 @@ public final class Artwork implements AutoCloseable {
         String bestName = "";
         int bestScore = 0;
 
-        for (String query : TitleNormalizer.searchQueries(g)) {
+        for (String query : TitleNormalizer.searchQueries(g, titleFunction.apply(g))) {
             try {
                 String encoded = URLEncoder.encode(query, StandardCharsets.UTF_8);
                 String url = "https://store.steampowered.com/api/storesearch/?term=" + encoded + "&l=english&cc=US";
@@ -453,7 +465,7 @@ public final class Artwork implements AutoCloseable {
                     Map<String, Object> item = ManifestParser.map(itemObj);
                     if (!(item.get("id") instanceof Number idNum)) continue;
                     String candName = ManifestParser.str(item, "name");
-                    int score = TitleNormalizer.scoreMatch(g.name(), candName);
+                    int score = score(g, candName);
                     if (score > bestScore) {
                         bestScore = score;
                         bestAppId = Long.toString(idNum.longValue());
@@ -495,10 +507,10 @@ public final class Artwork implements AutoCloseable {
         int bestScore = 0;
         String usedEndpoint = "/api/v2/search/autocomplete";
 
-        for (String query : TitleNormalizer.searchQueries(g)) {
+        for (String query : TitleNormalizer.searchQueries(g, titleFunction.apply(g))) {
             try {
                 for (GridDb.Match m : db.search(query)) {
-                    int score = TitleNormalizer.scoreMatch(g.name(), m.name());
+                    int score = score(g, m.name());
                     if (score > bestScore) {
                         bestScore = score;
                         bestGridGameId = m.id();
