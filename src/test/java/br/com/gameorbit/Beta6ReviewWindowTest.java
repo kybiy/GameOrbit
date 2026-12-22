@@ -270,4 +270,49 @@ final class Beta6ReviewWindowTest {
             assertEquals(1, lib.collections().size());
         } finally { close(w); }
     }
+
+    /**
+     * Many collections make the sidebar tall. The first layout used that height for the whole window, the list built
+     * rows for it and kept them hidden, and every page switch rebuilt and restyled them (2x slower than Beta 5).
+     */
+    @Test void aTallSidebarDoesNotLeaveHiddenRowsInTheLibraryList() throws Exception {
+        Library lib = library();
+        String[] platforms = {"Steam", "Epic Games", "Xbox"};
+        for (int i = 0; i < 300; i++)
+            lib.add(new Game("bench:" + i, "Bench " + i, platforms[i % 3], "", "", "", true, "", 0, false));
+        for (int i = 0; i < 60; i++) lib.createCollection("Collection " + i, GameCollection.Kind.MANUAL, "folder", "", "");
+        MainWindow w = fx(() -> new MainWindow(new Stage(), lib, dir));
+        try {
+            double[] tallest = new double[1];
+            fx(() -> {
+                var list = (javafx.scene.control.ListView<?>) lookupList(w.shelfView());
+                list.heightProperty().addListener((o, a, b) -> tallest[0] = Math.max(tallest[0], b.doubleValue()));
+                w.navigate(Page.ALL_GAMES);
+                w.stage.show();
+                return null;
+            });
+            for (String platform : platforms) {
+                fx(() -> { w.navigate(Page.platform(platform)); w.root.applyCss(); w.root.layout(); return null; });
+                Thread.sleep(60);
+            }
+            assertTrue(tallest[0] > 0 && tallest[0] <= fx(() -> w.stage.getHeight()), "list laid out taller than the window: " + tallest[0]);
+            long[] rows = fx(() -> {
+                var cells = lookupList(w.shelfView()).lookupAll(".list-cell").stream()
+                        .map(n -> (javafx.scene.control.ListCell<?>) n).filter(c -> c.getGraphic() != null).toList();
+                return new long[] {cells.stream().filter(Node::isVisible).count(), cells.stream().filter(c -> !c.isVisible()).count()};
+            });
+            assertTrue(rows[0] > 0, "rows on screen");
+            assertTrue(rows[1] <= 1, rows[1] + " hidden rows are rebuilt on every switch (visible: " + rows[0] + ")");
+        } finally { close(w); }
+    }
+
+    private static Node lookupList(LibraryView view) {
+        // Not in the scene graph until the first refresh: reach it through the view.
+        for (var f : LibraryView.class.getDeclaredFields()) {
+            if (!f.getName().equals("rows")) continue;
+            f.setAccessible(true);
+            try { return (Node) f.get(view); } catch (IllegalAccessException e) { throw new AssertionError(e); }
+        }
+        throw new AssertionError("no list");
+    }
 }

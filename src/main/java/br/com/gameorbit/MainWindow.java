@@ -182,6 +182,9 @@ public final class MainWindow {
         var bounds = Screen.getPrimary().getVisualBounds();
         stage.setWidth(Math.min(1280, bounds.getWidth()));
         stage.setHeight(Math.min(820, bounds.getHeight()));
+        // The first layout uses the preferred size: without this, a sidebar with many collections makes it thousands of
+        // pixels tall and the library list keeps the rows it built for that height, restyled on every page switch.
+        appearance.shell.setPrefSize(stage.getWidth(), stage.getHeight());
         stage.setMinWidth(Math.min(720, bounds.getWidth()));
         stage.setMinHeight(Math.min(510, bounds.getHeight()));
 
