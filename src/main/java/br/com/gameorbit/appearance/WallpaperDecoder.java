@@ -111,6 +111,27 @@ public final class WallpaperDecoder {
         return new Decoded(List.of(frame), backdrop, 0, probe.width(), probe.height(), bytes(List.of(frame)) + bytes(backdrop), 1, false);
     }
 
+    /** First frame that fits {@code maxW x maxH}, subsampled while reading (a huge image is never held whole). Closes {@code in}. */
+    static RasterFrame thumbnail(ImageInputStream in, int maxW, int maxH) throws IOException {
+        try (in) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) throw new IOException("Unknown format");
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                int w = reader.getWidth(0), h = reader.getHeight(0);
+                double scale = Math.min(1, Math.min(maxW / (double) w, maxH / (double) h));
+                int tw = Math.max(1, (int) Math.round(w * scale)), th = Math.max(1, (int) Math.round(h * scale));
+                ImageReadParam param = reader.getDefaultReadParam();
+                int sub = Math.max(1, Math.min(w / (tw * 2), h / (th * 2)));
+                if (sub > 1) param.setSourceSubsampling(sub, sub, 0, 0);
+                return new RasterFrame(tw, th, scaled(reader.read(0, param), tw, th), 0);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
     private static Decoded decodeGif(ImageReader reader, WallpaperStore.Probe probe, Target target, AppearanceSettings.Profile profile,
                                      int blur, boolean sidebarBlur, BooleanSupplier cancelled, Sink sink) throws IOException {
         int screenW = probe.width(), screenH = probe.height();

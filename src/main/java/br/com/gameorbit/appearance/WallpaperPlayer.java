@@ -31,7 +31,8 @@ public final class WallpaperPlayer implements AutoCloseable {
     public static final Scheduler DEFAULT_SCHEDULER = (task, delay) -> SHARED.schedule(task, delay, TimeUnit.MILLISECONDS);
 
     private final int[] delays;
-    private final int plays; // 0 = forever
+    private final int loops;
+    private int plays; // 0 = forever
     private final IntConsumer show;
     private final Scheduler scheduler;
     private final LongSupplier clock;
@@ -49,7 +50,8 @@ public final class WallpaperPlayer implements AutoCloseable {
      */
     public WallpaperPlayer(int[] delays, int loops, boolean forceLoop, IntConsumer show, Scheduler scheduler, LongSupplier clockMs) {
         this.delays = delays.clone();
-        this.plays = forceLoop || loops == 0 ? 0 : loops < 0 ? 1 : loops + 1;
+        this.loops = loops;
+        this.plays = plays(loops, forceLoop);
         this.show = show;
         this.scheduler = scheduler;
         this.clock = clockMs;
@@ -62,6 +64,20 @@ public final class WallpaperPlayer implements AutoCloseable {
 
     public static WallpaperPlayer of(int[] delays, int loops, boolean forceLoop, IntConsumer show) {
         return new WallpaperPlayer(delays.clone(), loops, forceLoop, show, DEFAULT_SCHEDULER, () -> System.nanoTime() / 1_000_000);
+    }
+
+    private static int plays(int loops, boolean forceLoop) { return forceLoop || loops == 0 ? 0 : loops < 0 ? 1 : loops + 1; }
+
+    /**
+     * Changes the "loop continuously" option while playing: on, an animation that had ended starts again; off, one
+     * that already played as often as the file asks ends when the current pass does.
+     */
+    public synchronized void forceLoop(boolean on) {
+        plays = plays(loops, on);
+        if (plays == 0 && finished) {
+            finished = false;
+            if (pending == null) schedule();
+        }
     }
 
     /** Shows the first frame and starts unless a pause reason is already active. */

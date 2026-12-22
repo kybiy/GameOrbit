@@ -19,6 +19,8 @@
     -orbit-side-bg: -orbit-side;
     -orbit-footer-bg: -orbit-side;
     -orbit-card-bg: -orbit-panel;
+    -orbit-field-hover: derive(-orbit-field, 12%);
+    -orbit-field-pressed: derive(-orbit-field, -8%);
     -fx-font-family: "Segoe UI";
     -fx-font-size: 13px;
     -fx-base: -orbit-panel;
@@ -37,6 +39,8 @@
     -orbit-danger: #c9404d; -orbit-danger-hover: #b8323f;
     -orbit-danger-soft: rgba(201, 64, 77, 0.12); -orbit-danger-ink: #b8303b;
     -orbit-warning-soft: rgba(148, 98, 0, 0.12);
+    -orbit-field-hover: derive(-orbit-field, -6%);
+    -orbit-field-pressed: derive(-orbit-field, -12%);
 }
 .label, .button, .menu-button, .check-box, .combo-box .list-cell, .list-cell { -fx-text-fill: -orbit-ink; }
 .page { -fx-padding: 24 28 20 28; -fx-spacing: 16; -fx-background-color: -orbit-page-bg; }
@@ -60,10 +64,9 @@
 .button:focused, .game-tile:focused, .combo-box:focused, .text-field:focused, .check-box:focused .box, .menu-button:focused, .spinner:focused {
     -fx-border-color: -orbit-accent; -fx-border-radius: 7;
 }
-.button:hover, .menu-button:hover, .combo-box:hover { -fx-background-color: derive(-orbit-field,12%); }
-.root.light .button:hover, .root.light .menu-button:hover, .root.light .combo-box:hover { -fx-background-color: derive(-orbit-field,-6%); }
-.button:pressed, .menu-button:pressed, .combo-box:pressed { -fx-background-color: derive(-orbit-field,-8%); }
-.root.light .button:pressed, .root.light .menu-button:pressed, .root.light .combo-box:pressed { -fx-background-color: derive(-orbit-field,-12%); }
+/* Theme differences go through tokens: a ".root.light .button:hover" rule would outrank .primary, .selected and .danger. */
+.button:hover, .menu-button:hover, .combo-box:hover { -fx-background-color: -orbit-field-hover; }
+.button:pressed, .menu-button:pressed, .combo-box:pressed { -fx-background-color: -orbit-field-pressed; }
 .button.primary, .cover-play { -fx-background-color: -orbit-accent; -fx-text-fill: -orbit-on-accent; -fx-font-weight: bold; }
 .button.primary:hover, .button.cover-play:hover { -fx-background-color: derive(-orbit-accent,12%); }
 .button.primary:pressed, .button.cover-play:pressed { -fx-background-color: derive(-orbit-accent,-10%); }

@@ -50,6 +50,8 @@ final class AppearanceController implements AutoCloseable {
     private volatile boolean animating;
     /** Called on the JavaFX thread after a wallpaper finished loading or failed (Settings refreshes its status). */
     Consumer<AppearanceController> onLoaded = c -> {};
+    /** The open Settings panel, null outside Settings: only it may start a preview. */
+    AppearancePanel editor;
     private final javafx.animation.PauseTransition resizeTimer = new javafx.animation.PauseTransition(javafx.util.Duration.millis(400));
 
     AppearanceController(MainWindow app, BorderPane root, Path dataDir) {
@@ -95,6 +97,13 @@ final class AppearanceController implements AutoCloseable {
     void preview(AppearanceSettings s) {
         previewing = true;
         show(s);
+    }
+
+    /** Settings was left: its panel is released and a look that was not applied is discarded. */
+    void leaveSettings() {
+        editor = null;
+        onLoaded = c -> {};
+        revert();
     }
 
     /** Leaves the preview: the stored look comes back. */
@@ -190,6 +199,7 @@ final class AppearanceController implements AutoCloseable {
                     trimmed = false;
                     refreshTokens();
                     syncPauses(); // still away: the release timer starts again
+                    checkResizeTarget(); // the window may have changed size while decoding
                     app.logger.info("Appearance", "Wallpaper shown: " + summary);
                     onLoaded.accept(this);
                 });
@@ -271,9 +281,12 @@ final class AppearanceController implements AutoCloseable {
     // ---- automatic pauses -------------------------------------------------------------------------------
 
     void windowState(boolean minimized, boolean hidden) {
+        boolean wasAway = this.minimized || this.hidden;
         this.minimized = minimized;
         this.hidden = hidden;
         syncPauses();
+        // Size changes are ignored while nobody sees the window: compare once when it is back.
+        if (wasAway && !minimized && !hidden && shown.hasWallpaper()) resizeTimer.playFromStart();
     }
 
     void gameRunning(boolean running) {

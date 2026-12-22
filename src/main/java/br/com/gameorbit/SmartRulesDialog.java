@@ -231,10 +231,13 @@ final class SmartRulesDialog {
             cancelBtn.setId("dialog-cancel");
             cancelBtn.setCancelButton(true);
 
+            boolean[] saved = new boolean[1]; // the card stays clickable while it fades out
             Runnable saveAction = () -> {
+                if (saved[0]) return;
                 commitSpinner(limit);
                 String n = GameCollection.cleanName(name.getText());
                 if (n.isEmpty()) return;
+                saved[0] = true;
                 String encoded = current.apply(null).encode();
                 String id;
                 if (existing == null) {

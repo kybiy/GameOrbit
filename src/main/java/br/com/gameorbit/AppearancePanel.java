@@ -5,6 +5,7 @@ import br.com.gameorbit.appearance.AppearanceSettings.Position;
 import br.com.gameorbit.appearance.AppearanceSettings.Profile;
 import br.com.gameorbit.appearance.ThemePackage;
 import br.com.gameorbit.appearance.ThemeTokens;
+import br.com.gameorbit.appearance.WallpaperLayer;
 import br.com.gameorbit.appearance.WallpaperStore;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
@@ -183,6 +184,7 @@ final class AppearancePanel {
             app.appearance.revert();
             draft = app.appearance.saved();
             refresh();
+            loadThumbnail();
         });
         cancel.setId("appearance-cancel");
         Button reset = button(t("appearance.reset"), null, "quiet", () -> change(s -> AppearanceSettings.DEFAULT));
@@ -217,13 +219,23 @@ final class AppearancePanel {
                 row(8, apply, cancel, spring(), reset),
                 row(8, importTheme, exportTheme));
         app.appearance.onLoaded = c -> refresh();
+        app.appearance.editor = this;
         refresh();
         loadThumbnail();
     }
 
     private String t(String key, Object... args) { return app.i18n.t(key, args); }
 
+    /** Result of background work, delivered to the panel that is open now; dropped when Settings was left meanwhile. */
+    private void later(Consumer<AppearancePanel> then) {
+        Platform.runLater(() -> {
+            AppearancePanel open = app.appearance.editor;
+            if (open != null) then.accept(open);
+        });
+    }
+
     private void change(UnaryOperator<AppearanceSettings> edit) {
+        if (app.appearance.editor != this) return; // a control of a closed panel losing focus, for example
         AppearanceSettings next = edit.apply(draft);
         boolean wallpaperChanged = !next.wallpaper().equals(draft.wallpaper());
         draft = next;
@@ -265,9 +277,9 @@ final class AppearancePanel {
         app.work(() -> {
             try {
                 var imported = app.appearance.store.importFile(file);
-                Platform.runLater(() -> {
-                    boolean first = !draft.hasWallpaper();
-                    change(s -> {
+                later(p -> {
+                    boolean first = !p.draft.hasWallpaper();
+                    p.change(s -> {
                         AppearanceSettings n = s.withWallpaper(imported.name());
                         // A first wallpaper suggests a glass sidebar and slightly translucent cards (still a preview).
                         if (first && s.sidebarOpacity() == 100 && s.cardOpacity() == 100) n = n.withSidebar(75, s.sidebarBlur()).withCardOpacity(85);
@@ -319,7 +331,10 @@ final class AppearancePanel {
         chooser.setTitle(t("theme.import"));
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("theme.filter"), "*" + ThemePackage.EXTENSION, "*.zip"));
         File f = chooser.showOpenDialog(box.getScene() == null ? null : box.getScene().getWindow());
-        if (f != null) readTheme(f.toPath(), this::confirmTheme);
+        if (f != null) readTheme(f.toPath(), p -> app.work(() -> {
+            Image picture = p.hasWallpaper() ? thumbnail(() -> WallpaperLayer.thumbnail(p.wallpaper(), 280, 158)) : null;
+            later(open -> open.confirmTheme(p, picture));
+        }));
     }
 
     /** Reads a theme off the JavaFX thread; problems are shown in the panel, nothing changes. */
@@ -327,7 +342,15 @@ final class AppearancePanel {
         app.work(() -> {
             try {
                 ThemePackage.Preview p = ThemePackage.read(file);
+                // The image is untrusted: its size and format are checked before anything decodes it.
+                if (p.hasWallpaper()) WallpaperStore.probe(p.wallpaper());
                 Platform.runLater(() -> then.accept(p));
+            } catch (WallpaperStore.WallpaperException e) {
+                app.logger.warn("Appearance", "Theme not imported (" + e.key + ")");
+                Platform.runLater(() -> {
+                    error.setText(t(e.key));
+                    error.setManaged(true);
+                });
             } catch (ThemePackage.ThemeException e) {
                 app.logger.warn("Appearance", "Theme not imported (" + e.key + ")");
                 Platform.runLater(() -> {
@@ -339,7 +362,7 @@ final class AppearancePanel {
     }
 
     /** Shows what the theme changes before anything is applied. */
-    private void confirmTheme(ThemePackage.Preview p) {
+    private void confirmTheme(ThemePackage.Preview p, Image picture) {
         Dialog<ButtonType> d = new Dialog<>();
         d.setTitle(t("theme.import"));
         d.setHeaderText(t("theme.preview.header", p.name().isEmpty() ? t("theme.unnamed") : p.name()));
@@ -355,10 +378,7 @@ final class AppearancePanel {
                 label(p.hasWallpaper() ? t("theme.preview.wallpaper", p.wallpaperType().toUpperCase(Locale.ROOT), Math.max(1, p.wallpaper().length >> 10))
                         : t("theme.preview.noWallpaper"), "muted"),
                 label(t("theme.preview.note"), "muted"));
-        if (p.hasWallpaper()) {
-            Image img = new Image(new java.io.ByteArrayInputStream(p.wallpaper()), 280, 158, true, true);
-            if (!img.isError()) content.getChildren().add(1, new ImageView(img));
-        }
+        if (picture != null) content.getChildren().add(1, new ImageView(picture));
         content.getChildren().forEach(n -> { if (n instanceof Label l) l.setWrapText(true); });
         content.setPrefWidth(420);
         d.getDialogPane().setContent(content);
@@ -370,7 +390,7 @@ final class AppearancePanel {
         app.work(() -> {
             try {
                 String name = p.hasWallpaper() ? app.appearance.store.importBytes(p.wallpaper()).name() : "";
-                Platform.runLater(() -> change(s -> ThemePackage.merge(s, p, name)));
+                later(open -> open.change(s -> ThemePackage.merge(s, p, name)));
             } catch (WallpaperStore.WallpaperException e) {
                 Platform.runLater(() -> {
                     error.setText(t(e.key));
@@ -378,6 +398,11 @@ final class AppearancePanel {
                 });
             }
         });
+    }
+
+    /** A missing thumbnail is only a missing picture: the wallpaper itself reports its own problems. */
+    private static Image thumbnail(java.util.concurrent.Callable<Image> decode) {
+        try { return decode.call(); } catch (Exception | OutOfMemoryError e) { return null; }
     }
 
     private void loadThumbnail() {
@@ -388,11 +413,11 @@ final class AppearancePanel {
         app.work(() -> {
             try {
                 var probe = WallpaperStore.probe(file);
-                // Background loading at thumbnail size: a GIF shows its first frame.
-                Image img = new Image(file.toUri().toString(), 240, 135, true, true, false);
+                // First frame only: a JavaFX Image would decode and play every frame of a GIF here.
+                Image img = thumbnail(() -> WallpaperLayer.thumbnail(file, 240, 135));
                 Platform.runLater(() -> {
                     if (!name.equals(draft.wallpaper())) return;
-                    thumb.setImage(img.isError() ? null : img);
+                    thumb.setImage(img);
                     wallpaperInfo.setText(t("appearance.wallpaper.info", probe.width(), probe.height(), probe.format().name())
                             + (probe.animated() ? " · " + t("appearance.wallpaper.animated", probe.frames()) : ""));
                 });

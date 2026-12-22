@@ -356,6 +356,11 @@ final class LibraryView extends VBox {
         return k != null && !k.smart();
     }
 
+    private boolean smartCollectionPage() {
+        GameCollection k = currentCollection();
+        return k != null && k.smart();
+    }
+
     void open(Page page) {
         if (!page.equals(section)) {
             section = page;
@@ -533,7 +538,7 @@ final class LibraryView extends VBox {
         boolean sessionChanged = !running.equals(active);
         active = running;
         int order = sort.getSelectionModel().getSelectedIndex();
-        if (order == 1 || (sessionChanged && (order == 2 || section.kind() == Page.Kind.RECENT))) refresh(false);
+        if (order == 1 || (sessionChanged && (order == 2 || section.kind() == Page.Kind.RECENT || smartCollectionPage()))) refresh(false);
         else updateVisibleTiles();
     }
 

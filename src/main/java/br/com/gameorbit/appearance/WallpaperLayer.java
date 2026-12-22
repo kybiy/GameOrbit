@@ -155,6 +155,16 @@ public final class WallpaperLayer extends Region {
         return new FrameBuffer(w, h, raw);
     }
 
+    /** A small still picture of a wallpaper file (the first frame of a GIF). Any thread. */
+    public static Image thumbnail(java.nio.file.Path file, int maxW, int maxH) throws java.io.IOException {
+        return image(WallpaperDecoder.thumbnail(new javax.imageio.stream.FileImageInputStream(file.toFile()), maxW, maxH));
+    }
+
+    /** The same for an image in memory; check it with {@link WallpaperStore#probe(byte[])} first. */
+    public static Image thumbnail(byte[] data, int maxW, int maxH) throws java.io.IOException {
+        return image(WallpaperDecoder.thumbnail(new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(data)), maxW, maxH));
+    }
+
     /** One frame as an image whose pixels live outside the Java heap. */
     static Image image(WallpaperDecoder.RasterFrame f) {
         return frameBuffer(f).toImage();
@@ -318,7 +328,10 @@ public final class WallpaperLayer extends Region {
         frost.setVisible(s.sidebarBlur());
         frostTile.setVisible(s.sidebarBlur());
         if (tileChanged && shown >= 0) display(shown);
-        if (player != null) player.set(WallpaperPlayer.Reason.USER, !s.playing());
+        if (player != null) {
+            player.forceLoop(s.loop());
+            player.set(WallpaperPlayer.Reason.USER, !s.playing());
+        }
         requestLayout();
     }
 

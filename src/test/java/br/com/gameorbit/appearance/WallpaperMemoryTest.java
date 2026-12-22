@@ -55,6 +55,36 @@ final class WallpaperMemoryTest {
         assertEquals(8, prepared.source().sourceWidth());
     }
 
+    @Test void loopOptionReachesTheAnimationAlreadyOnScreen() throws Exception {
+        // No loop block: the file plays once unless the user asks for a continuous loop.
+        Path gif = write(dir, "once.gif", gif(List.of(
+                Frame.fill(0, 0, 8, 8, RED, 3, "none"),
+                Frame.fill(0, 0, 8, 8, GREEN, 3, "none")), null));
+        var settings = AppearanceSettings.DEFAULT.withAnimation(AppearanceSettings.Profile.QUALITY, false, true);
+        var prepared = WallpaperLayer.prepare(WallpaperDecoder.decode(gif, WallpaperStore.probe(gif), new WallpaperDecoder.Target(1920, 1080),
+                AppearanceSettings.Profile.QUALITY, 0, false, () -> false));
+        FutureTask<WallpaperLayer> shown = new FutureTask<>(() -> {
+            var layer = new WallpaperLayer();
+            layer.show(prepared, settings, Set.of());
+            return layer;
+        });
+        Platform.runLater(shown);
+        var layer = shown.get(10, TimeUnit.SECONDS);
+        var player = layer.player();
+        for (int i = 0; i < 100 && !player.finished(); i++) Thread.sleep(20);
+        assertTrue(player.finished(), "played once");
+        FutureTask<Void> loop = new FutureTask<>(() -> { layer.apply(settings.withAnimation(AppearanceSettings.Profile.QUALITY, true, true)); return null; });
+        Platform.runLater(loop);
+        loop.get(10, TimeUnit.SECONDS);
+        long before = player.changes();
+        for (int i = 0; i < 50 && player.changes() <= before + 2; i++) Thread.sleep(20);
+        assertTrue(player.changes() > before + 2, "turning the loop on restarts the animation");
+        Platform.runLater(() -> layer.apply(settings));
+        for (int i = 0; i < 100 && !player.finished(); i++) Thread.sleep(20);
+        assertTrue(player.finished(), "turning it off ends the animation at the end of the current pass");
+        Platform.runLater(layer::clear);
+    }
+
     @Test void streamingDecodeKeepsNoPixelsAndShowsTheSameImages() throws Exception {
         Path gif = write(dir, "stream.gif", gif(List.of(
                 Frame.fill(0, 0, 8, 8, RED, 10, "none"),

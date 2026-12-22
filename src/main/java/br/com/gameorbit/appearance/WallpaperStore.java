@@ -3,6 +3,7 @@ package br.com.gameorbit.appearance;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -64,7 +65,20 @@ public final class WallpaperStore {
         } catch (IOException e) {
             throw new WallpaperException("appearance.error.missing", "Unreadable file", e);
         }
-        try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
+        return probe(() -> ImageIO.createImageInputStream(file.toFile()));
+    }
+
+    /** The same checks for an image held in memory (a theme file), before anything decodes it. */
+    public static Probe probe(byte[] data) throws WallpaperException {
+        if (data.length == 0) throw new WallpaperException("appearance.error.corrupt", "Empty file");
+        if (data.length > MAX_FILE_BYTES) throw new WallpaperException("appearance.error.tooLarge", "Larger than " + MAX_FILE_BYTES);
+        return probe(() -> new MemoryCacheImageInputStream(new ByteArrayInputStream(data)));
+    }
+
+    private interface Source { ImageInputStream open() throws IOException; }
+
+    private static Probe probe(Source source) throws WallpaperException {
+        try (ImageInputStream in = source.open()) {
             if (in == null) throw new WallpaperException("appearance.error.unsupported", "No image stream");
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) throw new WallpaperException("appearance.error.unsupported", "Unknown image format");
