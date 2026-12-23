@@ -1869,10 +1869,10 @@ final class WindowTest {
             assertTrue(waitFor(() -> fx(() -> !window.storage().paused())), "resumed when restored");
         } finally {
             fx(() -> {
+                window.stop(); // waits for the save applyLanguage started: until it ends, library.db is open
                 window.stage.hide();
                 return null;
             });
-            window.storage().close();
         }
     }
 
