@@ -12,7 +12,8 @@ import java.util.zip.*;
  *
  * <p>What a theme contains is fixed: appearance values only (theme, accent, wallpaper position and effects,
  * translucency, animation profile). It never contains credentials, the game library, playtime, folder paths,
- * databases or logs — export writes only those keys, and import reads only those keys.
+ * databases or logs — export writes only those keys, and import reads only those keys. The image is exported without
+ * its metadata ({@link ImageSanitizer}): a photo can record where and when it was taken.
  *
  * <p>Import is defensive: the archive is read in memory with size limits (no extraction to disk), only the two
  * known entry names are accepted, anything else (folders, "..", absolute names, executables, a second image)
@@ -58,9 +59,10 @@ public final class ThemePackage {
             p.setProperty(k, all.get(full));
         }
         String imageEntry = null;
+        ImageSanitizer.Clean image = null;
         if (wallpaperFile != null && Files.isRegularFile(wallpaperFile)) {
-            String ext = wallpaperFile.getFileName().toString().replaceFirst(".*\\.", "").toLowerCase(Locale.ROOT);
-            imageEntry = "wallpaper." + ext;
+            image = ImageSanitizer.clean(Files.readAllBytes(wallpaperFile));
+            imageEntry = "wallpaper." + image.format().extension;
             p.setProperty("wallpaper", imageEntry);
         }
         Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
@@ -72,7 +74,7 @@ public final class ThemePackage {
             zip.closeEntry();
             if (imageEntry != null) {
                 zip.putNextEntry(new ZipEntry(imageEntry));
-                Files.copy(wallpaperFile, zip);
+                zip.write(image.data());
                 zip.closeEntry();
             }
         } catch (IOException e) {

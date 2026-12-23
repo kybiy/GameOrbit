@@ -67,6 +67,12 @@ brightness, blur, opacities, frosted sidebar, profile, loop, play. It never cont
 playtime, collections, paths, databases or logs, and the pause options (which describe the computer, not the look)
 stay out.
 
+The image is exported without metadata (`ImageSanitizer`): EXIF (location, date, camera), XMP, IPTC, comments, text,
+embedded thumbnails, application data and anything after the end of the image. JPEG, PNG and GIF are rebuilt from an
+allow list of the parts needed to show them, with the compressed pixels copied as they are, so there is no quality
+loss and a GIF keeps its frames, timing and loop count. BMP is written again as PNG. Color profiles are kept. If the
+image is damaged, the export fails and no file is written.
+
 **Import theme…** reads the file in memory (nothing is extracted to disk) and refuses the whole file when:
 
 * an entry has a folder, `..`, a drive letter or a backslash in its name, or is a folder;
@@ -90,9 +96,9 @@ dark, opacities, wallpaper thumbnail and size) before anything changes; acceptin
 | Playback and pause reasons | `appearance/WallpaperPlayer` |
 | Scene layer, positions, frosted copy | `appearance/WallpaperLayer`, `WallpaperGeometry` |
 | CSS tokens (accent, glass, contrast) | `appearance/ThemeTokens`, `gameorbit.css` (`-orbit-page-bg`, `-orbit-side-bg`, `-orbit-card-bg`, …) |
-| Theme files | `appearance/ThemePackage` |
+| Theme files, metadata removal | `appearance/ThemePackage`, `ImageSanitizer` |
 | Window integration (preview/apply/revert, pauses) | `AppearanceController`, `AppearancePanel`, `MainWindow` |
 
-Tests: `WallpaperEngineTest`, `ThemePackageTest`, `SettingsPersistenceTest`, and the UI tests
+Tests: `WallpaperEngineTest`, `ThemePackageTest`, `ThemeImageMetadataTest`, `SettingsPersistenceTest`, and the UI tests
 `PersonalizationWindowTest` (preview/cancel/apply with real clicks, restart, minimize/tray/game pauses, positions,
 missing file) and `LocalizationAuditTest`. Measurements: `docs/BETA6-PERFORMANCE.md`.
