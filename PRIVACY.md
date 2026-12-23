@@ -17,7 +17,12 @@ All application data is stored locally in `%LOCALAPPDATA%\GameOrbit` (or `~/.gam
 - **`library.db` (SQLite database)** containing:
   - **Game library (`game` table)**: game ID, title, platform, installation folder, executable path, launch URI, installation status, custom monitored executable, total playtime in seconds, and favorite flag.
   - **Session history (`session` table)**: session ID, game ID, start timestamp, end timestamp, and session duration in seconds.
-  - **Application settings (`setting` table)**: UI preferences (theme, accent color, cover size, animations, sidebar state, initial search, tray behavior, image cache limit, custom search folders), date-added timestamps (`added.<gameId>`), custom artwork paths/URLs (`cover.<gameId>`, `banner.<gameId>`), and your optional SteamGridDB API key (`gridDbKey`).
+  - **Application settings (`setting` table)**: UI preferences (theme, accent color, cover size, animations, sidebar state, initial search, tray behavior, image cache limit, custom search folders), date-added timestamps (`added.<gameId>`), custom artwork paths/URLs (`cover.<gameId>`, `banner.<gameId>`), and your optional SteamGridDB API key (`gridDbKey`). Also here: appearance choices (`appearance.*`), games set to run as administrator (`admin.<gameId>`), and the local games mode and the executable paths you rejected (`local.detect.mode`, `local.rejected`).
+  - **Collections (`collection` and `collection_game` tables, Beta 6)**: name, icon, color, order and, for smart collections, the rules; for manual collections, the IDs of the games in them.
+  - **Edited game details (`game_meta` table, Beta 6)**: the display name, genre, developer, publisher, release year and description you typed.
+- **Automatic database backups**: `library-before-schema-*.db` files in the data folder, made before a database upgrade, and up to 3 verified copies of the whole data folder in `%LOCALAPPDATA%\GameOrbit-recovery`, made by the installer before an update. They hold the same data as the original, with the SteamGridDB key as it was stored.
+- **Wallpapers (`wallpapers/` folder, Beta 6)**: a full copy of the image or GIF you chose, so the original can be moved or deleted. The copy keeps any metadata inside the file. Copies no longer in use are removed after you select **Apply**.
+- **Folder size cache (`storage-cache/` folder)**: paths and sizes of folders measured by the Storage page, valid for 7 days.
 - **Artwork cache (`cache/` folder)**: locally cached `.jpg` cover and banner images downloaded from Steam or SteamGridDB (default size limit: 256 MB, configurable in Settings).
 - **Local diagnostic logs (`logs/` folder)**: rotating log files (`gameorbit.log`, capped and rotated automatically) containing sanitized service events (app initialization, library scans, warnings, and errors). Personal paths, tokens, and credentials are redacted before writing.
 - **Runtime files**: `instance.lock` (single-instance file lock) and, if present from an older version, the legacy `library.properties` file.
@@ -30,21 +35,27 @@ GameOrbit also reads local game platform manifests (`libraryfolders.vdf`, `appma
 
 **Experimental direct launch (Minecraft Launcher, off by default)**: only when you enable it, GameOrbit adds the single entry `force-renderer-accessibility` to `additionalCEFOptions` in `%APPDATA%\.minecraft\launcher_settings.json` and later removes only that entry when you disable it — and only if GameOrbit added it (a local record, `backups\minecraft-launcher-option.owner` in GameOrbit's data folder, says who added it). No other setting of that file is changed or stored; the launcher's `locale` value is read in memory only, to tell whether the launcher's language is supported. Uninstalling with the installer removes the entry under the same rule, for the Windows account that uninstalls, and only while the launcher is closed. To press Play, GameOrbit reads the launcher window's accessibility tree (Windows MSAA: control roles, states and names) in memory and invokes the Play button's default action once. Names and texts of the launcher (including account names) are never stored, logged or sent anywhere; the local log keeps only step codes and timings (e.g. `wait:loading`, `press:play_button`). No mouse movement, simulated keys, code injection, memory reading or network capture.
 
+**Themes (`.gotheme` files, Beta 6)**: a theme is written only when you export it, to the place you choose, and is never uploaded. It contains appearance values, a theme name, the GameOrbit version and, if you use a wallpaper, that image. It never contains your library, playtime, collections, edited details, keys, logs or folder paths. **The image is included exactly as it is, with any metadata it has** (a photo can record where it was taken), so check it before sharing a theme that uses a personal photo.
+
+**Local games (experimental, Beta 5)**: when you open the search, GameOrbit reads Desktop and Start Menu shortcuts, Windows uninstall entries, game folders and the version information of candidate executables. Nothing is run or sent. The optional report is a file you save yourself, with your user name, profile and computer name replaced.
+
 **Detection errors**: failures while reading manifests, folders or the registry are kept in memory (at most 64 distinct entries, repeated ones only counted) and written once to the local log, after the same sanitization (user names, profile paths, tokens and keys removed).
 ### 4. External Network Connections
 GameOrbit only makes outbound HTTPS requests in the following cases:
 1. **GitHub Releases API (`https://api.github.com/repos/kybiy/GameOrbit/releases`)**:
    - Queried on startup (when automatic checks are enabled) and when you click **Check now** to detect newer public releases according to your selected channel. No authentication token or personal data is sent; at most 10 releases per page are requested (a few extra pages only while no stable release is found), responses are capped at 2 MB and time out after 15 s. Release downloads open manually in your browser.
 2. **Steam Store & CDN (`store.steampowered.com`, `shared.fastly.steamstatic.com`, `cdn.cloudflare.steamstatic.com`, `cdn.akamai.steamstatic.com`)**:
-   - Automatically fetches cover and banner images in the background for detected Steam games (by numeric Steam AppID) and queries public Steam Store search by game title for multiplatform titles when needed. No personal data or authentication is sent.
+   - Automatically fetches cover and banner images in the background for detected Steam games (by numeric Steam AppID) and queries public Steam Store search by game title for multiplatform titles when needed. If you edited a game's display name, that name is searched too. No other personal data or authentication is sent.
 3. **SteamGridDB API v2 & CDN (`https://www.steamgriddb.com/api/v2/...` and `https://cdn2.steamgriddb.com/...`)** *(strictly optional)*:
-   - Contacted **only** when you manually enter your own personal SteamGridDB API key in **Settings → SteamGridDB** and click **Test connection**, **Find missing covers**, or **Search on SteamGridDB**. Sends your `Authorization: Bearer <key>` header and the game title query to SteamGridDB, and downloads `600×900` grids or selected static images from `cdn2.steamgriddb.com`.
+   - Contacted **only** when you manually enter your own personal SteamGridDB API key in **Settings → SteamGridDB** and click **Test connection**, **Find missing covers**, or **Search on SteamGridDB**. Sends your `Authorization: Bearer <key>` header and the game title query (including a display name you edited) to SteamGridDB, and downloads `600×900` grids or selected static images from `cdn2.steamgriddb.com`.
 4. **Roblox Web Catalog (`https://www.roblox.com/games`)**:
    - Opened in your default web browser **only** if the Roblox desktop client is missing and you explicitly choose to open the website fallback.
 5. **Deals page (experimental, Beta 4)**:
    - Nothing is contacted until you open **Deals**. The page reads the GameOrbit Deals feed you configure (a local file or an `https://` address); no account, key or personal data is sent. Automatic reads happen at most every 15 minutes while the page is opened, plus when you click **Refresh**. A copy of the last valid feed is kept in `%LOCALAPPDATA%\GameOrbit\deals`.
    - Thumbnails of free games are downloaded from `www.gamerpower.com` and cached in `%LOCALAPPDATA%\GameOrbit\cache\deals` (at most 16 MB). Covers of games with prices use the same Steam image hosts listed in item 2.
    - Offer links open in your browser only when you click them. Offline mode blocks all of these requests.
+
+Collections, wallpapers, themes, local game detection and storage analysis make no network connection.
 
 Diagnostic reports generated in the **Diagnostics** panel are **never** sent automatically to GitHub or any server. Export or copy is always manual after a sanitization preview (which removes Windows usernames, user profile paths, API keys, tokens, process arguments, and full game history).
 
@@ -53,9 +64,10 @@ Windows DPAPI protects new keys for the current user. New SQLite exports exclude
 
 ### 6. How to Delete Your Data
 You have full control over your local data and can remove it at any time:
-- **Delete everything**: close GameOrbit completely (**Exit GameOrbit** in the system tray) and delete the `%LOCALAPPDATA%\GameOrbit` folder (or `~/.gameorbit`).
+- **Delete everything**: close GameOrbit completely (**Exit GameOrbit** in the system tray) and delete the `%LOCALAPPDATA%\GameOrbit` folder (or `~/.gameorbit`). If you used the installer, also delete `%LOCALAPPDATA%\GameOrbit-recovery`; if you came from GameShelf, `%LOCALAPPDATA%\GameShelf` still holds the old data.
 - **Delete only your SteamGridDB API key**: open **Settings → SteamGridDB**, clear the key field, and save.
 - **Delete cached artwork**: delete the `%LOCALAPPDATA%\GameOrbit\cache` folder while GameOrbit is closed.
+- **Delete collections, edited details and the wallpaper**: right-click a collection and delete it; use **Edit details → Restore detected details** in the game's menu; remove the wallpaper in **Settings → Personalization** and select **Apply**. Automatic backups may still hold earlier collections and details.
 - **Delete diagnostic logs and exported reports**: delete the `%LOCALAPPDATA%\GameOrbit\logs` folder (accessible via **Diagnostics → Open logs folder**) and any `.txt` or `.json` report files you saved manually.
 - **Delete manual backups/exports**: delete any SQLite backup or CSV export files you previously saved to disk.
 
@@ -74,7 +86,12 @@ Todos os dados do aplicativo ficam gravados localmente em `%LOCALAPPDATA%\GameOr
 - **Banco de dados SQLite (`library.db`)**, composto por:
   - **Biblioteca de jogos (tabela `game`)**: identificador do jogo, nome, plataforma, pasta de instalação, caminho do executável, URI de inicialização, estado de instalação, executável monitorado personalizado, total de segundos jogados e marcação de favorito.
   - **Histórico de sessões (tabela `session`)**: identificador da sessão, identificador do jogo, instante de início, instante de término e duração em segundos.
-  - **Configurações (tabela `setting`)**: preferências da interface (tema, cor de destaque, tamanho das capas, animações, menu recolhido, busca inicial, comportamento de bandeja, pastas personalizadas e limite do cache de imagens), data de adição (`added.<gameId>`), caminhos/URLs personalizados de capa e banner (`cover.<gameId>`, `banner.<gameId>`) e a chave opcional do SteamGridDB (`gridDbKey`).
+  - **Configurações (tabela `setting`)**: preferências da interface (tema, cor de destaque, tamanho das capas, animações, menu recolhido, busca inicial, comportamento de bandeja, pastas personalizadas e limite do cache de imagens), data de adição (`added.<gameId>`), caminhos/URLs personalizados de capa e banner (`cover.<gameId>`, `banner.<gameId>`) e a chave opcional do SteamGridDB (`gridDbKey`). Também ficam aqui as escolhas de aparência (`appearance.*`), os jogos marcados para executar como administrador (`admin.<gameId>`) e o modo de jogos locais com os caminhos dos executáveis que você rejeitou (`local.detect.mode`, `local.rejected`).
+  - **Coleções (tabelas `collection` e `collection_game`, Beta 6)**: nome, ícone, cor, ordem e, nas coleções inteligentes, as regras; nas manuais, os identificadores dos jogos incluídos.
+  - **Detalhes editados (tabela `game_meta`, Beta 6)**: nome exibido, gênero, desenvolvedora, distribuidora, ano de lançamento e descrição que você digitou.
+- **Backups automáticos do banco**: arquivos `library-before-schema-*.db` na pasta de dados, feitos antes de uma atualização do banco, e até 3 cópias verificadas de toda a pasta de dados em `%LOCALAPPDATA%\GameOrbit-recovery`, feitas pelo instalador antes de atualizar. Contêm os mesmos dados do original, com a chave do SteamGridDB como estava gravada.
+- **Papéis de parede (pasta `wallpapers/`, Beta 6)**: cópia completa da imagem ou do GIF escolhido, para que o original possa ser movido ou apagado. A cópia mantém os metadados do arquivo. Cópias sem uso são removidas depois de **Aplicar**.
+- **Cache de tamanhos (pasta `storage-cache/`)**: caminhos e tamanhos das pastas medidas pela página Armazenamento, com validade de 7 dias.
 - **Cache de imagens (pasta `cache/`)**: arquivos `.jpg` de capas e banners baixados da Steam ou do SteamGridDB (limite padrão de 256 MB, ajustável em Configurações).
 - **Logs locais de diagnóstico (pasta `logs/`)**: arquivos rotativos (`gameorbit.log`, com rotação automática e limite de tamanho) contendo eventos sanitizados dos serviços (inicialização, varreduras, avisos e erros). Caminhos pessoais, tokens e credenciais são ocultados antes da gravação.
 - **Arquivos auxiliares**: `instance.lock` (trava de instância única) e, quando existente de versões anteriores, o arquivo legado `library.properties`.
@@ -87,21 +104,27 @@ O aplicativo também lê manifestos locais das plataformas de jogos (`libraryfol
 
 **Inicialização direta experimental (Minecraft Launcher, desativada por padrão)**: somente se você ativá-la, o GameOrbit acrescenta a entrada `force-renderer-accessibility` em `additionalCEFOptions` do `%APPDATA%\.minecraft\launcher_settings.json` e, ao desativar, remove apenas essa entrada — e só se foi o GameOrbit que a adicionou (um registro local, `backups\minecraft-launcher-option.owner` na pasta de dados do GameOrbit, guarda quem a adicionou). Nenhuma outra configuração do arquivo é alterada ou armazenada; o valor `locale` do launcher é lido só em memória, para saber se o idioma do launcher é suportado. A desinstalação pelo instalador remove a entrada pela mesma regra, na conta do Windows que desinstala e só com o launcher fechado. Para acionar **Jogar**, o GameOrbit lê em memória a árvore de acessibilidade da janela do launcher (MSAA do Windows: funções, estados e nomes dos controles) e aciona uma única vez a ação padrão do botão. Nomes e textos do launcher (inclusive nomes de conta) nunca são armazenados, registrados ou enviados; o log local guarda só códigos de etapa e tempos (ex.: `wait:loading`, `press:play_button`). Sem mover o mouse, simular teclas, injetar código, ler memória ou capturar rede.
 
+**Temas (arquivos `.gotheme`, Beta 6)**: um tema só é gravado quando você o exporta, no local que escolher, e nunca é enviado. Contém os valores de aparência, um nome para o tema, a versão do GameOrbit e, se houver papel de parede, essa imagem. Nunca contém biblioteca, horas, coleções, detalhes editados, chaves, logs ou caminhos de pastas. **A imagem vai exatamente como está, com os metadados que tiver** (uma foto pode registrar onde foi tirada); confira antes de compartilhar um tema com uma foto pessoal.
+
+**Jogos locais (experimental, Beta 5)**: quando você abre a busca, o GameOrbit lê atalhos da Área de Trabalho e do Menu Iniciar, entradas de desinstalação do Windows, pastas de jogos e os dados de versão dos executáveis candidatos. Nada é executado nem enviado. O relatório opcional é um arquivo que você mesmo salva, com nome de usuário, perfil e nome do computador substituídos.
+
 **Erros de detecção**: falhas ao ler manifestos, pastas ou o Registro ficam em memória (no máximo 64 entradas distintas; repetições apenas contadas) e são gravadas uma única vez no log local, com a mesma sanitização (nomes de usuário, caminhos pessoais, tokens e chaves removidos).
 ### 4. Conexões externas
 O GameOrbit realiza conexões HTTPS externas somente nas seguintes situações:
 1. **API do GitHub Releases (`https://api.github.com/repos/kybiy/GameOrbit/releases`)**:
    - Consultada ao iniciar (quando a verificação automática está ativa) e quando você clica em **Verificar agora**, comparando versões públicas conforme o canal escolhido. Nenhum token de autenticação ou dado pessoal é enviado; são pedidas no máximo 10 versões por página (algumas páginas extras só enquanto nenhuma versão estável aparece), com respostas limitadas a 2 MB e tempo máximo de 15 s. O download de atualizações é aberto manualmente no seu navegador.
 2. **Loja e CDN da Steam (`store.steampowered.com`, `shared.fastly.steamstatic.com`, `cdn.cloudflare.steamstatic.com`, `cdn.akamai.steamstatic.com`)**:
-   - Busca automaticamente em segundo plano as imagens de capa e banner para jogos Steam (via AppID numérico público) e consulta a busca pública da loja Steam pelo título para jogos multiplataforma quando necessário. Nenhuma informação pessoal ou autenticação é enviada.
+   - Busca automaticamente em segundo plano as imagens de capa e banner para jogos Steam (via AppID numérico público) e consulta a busca pública da loja Steam pelo título para jogos multiplataforma quando necessário. Se você editou o nome exibido de um jogo, esse nome também é pesquisado. Nenhuma outra informação pessoal ou autenticação é enviada.
 3. **API v2 e CDN do SteamGridDB (`https://www.steamgriddb.com/api/v2/...` e `https://cdn2.steamgriddb.com/...`)** *(estritamente opcional)*:
-   - Acionada **somente** quando você cadastra sua chave pessoal em **Configurações → SteamGridDB** e utiliza **Testar conexão**, **Buscar capas ausentes** ou **Pesquisar no SteamGridDB**. Envia o cabeçalho `Authorization: Bearer <chave>` e o título pesquisado, e baixa capas `600×900` ou imagens estáticas de `cdn2.steamgriddb.com`.
+   - Acionada **somente** quando você cadastra sua chave pessoal em **Configurações → SteamGridDB** e utiliza **Testar conexão**, **Buscar capas ausentes** ou **Pesquisar no SteamGridDB**. Envia o cabeçalho `Authorization: Bearer <chave>` e o título pesquisado (inclusive o nome exibido que você editou), e baixa capas `600×900` ou imagens estáticas de `cdn2.steamgriddb.com`.
 4. **Catálogo web do Roblox (`https://www.roblox.com/games`)**:
    - Aberto no navegador padrão **somente** se o cliente desktop do Roblox não for encontrado e você optar pela alternativa web.
 5. **Página Promoções (experimental, Beta 4)**:
    - Nada é contatado até você abrir **Promoções**. A página lê o feed do GameOrbit Deals que você configurar (um arquivo local ou um endereço `https://`); nenhuma conta, chave ou dado pessoal é enviado. Leituras automáticas acontecem no máximo a cada 15 minutos com a página aberta, além de quando você clica em **Atualizar**. Uma cópia do último feed válido fica em `%LOCALAPPDATA%\GameOrbit\deals`.
    - As miniaturas dos jogos grátis são baixadas de `www.gamerpower.com` e guardadas em `%LOCALAPPDATA%\GameOrbit\cache\deals` (no máximo 16 MB). As capas dos jogos com preço usam os mesmos hosts de imagens da Steam do item 2.
    - Os links das ofertas abrem no navegador só quando você clica neles. O modo offline bloqueia todas essas requisições.
+
+Coleções, papéis de parede, temas, detecção de jogos locais e análise de armazenamento não fazem nenhuma conexão de rede.
 
 Os relatórios gerados no painel de **Diagnóstico** **nunca** são enviados automaticamente para o GitHub ou qualquer servidor. A cópia ou exportação é sempre manual após prévia sanitizada (que remove nomes de usuário do Windows, caminhos pessoais, chaves de API, tokens, argumentos de processo e o histórico completo de jogos).
 
@@ -110,8 +133,9 @@ O DPAPI do Windows protege a chave para o usuário atual. Novos backups SQLite e
 
 ### 6. Como excluir seus dados
 Você pode remover seus dados locais a qualquer momento:
-- **Excluir todos os dados**: encerre completamente o GameOrbit (**Sair do GameOrbit** na bandeja do sistema) e exclua a pasta `%LOCALAPPDATA%\GameOrbit` (ou `~/.gameorbit`).
+- **Excluir todos os dados**: encerre completamente o GameOrbit (**Sair do GameOrbit** na bandeja do sistema) e exclua a pasta `%LOCALAPPDATA%\GameOrbit` (ou `~/.gameorbit`). Se você usou o instalador, exclua também `%LOCALAPPDATA%\GameOrbit-recovery`; se veio do GameShelf, `%LOCALAPPDATA%\GameShelf` ainda guarda os dados antigos.
 - **Excluir apenas a chave do SteamGridDB**: abra **Configurações → SteamGridDB**, limpe o campo da chave e salve.
 - **Excluir apenas o cache de imagens**: exclua a pasta `%LOCALAPPDATA%\GameOrbit\cache` com o aplicativo fechado.
+- **Excluir coleções, detalhes editados e o papel de parede**: exclua a coleção pelo botão direito; use **Editar detalhes → Restaurar detalhes detectados** no menu do jogo; remova o papel de parede em **Configurações → Personalização** e selecione **Aplicar**. Backups automáticos ainda podem conter coleções e detalhes anteriores.
 - **Excluir logs de diagnóstico e relatórios exportados**: exclua a pasta `%LOCALAPPDATA%\GameOrbit\logs` (acessível em **Diagnóstico → Abrir pasta de logs**) e quaisquer arquivos `.txt` ou `.json` salvos manualmente.
 - **Excluir backups/exportações**: remova manualmente quaisquer backups `.db` ou exportações `.csv` que você tenha salvo em outras pastas.
