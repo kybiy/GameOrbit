@@ -235,6 +235,7 @@ final class PersonalizationWindowTest {
             fx(() -> { window.appearance.revert(); window.appearance.trimAfter(javafx.util.Duration.seconds(20)); return null; });
         } finally {
             fx(() -> { window.stop(); window.stage.hide(); return null; });
+            assertTrue(window.appearance.awaitClosed(), "the decoder thread ended");
         }
 
         // A restart shows the stored wallpaper again; Restore defaults + Apply removes it and its copy.
@@ -259,6 +260,7 @@ final class PersonalizationWindowTest {
             }), "unused wallpaper copies are removed after Apply");
         } finally {
             fx(() -> { again.stop(); again.stage.hide(); return null; });
+            assertTrue(again.appearance.awaitClosed(), "the decoder thread ended");
         }
     }
 
@@ -300,6 +302,7 @@ final class PersonalizationWindowTest {
             assertFalse(fx(() -> window.appearance.shell.getStyleClass().contains("wallpaper")));
         } finally {
             fx(() -> { window.stop(); window.stage.hide(); return null; });
+            assertTrue(window.appearance.awaitClosed(), "the decoder thread ended");
         }
     }
 
@@ -389,6 +392,7 @@ final class PersonalizationWindowTest {
             assertTrue(deltaMb < 50, "heap grew unexpectedly across wallpaper/theme stress cycles: " + deltaMb + " MB");
         } finally {
             fx(() -> { w.stop(); w.stage.hide(); return null; });
+            assertTrue(w.appearance.awaitClosed(), "the decoder thread ended");
         }
     }
 

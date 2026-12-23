@@ -90,6 +90,7 @@ final class Beta6ReviewWindowTest {
 
     private static void close(MainWindow w) throws Exception {
         fx(() -> { w.stop(); w.stage.hide(); return null; });
+        assertTrue(w.appearance.awaitClosed(), "the decoder thread ended"); // it may still be reading a file of the temporary folder
     }
 
     @Test void cancelRestoresTheWallpaperThumbnail() throws Exception {

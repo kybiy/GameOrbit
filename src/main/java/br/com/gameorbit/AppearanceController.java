@@ -363,4 +363,7 @@ final class AppearanceController implements AutoCloseable {
         layer.clear();
         animating = false;
     }
+
+    /** After {@link #close()}: waits for a decode in progress to end and release the wallpaper file (tests delete it). */
+    boolean awaitClosed() throws InterruptedException { return decoder.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS); }
 }
