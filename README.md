@@ -16,16 +16,19 @@ Biblioteca de jogos para Windows 10 e 11, com interface JavaFX em português e i
 ## Capturas de tela
 
 <p align="center">
-  <img src="docs/screenshots/library.png" alt="Biblioteca principal do GameOrbit" width="48%">
-  <img src="docs/screenshots/details.png" alt="Tela de detalhes e estatísticas do GameOrbit" width="48%">
+  <img src="docs/screenshots/library.png" alt="Biblioteca com capas em grade e coleções na barra lateral" width="48%">
+  <img src="docs/screenshots/library-wallpaper.png" alt="Biblioteca com papel de parede, barra lateral translúcida e cor de destaque laranja" width="48%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/splash.png" alt="Splash Screen animada" width="38%">
-  <img src="docs/screenshots/tray-menu.png" alt="Menu moderno da bandeja do Windows" width="22%">
-  <img src="docs/screenshots/exit-dialog.png" alt="Diálogo de confirmação de encerramento" width="34%">
+  <img src="docs/screenshots/personalization.png" alt="Personalização: cor de destaque, papel de parede, brilho, desfoque e opacidade" width="48%">
+  <img src="docs/screenshots/smart-collection.png" alt="Editor de coleção inteligente com regra por gênero" width="48%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/details.png" alt="Detalhes do jogo com tempo total, sessões e atividade dos últimos 7 dias" width="48%">
+  <img src="docs/screenshots/stats.png" alt="Estatísticas com tempo jogado e jogos mais jogados" width="48%">
 </p>
 
-*As capturas são de uma versão Alpha e ainda não mostram as coleções nem a personalização do Beta 6.*
+*Telas da versão `v0.1.0-beta.6`, com jogos, capas e horas fictícios.*
 
 ## Requisitos do sistema
 
