@@ -1168,7 +1168,12 @@ final class WindowTest {
             var first = loadCover(art, 0, path);
             assertEquals(384, first.getWidth());
             assertSame(first, loadCover(art, 0, path));
-            for (int i = 1; i <= 20; i++) loadCover(art, i, path);
+            assertSame(first, loadCover(art, 99, path), "two games pointing to the same file share one decode");
+            for (int i = 1; i <= 20; i++) {
+                Path copy = dir.resolve("solid-" + i + ".png");
+                Files.copy(path, copy);
+                loadCover(art, i, copy);
+            }
             assertNotSame(first, loadCover(art, 0, path), "Decoded pixels should exceed 16 MiB");
             assertTrue(Files.isRegularFile(path));
         } finally {

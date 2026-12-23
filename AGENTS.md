@@ -16,11 +16,12 @@ Regras para qualquer agente de código neste repositório. Curto de propósito: 
 | Testes (saída filtrada) | `.\scripts\test.ps1` · um teste: `-Test LibraryTest` · com UI: `-Ui` · verify completo: `-Full` |
 | Cobertura (JaCoCo, após `-Full`) | `.\scripts\coverage.ps1` (relatório em `target\site\jacoco\index.html`; compara com `scripts\coverage-baseline.json`; `-Markdown <arq>`; `-UpdateBaseline` só ao fechar versão) |
 | Tabelas do instalador (sem instalar) | `.\scripts\inspect-installer.ps1 -AppImage <dist>\app-image\GameOrbit -OutDir <pasta temporária>` |
+| Atualização de uma versão para outra em pastas isoladas (sem instalador nem Registro) | `.\scripts\upgrade-isolated-test.ps1 -PreviousAppImage <pasta> -CandidateAppImage <pasta>` |
 | Erros de um log | `.\scripts\log-errors.ps1 <arquivo>` |
 | Executar o app | `mvn javafx:run` |
 | Pacote Windows | `.\build-windows.ps1` (recusa apagar destino em uso) |
 | Portátil de teste (gera em pasta temporária, confere tudo e só então substitui) | `.\scripts\build-portable-staged.ps1 -OutputDir <pasta> [-SkipMavenBuild]` |
-| Medição de desempenho | `docs/performance/measure.ps1` (ver cabeçalho do script) |
+| Medição de desempenho (Beta 5 × Beta 6) | `docs/performance/beta6-measure.ps1` + `beta6-summarize.ps1` (ver cabeçalho) |
 
 ## Contexto e tokens
 1. **Busque antes de ler.** Use Grep/Glob por classe, método ou chave i18n; leia só o trecho (offset/limit), não o arquivo inteiro. Arquivos grandes (`LibraryView`, `MainWindow`, `Detector`, `GameOrbitApp`) nunca por inteiro sem necessidade.

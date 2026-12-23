@@ -10,7 +10,7 @@ import java.util.*;
 /** SQLite is opened only for a load or transaction, so a closed app has a portable database. */
 final class GameDatabase {
     /** Current schema. Each migration runs once, in its own transaction, and bumps user_version only on success. */
-    static final int SCHEMA_VERSION = 2;
+    static final int SCHEMA_VERSION = 3;
     static final String KEY = "gridDbKey";
     private static final String WALLPAPER_ENGINE = "steam:431960";
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
@@ -87,6 +87,14 @@ final class GameDatabase {
             sql.executeUpdate("INSERT OR REPLACE INTO setting VALUES('migration.v1','1')");
             // Older backups get the data steps of the migrations they predate, inside the same transaction.
             if(incomingVersion<2)migrationV2(sql);
+            // Collections and edited details: a v3 backup brings its own; an older one had none.
+            sql.executeUpdate("DELETE FROM collection");
+            sql.executeUpdate("DELETE FROM game_meta");
+            if(incomingVersion>=3){
+                sql.executeUpdate("INSERT INTO collection(id,name,kind,icon,color,position,pinned,rules,created) SELECT id,name,kind,icon,color,position,pinned,rules,created FROM incoming.collection");
+                sql.executeUpdate("INSERT INTO collection_game(collection_id,game_id,added,ord) SELECT collection_id,game_id,added,ord FROM incoming.collection_game WHERE game_id IN (SELECT id FROM game) AND collection_id IN (SELECT id FROM collection)");
+                sql.executeUpdate("INSERT INTO game_meta(game_id,display_name,genre,description,developer,publisher,release_year) SELECT game_id,display_name,genre,description,developer,publisher,release_year FROM incoming.game_meta WHERE game_id IN (SELECT id FROM game)");
+            }
             try(var r=sql.executeQuery("SELECT count(*) FROM session LEFT JOIN game ON game.id=session.game_id WHERE game.id IS NULL")){
                 if(r.next()&&r.getLong(1)>0)throw new UserMessageException("error.backup.invalid", "Orphan sessions");
             }
@@ -118,17 +126,35 @@ final class GameDatabase {
         }
     }
 
+    /** Beta 6 data next to the library: collections (with members) and details typed by the user. */
+    static final class Extras {
+        final Map<String, GameCollection> collections = new LinkedHashMap<>();
+        final Map<String, GameMetadata> metadata = new HashMap<>();
+    }
+
     void load(Map<String, Game> games, Map<String, Session> sessions, Map<String, String> settings,
               Path legacy) throws IOException {
+        load(games, sessions, settings, legacy, new Extras());
+    }
+
+    void load(Map<String, Game> games, Map<String, Session> sessions, Map<String, String> settings,
+              Path legacy, Extras extras) throws IOException {
         try (Connection c = connect(); Statement sql = c.createStatement()) {
             int version = userVersion(sql);
             if (version > SCHEMA_VERSION) throw new UnsupportedSchemaException(version);
             if (version < 1) migrate(c, 1, () -> migrationV1(c, sql, legacy));
+            // One full copy before the first data-changing migration of this start (v1 only creates the schema).
+            boolean copied = false;
             if (version < 2) {
-                if (hasData(sql)) lastMigrationBackup = backupBeforeMigration(version);
+                if (hasData(sql)) { lastMigrationBackup = backupBeforeMigration(version); copied = true; }
                 migrate(c, 2, () -> migrationV2(sql));
             }
+            if (userVersion(sql) < 3) {
+                if (!copied && hasData(sql)) lastMigrationBackup = backupBeforeMigration(userVersion(sql));
+                migrate(c, 3, () -> migrationV3(sql));
+            }
             schemaVersion = userVersion(sql);
+            loadExtras(sql, extras);
             try (ResultSet rows = sql.executeQuery("SELECT name,value FROM setting")) {
                 while (rows.next()) settings.put(rows.getString(1), rows.getString(2));
             }
@@ -197,6 +223,87 @@ final class GameDatabase {
         sql.executeUpdate("DELETE FROM game WHERE id='" + WALLPAPER_ENGINE + "'");
     }
 
+    /**
+     * v3 (Beta 6): collections, their members and user-edited game details. Only new tables: nothing
+     * existing changes, so the step is idempotent ({@code IF NOT EXISTS}) and Beta 5 data stays as it was.
+     * Members and details reference {@code game(id)}; removing a game from the library removes them too,
+     * deleting a collection removes only its member rows (never games, sessions or files).
+     */
+    private static void migrationV3(Statement sql) throws SQLException {
+        sql.execute("CREATE TABLE IF NOT EXISTS collection(id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('manual','smart')),"
+                + " icon TEXT NOT NULL DEFAULT 'folder', color TEXT NOT NULL DEFAULT '#929cff', position INTEGER NOT NULL DEFAULT 0,"
+                + " pinned INTEGER NOT NULL DEFAULT 0, rules TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0)");
+        sql.execute("CREATE TABLE IF NOT EXISTS collection_game(collection_id TEXT NOT NULL REFERENCES collection(id) ON DELETE CASCADE,"
+                + " game_id TEXT NOT NULL REFERENCES game(id) ON DELETE CASCADE, added INTEGER NOT NULL DEFAULT 0, ord INTEGER NOT NULL DEFAULT 0,"
+                + " PRIMARY KEY(collection_id, game_id))");
+        sql.execute("CREATE INDEX IF NOT EXISTS collection_game_game ON collection_game(game_id)");
+        sql.execute("CREATE INDEX IF NOT EXISTS collection_position ON collection(position)");
+        sql.execute("CREATE TABLE IF NOT EXISTS game_meta(game_id TEXT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,"
+                + " display_name TEXT NOT NULL DEFAULT '', genre TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',"
+                + " developer TEXT NOT NULL DEFAULT '', publisher TEXT NOT NULL DEFAULT '', release_year INTEGER NOT NULL DEFAULT 0)");
+    }
+
+    private static void loadExtras(Statement sql, Extras extras) throws SQLException {
+        Map<String, List<String>> members = new HashMap<>();
+        try (ResultSet r = sql.executeQuery("SELECT collection_id, game_id FROM collection_game ORDER BY collection_id, ord, added")) {
+            while (r.next()) members.computeIfAbsent(r.getString(1), k -> new ArrayList<>()).add(r.getString(2));
+        }
+        try (ResultSet r = sql.executeQuery("SELECT id,name,kind,icon,color,position,pinned,rules,created FROM collection ORDER BY position, created, id")) {
+            while (r.next()) {
+                String id = r.getString(1);
+                extras.collections.put(id, new GameCollection(id, r.getString(2), GameCollection.Kind.parse(r.getString(3)), r.getString(4),
+                        r.getString(5), r.getInt(6), r.getBoolean(7), r.getString(8), r.getLong(9), members.getOrDefault(id, List.of())));
+            }
+        }
+        try (ResultSet r = sql.executeQuery("SELECT game_id,display_name,genre,description,developer,publisher,release_year FROM game_meta")) {
+            while (r.next()) {
+                var meta = new GameMetadata(r.getString(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getString(6), r.getInt(7));
+                if (!meta.isEmpty()) extras.metadata.put(meta.gameId(), meta);
+            }
+        }
+    }
+
+    /**
+     * Rewrites the collections (all of them: the set is small and this keeps order and membership exact).
+     * A member whose game row does not exist is skipped instead of failing the whole save.
+     */
+    private static void writeCollections(Connection c, Collection<GameCollection> collections) throws SQLException {
+        try (var clear = c.createStatement();
+             var put = c.prepareStatement("INSERT INTO collection(id,name,kind,icon,color,position,pinned,rules,created) VALUES(?,?,?,?,?,?,?,?,?)");
+             var member = c.prepareStatement("INSERT OR IGNORE INTO collection_game(collection_id,game_id,added,ord) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM game WHERE id=?)")) {
+            clear.executeUpdate("DELETE FROM collection");
+            long now = java.time.Instant.now().getEpochSecond();
+            for (GameCollection k : collections) {
+                put.setString(1, k.id()); put.setString(2, k.name()); put.setString(3, k.kind().code()); put.setString(4, k.icon());
+                put.setString(5, k.color()); put.setInt(6, k.position()); put.setBoolean(7, k.pinned()); put.setString(8, k.rules());
+                put.setLong(9, k.created()); put.addBatch();
+                int ord = 0;
+                for (String g : k.members()) {
+                    member.setString(1, k.id()); member.setString(2, g); member.setLong(3, now); member.setInt(4, ord++); member.setString(5, g);
+                    member.addBatch();
+                }
+            }
+            put.executeBatch();
+            member.executeBatch();
+        }
+    }
+
+    private static void writeMetadata(Connection c, Map<String, GameMetadata> changes) throws SQLException {
+        try (var drop = c.prepareStatement("DELETE FROM game_meta WHERE game_id=?");
+             var put = c.prepareStatement("INSERT INTO game_meta SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM game WHERE id=?)")) {
+            for (var e : changes.entrySet()) {
+                drop.setString(1, e.getKey()); drop.addBatch();
+                GameMetadata m = e.getValue();
+                if (m == null || m.isEmpty()) continue;
+                put.setString(1, e.getKey()); put.setString(2, m.displayName()); put.setString(3, m.genre()); put.setString(4, m.description());
+                put.setString(5, m.developer()); put.setString(6, m.publisher()); put.setInt(7, m.releaseYear()); put.setString(8, e.getKey());
+                put.addBatch();
+            }
+            drop.executeBatch();
+            put.executeBatch();
+        }
+    }
+
     private static int userVersion(Statement sql) throws SQLException {
         try (var row = sql.executeQuery("PRAGMA user_version")) { row.next(); return row.getInt(1); }
     }
@@ -242,7 +349,11 @@ final class GameDatabase {
     }
 
     private static PreparedStatement gameWriter(Connection c) throws SQLException {
-        return c.prepareStatement("INSERT OR REPLACE INTO game VALUES(?,?,?,?,?,?,?,?,?,?)");
+        // Upsert, never REPLACE: a REPLACE deletes the row first, which would cascade to collection
+        // memberships and edited details (schema v3 foreign keys).
+        return c.prepareStatement("INSERT INTO game VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,"
+                + "platform=excluded.platform,folder=excluded.folder,exe=excluded.exe,uri=excluded.uri,installed=excluded.installed,"
+                + "monitor=excluded.monitor,seconds=excluded.seconds,favorite=excluded.favorite");
     }
     private static void bindGame(PreparedStatement p, Game g) throws SQLException {
         p.setString(1,g.id()); p.setString(2,g.name()); p.setString(3,g.platform()); p.setString(4,g.folder());
@@ -259,6 +370,16 @@ final class GameDatabase {
      */
     boolean save(Collection<Game> games, Collection<String> removed, Collection<Session> sessions,
               Map<String,String> settings) throws IOException {
+        return save(games, removed, sessions, settings, null, Map.of());
+    }
+
+    /**
+     * @param collections every collection when they changed since the last save, or null when unchanged
+     * @param metadata    edited details by game id (null or empty value = details removed)
+     */
+    boolean save(Collection<Game> games, Collection<String> removed, Collection<Session> sessions,
+              Map<String,String> settings, Collection<GameCollection> collections,
+              Map<String, GameMetadata> metadata) throws IOException {
         String sealedKey = null;
         boolean keyStored = true;
         if (settings.containsKey(KEY)) {
@@ -297,6 +418,8 @@ final class GameDatabase {
                     setting.setString(1,entry.getKey()); setting.setString(2,value); setting.addBatch();
                 }
                 setting.executeBatch();
+                if (collections != null) writeCollections(c, collections);
+                if (metadata != null && !metadata.isEmpty()) writeMetadata(c, metadata);
                 c.commit();
             }
         } catch (SQLException e) { throw new UserMessageException("error.library.save", "Failed to save the library", e); }

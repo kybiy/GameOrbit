@@ -1,7 +1,7 @@
 ﻿{
     "total":  {
-                  "line":  79.4,
-                  "branch":  63.1
+                  "line":  81.2,
+                  "branch":  63.8
               },
     "components":  {
                        "Backups":  {
@@ -37,8 +37,8 @@
                                                      "branch":  64.7
                                                  },
                        "GameDatabase":  {
-                                            "line":  97.4,
-                                            "branch":  80.7
+                                            "line":  97,
+                                            "branch":  83.6
                                         },
                        "InstanceGuard":  {
                                              "line":  91.3,
@@ -49,8 +49,8 @@
                                                 "branch":  81.8
                                             },
                        "Library":  {
-                                       "line":  91.6,
-                                       "branch":  73.7
+                                       "line":  94.4,
+                                       "branch":  72.7
                                    },
                        "MinecraftLauncherAutomation":  {
                                                            "line":  100,
@@ -62,7 +62,7 @@
                                                      },
                        "Playtime":  {
                                         "line":  91.8,
-                                        "branch":  81.6
+                                        "branch":  81.7
                                     },
                        "ProcessMatcher":  {
                                               "line":  85.1,

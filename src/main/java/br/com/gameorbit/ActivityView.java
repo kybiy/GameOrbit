@@ -55,8 +55,9 @@ final class ActivityView extends ScrollPane {
             banner.setPrefHeight(210);
             banner.setMinHeight(140);
             banner.setMaxWidth(Double.MAX_VALUE);
-            Label name = label(selected.name(), "page-title");
+            Label name = label(app.library.title(selected), "page-title");
             name.setWrapText(true);
+            name.setId("details-title");
             var fav = tool(app.i18n.t(selected.favorite() ? "activity.fav.remove" : "activity.fav.add"), "heart", () -> app.actions.favorite(selected));
             if (selected.favorite()) fav.getStyleClass().add("selected");
             var options = new MenuButton("");
@@ -65,6 +66,28 @@ final class ActivityView extends ScrollPane {
             options.getItems().setAll(app.actions.menu(selected).getItems());
             play = button(app.i18n.t("activity.play"), "play", "primary", () -> app.actions.launch(selected));
             content.getChildren().addAll(banner, name, row(8, state, spring(), fav, options, play));
+            // Beta 6: details the user typed (genre, developer, publisher, year, description) and the collections.
+            GameMetadata meta = app.library.metadata(selected.id());
+            List<String> facts = new ArrayList<>();
+            if (!app.library.title(selected).equals(selected.name())) facts.add(app.i18n.t("details.detectedAs", selected.name()));
+            if (!meta.genre().isEmpty()) facts.add(meta.genre());
+            if (!meta.developer().isEmpty()) facts.add(meta.developer());
+            if (!meta.publisher().isEmpty() && !meta.publisher().equals(meta.developer())) facts.add(meta.publisher());
+            if (meta.releaseYear() > 0) facts.add(Integer.toString(meta.releaseYear()));
+            List<String> in = app.library.collectionsOf(selected.id()).stream().map(app.library::collection)
+                    .filter(java.util.Objects::nonNull).map(GameCollection::name).toList();
+            if (!in.isEmpty()) facts.add(app.i18n.t("details.inCollections", String.join(", ", in)));
+            if (!facts.isEmpty()) {
+                Label line = label(String.join("  ·  ", facts), "muted");
+                line.setWrapText(true);
+                line.setId("details-facts");
+                content.getChildren().add(line);
+            }
+            if (!meta.description().isEmpty()) {
+                Label desc = label(meta.description(), "game-description");
+                desc.setWrapText(true);
+                content.getChildren().add(desc);
+            }
             content.getChildren().add(data);
         } else {
             period = StatsPeriod.fromCode(app.library.setting(StatsPeriod.SETTING, StatsPeriod.ALL_TIME.code));

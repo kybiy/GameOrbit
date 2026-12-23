@@ -4,6 +4,48 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
+## [0.1.0-beta.6] — 2026-12-23
+
+Pré-lançamento. Instalador MSI `0.1.206`, mesmo Upgrade UUID. / Pre-release. MSI `0.1.206`, same Upgrade UUID. Notas / notes: [`docs/RELEASE_NOTES_v0.1.0-beta.6.md`](docs/RELEASE_NOTES_v0.1.0-beta.6.md).
+
+### Português (Brasil)
+- **Personalização**: papel de parede (PNG, JPG, BMP ou GIF animado) com posição, brilho e desfoque; transparência da barra lateral e dos cards; cor de destaque por predefinição, seletor ou HEX. Tudo é prévia até Aplicar.
+  - GIFs têm perfis Economia, Equilibrado e Qualidade e pausam com a janela minimizada, na bandeja, durante um jogo ou com a sessão bloqueada (cada pausa pode ser desligada).
+  - Temas `.gotheme` podem ser exportados e importados. Levam só a aparência, os metadados da imagem (localização, câmera, comentários) são removidos, e arquivos inseguros são recusados.
+- **Coleções manuais**: arrastar capas, seleção múltipla, ordem livre, ícone, cor, fixação e desfazer remoção.
+- **Coleções inteligentes**: regras combinadas por "todas" ou "qualquer uma", ordenação, período, limite e 13 modelos prontos.
+- **Editar detalhes do jogo**: nome exibido, gênero, desenvolvedora, distribuidora, ano e descrição, preservados nas novas varreduras.
+- **Busca de capas**: usa o nome editado e reconhece grafias diferentes e edições de loja do mesmo título.
+- **Desempenho** (medido em um único computador, medianas de 3 execuções): memória privada ociosa sem papel de parede de 283,2 para 231,1 MB; com 2.000 jogos, de 289,7 para 253,7 MB, e troca de plataforma de 15,2 para 12,9 ms.
+- **Banco de dados**: esquema v3, que só acrescenta tabelas, com backup automático antes da migração. O Beta 5 não abre um banco já migrado.
+
+### English (United States)
+- **Personalization**: wallpaper (PNG, JPG, BMP or animated GIF) with position, brightness and blur; translucent sidebar and cards; accent color from a preset, a picker or HEX. Everything is a preview until you apply it.
+  - GIFs have Economy, Balanced and Quality profiles and pause while minimized, in the tray, during a game or with the session locked (each pause can be turned off).
+  - `.gotheme` themes can be exported and imported. They carry the appearance only, image metadata (location, camera, comments) is removed, and unsafe files are refused.
+- **Manual collections**: drag covers, multi-select, free order, icon, color, pinning and undo for removals.
+- **Smart collections**: rules joined by "all" or "any", sorting, period, limit and 13 ready-made presets.
+- **Edit game details**: display name, genre, developer, publisher, year and description, kept across rescans.
+- **Artwork search**: uses the edited name and recognizes different spellings and store editions of the same title.
+- **Performance** (measured on one computer, medians of 3 runs): idle private memory without a wallpaper went from 283.2 to 231.1 MB; with 2,000 games, from 289.7 to 253.7 MB, and platform switching from 15.2 to 12.9 ms.
+- **Database**: schema v3, which only adds tables, with an automatic backup before migrating. Beta 5 cannot open a migrated database.
+
+## [0.1.0-beta.5] — 2026-12-11
+
+Pré-lançamento. Instalador MSI `0.1.205`, mesmo Upgrade UUID, sem mudança de esquema do banco. / Pre-release. MSI `0.1.205`, same Upgrade UUID, no database schema change. Notas / notes: [`docs/RELEASE_NOTES_v0.1.0-beta.5.md`](docs/RELEASE_NOTES_v0.1.0-beta.5.md).
+
+### Português (Brasil)
+- **Armazenamento**: medição somente leitura dos caches gráficos (NVIDIA, DirectX, AMD, Intel, Steam); análise detalhada por categoria e por pasta, sem contar pastas aninhadas duas vezes; rolagem da página corrigida.
+- **Jogos locais (experimental)**: detecta jogos fora de launchers e, por padrão, só os sugere para revisão.
+- **Executar como administrador**: opção para jogos manuais, com a confirmação padrão do Windows. Um processo ambíguo nunca recebe tempo de jogo.
+- **Promoções**: o feed local é recarregado quando o arquivo muda.
+
+### English (United States)
+- **Storage**: read-only measurement of graphics caches (NVIDIA, DirectX, AMD, Intel, Steam); detailed analysis by category and folder, without counting nested folders twice; page scrolling fixed.
+- **Local games (experimental)**: detects games outside launchers and, by default, only suggests them for review.
+- **Run as administrator**: an option for manual games, with the standard Windows prompt. An ambiguous process never earns playtime.
+- **Deals**: the local feed is reloaded when the file changes.
+
 ## [0.1.0-beta.4] — 2026-12-08
 
 Pré-lançamento. Instalador MSI `0.1.204`, mesmo Upgrade UUID. / Pre-release. MSI `0.1.204`, same Upgrade UUID.

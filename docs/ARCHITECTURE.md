@@ -1,6 +1,8 @@
 # Arquitetura do GameOrbit
 
-> Estado: Beta 4 (2026-12-08), versão `0.1.0-beta.4` (Promoções experimental, §6.3; reconciliação da instalação com as unidades conectadas; formatação de datas, números e BRL independente da JVM, com `jdk.localedata` no runtime; o instalador deixa o Restart Manager fechar um GameOrbit aberto — `MSIRMSHUTDOWN=1` — e `UpdateRestart` o reabre; Gerenciador de Armazenamento somente leitura da Beta 3, §6.2; mantém as proteções de dados da Beta 2: programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópias de recuperação em `%LOCALAPPDATA%\GameOrbit-recovery`; ver `InstallerRecovery` e `scripts/new-installer-resources.ps1`), incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
+> Estado: Beta 6 (2026-12-23), versão `0.1.0-beta.6`: personalização (§6.6), coleções e detalhes editados (§6.5) e esquema SQLite v3 (§7).
+> Do Beta 5: caches gráficos e análise detalhada no Armazenamento (§6.2), detecção de jogos locais e execução como administrador (§6.4).
+> Das versões anteriores (Promoções experimental, §6.3; reconciliação da instalação com as unidades conectadas; formatação de datas, números e BRL independente da JVM, com `jdk.localedata` no runtime; o instalador deixa o Restart Manager fechar um GameOrbit aberto — `MSIRMSHUTDOWN=1` — e `UpdateRestart` o reabre; Gerenciador de Armazenamento somente leitura da Beta 3, §6.2; mantém as proteções de dados da Beta 2: programa em `%LOCALAPPDATA%\Programs\GameOrbit`, dados em `%LOCALAPPDATA%\GameOrbit`, cópias de recuperação em `%LOCALAPPDATA%\GameOrbit-recovery`; ver `InstallerRecovery` e `scripts/new-installer-resources.ps1`), incluindo a inicialização direta experimental do Minecraft e a inicialização parcial do Marvel Rivals (`directlaunch`, ver [DIRECT_LAUNCH.md](DIRECT_LAUNCH.md)).
 > Ordem sugerida de leitura do código: [LEARNING_GUIDE.md](LEARNING_GUIDE.md).
 
 ## 1. Visão geral
@@ -10,9 +12,9 @@ O GameOrbit é um aplicativo desktop **Java 21 + JavaFX 21**, empacotado com `jp
 1. **Detecta** os jogos instalados lendo arquivos locais das lojas (manifestos, Registro, pacotes da Store).
 2. **Monitora** os processos em execução a cada ~2 s e transforma isso em **sessões de jogo** (horas jogadas).
 3. **Guarda** biblioteca, sessões e preferências num banco **SQLite** local (`%LOCALAPPDATA%\GameOrbit\library.db`).
-4. **Mostra** tudo numa interface JavaFX (biblioteca, estatísticas, configurações, diagnóstico), em pt-BR e en-US.
+4. **Mostra** tudo numa interface JavaFX (biblioteca, coleções, estatísticas, armazenamento, promoções, configurações, diagnóstico), em pt-BR e en-US, com aparência personalizável.
 
-Não há servidor próprio. As únicas conexões de rede são o verificador de atualizações (GitHub Releases), as capas (Steam/SteamGridDB) e, quando o usuário escolhe, o site do Roblox ([PRIVACY.md](../PRIVACY.md)).
+Não há servidor próprio. As únicas conexões de rede são o verificador de atualizações (GitHub Releases), as capas (Steam/SteamGridDB), o feed de Promoções configurado pelo usuário com suas miniaturas e, quando o usuário escolhe, o site do Roblox ([PRIVACY.md](../PRIVACY.md)). Coleções, personalização, jogos locais e análise de armazenamento não usam rede.
 
 ```mermaid
 flowchart LR
@@ -27,6 +29,7 @@ flowchart LR
         DB[(GameDatabase / SQLite)]
         UI[MainWindow e Views JavaFX]
         ART[Artwork]
+        APP[AppearanceController<br/>+ pacote appearance]
         UPD[UpdateService]
         DIAG[DiagnosticsService]
     end
@@ -35,6 +38,7 @@ flowchart LR
     LIB <--> DB
     LIB --> UI
     ART --> UI
+    APP --> UI
     UPD --> UI
     DIAG --> UI
     ART <-->|HTTPS| CDN[(Steam / SteamGridDB)]
@@ -45,13 +49,15 @@ flowchart LR
 
 | Pacote | Conteúdo |
 |---|---|
-| `br.com.gameorbit` | Núcleo: inicialização, modelo (`Game`, `Session`), dados (`Library`, `GameDatabase`), detecção, monitoramento, lançamento e as telas principais. |
+| `br.com.gameorbit` | Núcleo: inicialização, modelo (`Game`, `Session`, `GameCollection`, `GameMetadata`), dados (`Library`, `GameDatabase`), regras das coleções (`SmartRules`), detecção, monitoramento, lançamento e as telas principais. |
+| `br.com.gameorbit.appearance` | Personalização (Beta 6): `AppearanceSettings` (valores e limites), `WallpaperStore` (cópias em `<dados>\wallpapers`, validação e limpeza), `GifMetadata`, `WallpaperDecoder`, `FrameTiming` e `BoxBlur` (decodificação limitada), `WallpaperPlayer` (reprodução e pausas), `WallpaperLayer` e `WallpaperGeometry` (cena), `ThemeTokens` (CSS), `ThemePackage` (`.gotheme`), `ImageSanitizer` (remove os metadados da imagem exportada) e `SessionLock`. Ver §6.6. |
+| `br.com.gameorbit.localgames` | Jogos fora dos launchers (Beta 5, experimental): `LocalGameSources`/`WindowsLocalGameSources` (atalhos, entradas de desinstalação, pastas de jogos), `LocalGameDetector` (pontuação por sinais), `GameEngine`, `PeHeader`, `WindowsMetadataReader`/`ExecutableMetadata`, `GameIdentity` (evita duplicatas), `LocalCandidate`, `RejectedCandidates`, `LocalGameService` (modos e revinculação) e `LocalDetectionReport` (relatório sem dados pessoais). Ver §6.4. |
 | `br.com.gameorbit.ui` | Componentes JavaFX reutilizáveis (`Ui`, `Poster`, `CardAnimator`, diálogos, bandeja, splash) e o subsistema de capas (`Artwork*`). |
 | `br.com.gameorbit.service.diagnostics` | Logger sanitizado, relatório de diagnóstico, inspeção por plataforma e de processos. |
 | `br.com.gameorbit.service.i18n` | `LocalizationService` (ResourceBundles, formatação regional, tradução de erros). |
 | `br.com.gameorbit.service.update` | Verificador de atualizações, versões e canais. |
 | `br.com.gameorbit.directlaunch` | Inicialização direta experimental (desligada por padrão): `DirectLaunchService` (uma tentativa por vez, timeout, cancelamento, confirmação pelo monitor), `LauncherAutomation` (decisão sobre uma árvore de acessibilidade), `MinecraftLauncherAutomation`, ponte `AccessibilityBridge`/`WindowsMsaa`, `MinecraftLauncherSettings` (edição estrutural do JSON + registro de propriedade) e `DirectLaunchFlow` (fluxo de um clique sem JavaFX, término único). `br.com.gameorbit.DirectLaunchUninstall` é o passo `--cleanup-direct-launch` chamado pelo desinstalador (antes do JavaFX, em `Main`). Ver `docs/DIRECT_LAUNCH.md`. |
-| `br.com.gameorbit.storage` | Página Armazenamento (Beta 3, somente leitura): `VolumeService`/`VolumeProbe`/`WindowsStorageApi` (unidades, SSD/HDD, barramento), `InstallPathResolver` (só pastas registradas; recusa raízes e pastas amplas), `DirectorySizer` + `DirectoryLister` (percurso iterativo sem seguir links, hard links deduplicados no NTFS), `ManifestSizes` (Steam/Epic), `MeasurementCache` (TSV descartável), `MeasurementScheduler` (2 threads, 1 por volume, prioridade mínima), `StorageAggregator`, `StorageInsights` e a fachada `StorageService`. Ver §6.2. |
+| `br.com.gameorbit.storage` | Página Armazenamento (Beta 3, somente leitura): `VolumeService`/`VolumeProbe`/`WindowsStorageApi` (unidades, SSD/HDD, barramento), `InstallPathResolver` (só pastas registradas; recusa raízes e pastas amplas), `DirectorySizer` + `DirectoryLister` (percurso iterativo sem seguir links, hard links deduplicados no NTFS), `ManifestSizes` (Steam/Epic), `MeasurementCache` (TSV descartável), `MeasurementScheduler` (2 threads, 1 por volume, prioridade mínima), `StorageAggregator`, `StorageInsights` e a fachada `StorageService`. Beta 5: `GraphicsCacheLocator`/`GraphicsCache` (caches gráficos), `BreakdownLocator`/`BreakdownCategory`/`StorageBreakdown` (análise por categoria), `FolderListing` (maiores pastas) e `SteamLibraries`. Ver §6.2. |
 | `br.com.gameorbit.deals` | Promoções (Beta 4, experimental): `FeedParser` (esquema 1.x, só BRL/br, ≤ 2 MB, UTF-8 estrito, deduplicação), `DealsFeed` (modelo), `SafeLinks` (HTTPS em hosts permitidos), `FeedSource` (arquivo local ou HTTPS sem redirecionamento, ETag), `FeedCache` (última cópia válida em `<dados>\deals`), `DealsService` (carga assíncrona, estados, intervalo mínimo de 15 min) e `DealsQuery` (busca, filtros, ordenação, BRL). A tela é `DealsView`; miniaturas em `ui/DealImages`. Ver §6.3. |
 | `src/main/resources` | `css/gameorbit.css` (temas), `i18n/messages*.properties` (textos), `catalog/` (catálogo de capas verificado). |
 
@@ -68,7 +74,8 @@ O pacote raiz é plano de propósito: as classes do núcleo colaboram muito entr
 **Dados**
 - `Game` (record imutável) e `Session`.
 - `Library`: estado em memória (jogos, preferências, sessões), mesclagem de varreduras, backup/restauração, revinculação de executável.
-- `GameDatabase`: SQL, esquema versionado (`PRAGMA user_version` = 2), migrações transacionais com backup `VACUUM INTO`.
+- `GameDatabase`: SQL, esquema versionado (`PRAGMA user_version` = 3), migrações transacionais com backup `VACUUM INTO`.
+- `GameCollection`, `SmartRules` e `GameMetadata` (Beta 6): coleção manual ou inteligente, regras puras avaliadas em memória e detalhes digitados pelo usuário, separados do registro detectado.
 - `Credential`: proteção da chave do SteamGridDB com DPAPI (falhas isoladas, nunca apagam a chave).
 
 **Detecção** (seção 5)
@@ -82,9 +89,14 @@ O pacote raiz é plano de propósito: as classes do núcleo colaboram muito entr
 
 **Interface**
 - `MainWindow`: janela, barra lateral, navegação por `Page`, agendamento do monitor e do salvamento, mensagens de status.
-- `LibraryView` (grade/lista virtualizada), `ActivityView` (estatísticas), `SettingsView`, `GameActions` (menus e diálogos de jogo), `ui/DiagnosticsView`.
-- `Launcher`: inicia jogos pelo cliente oficial de cada loja (nunca automaticamente).
-- `Page`: destino de navegação independente do idioma.
+- `LibraryView` (grade/lista virtualizada, seleção múltipla e página de coleção), `ActivityView` (estatísticas), `SettingsView`, `GameActions` (menus e diálogos de jogo), `ui/DiagnosticsView`.
+- `StorageView` (+ `GraphicsCachePanel`, `StorageDetailPanel`, `StorageSizeText`), `DealsView`, `LocalGamesDialog`.
+- `CollectionsUi` (seção da barra lateral e ações), `SmartRulesDialog` (editor de regras) e `GameDetailsDialog` (editar detalhes).
+- `AppearanceController` (aplica a aparência à janela, prévia/aplicar/cancelar) e `AppearancePanel` (seção Personalização das Configurações).
+- `ui/GameOrbitDialog`: cartão de diálogo com o tema do app, usado também nos diálogos de coleção.
+- `Launcher`: inicia jogos pelo cliente oficial de cada loja (nunca automaticamente); `ElevatedLaunch`: pede ao Windows para iniciar um jogo como administrador.
+- `Page`: destino de navegação independente do idioma; páginas de plataforma e de coleção levam uma chave.
+- `DevBuild`: identificador exibido só em pacotes gerados com `build-windows.ps1 -DevBuildId`.
 
 **Serviços**
 - `LocalizationService`, `UserMessageException` (erro com chave de tradução), `DiagnosticsService`, `AppLogger`, `DiagnosticSanitizer`, `UpdateService`, `NetworkPolicy` (modo offline).
@@ -102,7 +114,7 @@ sequenceDiagram
     A->>A: mostra SplashScreen (thread JavaFX), exceto com --startup
     A->>G: acquireAndMigrate (thread de fundo)
     G-->>A: trava obtida (ou: abertura manual pede à 1ª instância para aparecer; --startup sai em silêncio)
-    A->>L: new Library → migrações v1→v2 com backup
+    A->>L: new Library → migrações pendentes até v3, com backup
     L-->>A: biblioteca carregada (ou erro traduzido)
     A->>W: new MainWindow (thread JavaFX)
     W->>W: show(true), ou show(false) = só bandeja (--startup + "iniciar minimizado")
@@ -198,6 +210,8 @@ flowchart LR
 - **Percurso**: iterativo, nunca segue junções/links simbólicos (bit de substituto de nome no reparse tag; no NIO, diretório `isOther`). Hard links contados uma vez por id de arquivo (só NTFS, dentro da pasta do jogo). O fallback NIO não deduplica hard links (o Windows não dá `fileKey`).
 - **Barras**: pastas compartilhadas ou aninhadas contam uma vez; "Outros arquivos" = usado − jogos, limitado a 0..100% e marcado como estimativa quando há tamanho lógico de manifesto; Roblox fica separado; Minecraft Java aparece como dados do usuário (mundos/mods), sem dicas de liberar espaço.
 - **Jogo e janela**: o agendador pausa (cancela e reenfileira) com a janela minimizada/na bandeja ou enquanto um jogo monitorado está aberto (`MainWindow.updateStoragePause`).
+- **Caches gráficos (Beta 5)**: `GraphicsCacheLocator` lista só pastas conhecidas de NVIDIA, DirectX, AMD, Intel e Steam (`shadercache` por jogo), sem percorrer árvores; a medição usa o mesmo agendador. Nenhum cache é apagado.
+- **Análise detalhada (Beta 5)**: sob demanda e cancelável. `StorageBreakdown` é só aritmética: cada pasta fica apenas com o que não está em outra pasta medida dentro dela, medições incompletas aparecem como "pelo menos" e o restante é "não classificado". Sem acesso à MFT, que exigiria administrador ([NTFS-ACCELERATION.md](NTFS-ACCELERATION.md)). Limites da contagem: [STORAGE-ACCOUNTING-AUDIT.md](STORAGE-ACCOUNTING-AUDIT.md).
 
 ### 6.3 Promoções (Beta 4, experimental)
 
@@ -214,7 +228,7 @@ flowchart LR
 ```
 
 - **Fonte**: lê um feed JSON gerado pelo projeto separado GameOrbit Deals. O endereço vem da configuração `deals.feed` (página Promoções → Fonte do feed), aceitando um caminho de arquivo ou um endereço `https://`. Para desenvolvimento, pode vir da propriedade `-Dgameorbit.deals.feed` ou da variável `GAMEORBIT_DEALS_FEED`. Nenhum caminho fica fixo no código, e o app nunca contata o GG.deals nem conhece chave de API.
-- **Carga**: nada existe antes de abrir a página (sem thread, cache ou requisição). Ao abrir, uma única thread daemon de prioridade mínima lê o feed; uma nova leitura automática só acontece depois de 15 min, e o botão Atualizar força a leitura. Não há timer nem notificações.
+- **Carga**: nada existe antes de abrir a página (sem thread, cache ou requisição). Ao abrir, uma única thread daemon de prioridade mínima lê o feed; uma nova leitura automática só acontece depois de 15 min, e o botão Atualizar força a leitura. Um feed local alterado (data ou tamanho do arquivo) é relido por `reloadIfLocalChanged` (Beta 5). O serviço não tem timer nem notificações.
 - **Validação**:
   - Exige esquema `1.x`, região `br` e moeda BRL, no máximo 2 MB e UTF-8 estrito; campos desconhecidos são ignorados.
   - Preços só entram com status OK e o menor preço atual em lojas oficiais. Preços de lojas de keys são descartados.
@@ -228,17 +242,73 @@ flowchart LR
 - **Atribuição**: o rodapé mostra os créditos ao GG.deals e ao GamerPower com os links originais; cada linha mostra "via ...".
 - **Testes**: usam somente feeds sintéticos (`src/test/resources/deals/`). Dados reais dos provedores não entram em fixtures nem no pacote enquanto a redistribuição não for autorizada.
 
+### 6.4 Jogos locais e execução como administrador (Beta 5)
+
+```mermaid
+flowchart LR
+    SRC[WindowsLocalGameSources<br/>atalhos, desinstalação, pastas] --> LGD[LocalGameDetector<br/>pontuação por sinais]
+    LGD --> LGS[LocalGameService<br/>modo e identidade]
+    LGS --> DLG[LocalGamesDialog<br/>revisão do usuário]
+    DLG -->|aceitar| LIB[Library]
+```
+
+- **Detecção**: roda só quando o diálogo abre ou o usuário pede; é somente leitura, limitada e cancelável. Um candidato precisa de pelo menos um sinal específico de jogo (estrutura de motor, bibliotecas de jogo, pasta de jogos); atalho, entrada de desinstalação e tamanho só somam confiança.
+- **Modos** (`local.detect.mode`): desativado, sugerir para revisão (padrão) ou adicionar sozinho os de alta confiança.
+- **Identidade**: vem de caminhos e ids, nunca do nome. Um jogo manual que mudou de lugar é oferecido como revinculação e mantém id, horas, favorito e capa. Rejeitados não voltam a ser sugeridos.
+- **Administrador**: opção por jogo manual (`admin.<id>`), só quando ele abre pelo próprio executável. `ElevatedLaunch` usa `ShellExecuteEx` com o verbo `runas`; o UAC nunca é contornado e o GameOrbit não é elevado. Como o Windows pode esconder o caminho de um processo elevado, `Playtime` só credita tempo a um único processo novo com aquele nome, visto até 120 s depois do início; em caso de ambiguidade, nada é contado.
+
+### 6.5 Coleções e detalhes editados (Beta 6)
+
+```mermaid
+flowchart LR
+    DB[(collection<br/>collection_game<br/>game_meta)] <--> LIB[Library]
+    LIB --> SR[SmartRules<br/>avaliação em memória]
+    SR --> CU[CollectionsUi<br/>barra lateral]
+    SR --> LV[LibraryView<br/>Page.COLLECTION]
+    ED[SmartRulesDialog] --> LIB
+    GD[GameDetailsDialog] --> LIB
+    LIB -->|nome editado| ART[Artwork + TitleNormalizer]
+```
+
+- Uma coleção só guarda ids de jogos (manual, em ordem) ou regras (inteligente). Excluir uma coleção nunca toca em jogos, arquivos ou horas.
+- `SmartRules` é pura: recebe jogos, sessões e estado de instalação já em memória, sem SQL por regra e sem polling. `Library` guarda o resultado em cache por minuto. Linhas desconhecidas do formato salvo são ignoradas.
+- Leituras frequentes da biblioteca usam cópias imutáveis publicadas por campos `volatile` (lista, mapa, títulos, membros), sem disputar a trava de `Library`.
+- Os detalhes editados ficam em `game_meta`, fora do registro detectado; por isso uma varredura não os sobrescreve. `TitleNormalizer` compara títulos ignorando `&`/`and`, "The", algarismos romanos e edições de loja.
+- `MainWindow` limita o tamanho preferido do conteúdo ao da janela: sem isso, uma barra lateral com muitas coleções fazia a lista virtualizada criar linhas ocultas, refeitas a cada troca de página.
+- Detalhes: [COLLECTIONS.md](COLLECTIONS.md).
+
+### 6.6 Personalização (Beta 6)
+
+```mermaid
+flowchart LR
+    AP[AppearancePanel<br/>Configurações] -->|prévia, aplicar, cancelar| AC[AppearanceController]
+    TP[ThemePackage<br/>.gotheme] <--> AP
+    AC --> WS[WallpaperStore<br/>dados/wallpapers]
+    AC --> WD[WallpaperDecoder<br/>thread de fundo]
+    WD --> WL[WallpaperLayer<br/>atrás da janela]
+    WP[WallpaperPlayer<br/>1 thread daemon] --> WL
+    AC --> TT[ThemeTokens<br/>variáveis CSS]
+    MW[MainWindow<br/>minimizada, bandeja, jogo, bloqueio] -->|pausas| WP
+```
+
+- **Prévia**: nada é gravado até Aplicar; sair das Configurações volta ao visual salvo. As preferências ficam em `setting` (`light`, `accent` e chaves `appearance.*`).
+- **Arquivos**: o papel de parede é validado pelo conteúdo antes de decodificar e copiado para `<dados>\wallpapers` com nome derivado do conteúdo; cópias sem uso são removidas depois de Aplicar.
+- **GIF**: os quadros são compostos um a um em buffers fora do heap, dentro do limite de memória do perfil, e uma única textura por superfície recebe o quadro atual. A resolução acompanha o tamanho da janela. Os motivos de pausa se sobrepõem; após 20 s pausado por ausência, só o quadro visível é mantido e o GIF é decodificado de novo na volta.
+- **Temas**: o ZIP é lido em memória, com limites de tamanho e de entradas, e recusa programas, caminhos e entradas inesperadas. Contém só valores de aparência e a imagem.
+- Detalhes: [PERSONALIZATION.md](PERSONALIZATION.md). Medições: [BETA6-PERFORMANCE.md](BETA6-PERFORMANCE.md) e a tabela da R4 em [NOTES.md](NOTES.md).
+
 ## 7. Persistência SQLite
 
-- Tabelas `game`, `session`, `setting`. Esquema versionado por `PRAGMA user_version`.
-- `GameDatabase.load()` aplica migrações pendentes em transação, cada uma precedida de backup (`library-before-schema-vN-...db`). Banco de versão mais nova é recusado sem alteração (`UnsupportedSchemaException`).
+- Tabelas `game`, `session`, `setting` e, desde o esquema v3 (Beta 6), `collection`, `collection_game` e `game_meta`, ligadas a `game` por chaves estrangeiras com exclusão em cascata. Esquema versionado por `PRAGMA user_version`.
+- A migração v2 → v3 só acrescenta tabelas e índices e é idempotente; jogos, sessões e preferências não mudam.
+- `GameDatabase.load()` aplica cada migração pendente em sua própria transação. Se o banco já tem dados, uma única cópia completa é feita antes da primeira migração que os altera (`library-before-schema-v3-from-vN-...db`). Banco de versão mais nova é recusado sem alteração (`UnsupportedSchemaException`): o Beta 5 não abre um banco v3, e voltar a ele exige restaurar essa cópia.
 - Backups do usuário usam `VACUUM INTO` em conexão separada e excluem a credencial. A restauração valida integridade, tabelas e referências antes de trocar o estado em memória atomicamente.
 - Retenção (`Backups`): mantém as 5 cópias automáticas `before-restore-<uuid>.db` mais recentes, identificadas por nome **e** pela marca no `application_id` do cabeçalho SQLite; backups de migração/recuperação, manuais e arquivos desconhecidos nunca são removidos. Limpeza só após uma restauração concluída ou pela seção Backups das Configurações, com confirmação.
 - Erros mostrados ao usuário são `UserMessageException` com chave de tradução; o log recebe o texto técnico em inglês.
 
 ## 8. Java e JavaFX
 
-- Toda a UI é código Java (sem FXML). Estilo em `css/gameorbit.css`, com variáveis `-orbit-*` e tema claro via classe `.light`.
+- Toda a UI é código Java (sem FXML). Estilo em `css/gameorbit.css`, com variáveis `-orbit-*` e tema claro via classe `.light`; a personalização só troca essas variáveis (`ThemeTokens`).
 - Textos vêm de `LocalizationService.t(chave)`; a troca de idioma reconstrói só os textos (`i18nUpdaters`) e mantém a página atual (`Page`).
 - A biblioteca é **virtualizada** (`ListView` de linhas de cards): só os cards visíveis existem. `CardAnimator` faz a animação de distribuição uma vez por exibição.
 - Acessibilidade: cards e cabeçalhos expansíveis são botões para leitores de tela (`AccessibleRole.BUTTON`, texto e ajuda), operáveis com Enter/Espaço; foco de teclado visível via `:focus-visible` sem mudar a aparência com mouse; contraste AA verificado em teste.
@@ -266,6 +336,10 @@ flowchart LR
 | Barra de título escura | `WindowsCaption` | DWM |
 | Abrir jogos por protocolo | `Launcher` | `ShellExecuteW` |
 | Alvo de atalho `.lnk` de jogo manual (só leitura) | `WindowsShortcut` | `IShellLinkW` + `IPersistFile.Load(STGM_READ)` + `GetPath` (sem `Resolve`) |
+| Iniciar um jogo como administrador (opção por jogo) | `ElevatedLaunch` | `ShellExecuteEx` com `runas` (UAC padrão) |
+| Dados de versão de executáveis candidatos | `localgames.WindowsMetadataReader` | `version.dll` (só leitura) |
+| Sessão bloqueada (pausa do GIF) | `appearance.SessionLock` | consulta à área de trabalho de entrada |
+| Unidades e tamanho de pastas | `storage.WindowsStorageApi` | consulta de volumes e `FileIdBothDirectoryInfo` |
 | Botão Jogar do Minecraft Launcher (experimental, opt-in) | `directlaunch.WindowsMsaa` | `oleacc.AccessibleObjectFromWindow` + `IAccessible.accDoDefaultAction` (MSAA público) |
 
 Nenhuma chamada lê memória de outros processos, injeta código ou interfere em anti-cheat.
@@ -284,5 +358,5 @@ flowchart LR
     USERS --> UPD[UpdateService no app<br/>só avisa; o download é manual]
 ```
 
-- `build-windows.ps1`: runtime mínimo com `jlink`, app-image e instalador por usuário com `jpackage` (WiX 3.14), Upgrade UUID fixo `8f3c2d1e-…`, versão MSI derivada da pré-versão (`0.1.0-alpha.N` → `0.1.N`).
+- `build-windows.ps1`: runtime mínimo com `jlink`, app-image e instalador por usuário com `jpackage` (WiX 3.14), Upgrade UUID fixo `8f3c2d1e-…`, versão MSI derivada da pré-versão (`0.1.0-alpha.N` → `0.1.N`, `0.1.0-beta.N` → `0.1.(200+N)`; Beta 6 = `0.1.206`).
 - `ci.yml` testa e empacota cada push/PR; `release.yml` compila a tag e só cria **rascunho** quando o mantenedor pede. Assinatura SignPath preparada e desativada ([CODE_SIGNING.md](../CODE_SIGNING.md)).
