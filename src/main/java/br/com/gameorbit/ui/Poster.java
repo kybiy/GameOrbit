@@ -65,9 +65,11 @@ public final class Poster extends Region {
             double pixels = Math.max(w, h / (kind == Artwork.Kind.COVER ? 1.5 : .375)) * scale;
             int bucket = Math.min(kind == Artwork.Kind.COVER ? 384 : 1280, 64 * (int) Math.ceil(pixels / 64));
             if (bucket != requestedWidth) {
-                if (cancel != null) cancel.run();
+                if (cancel != null) { cancel.run(); cancel = null; }
                 requestedWidth = bucket;
-                cancel = service.load(game, kind, local, bucket, img -> { image.setImage(img); requestLayout(); });
+                Image hit = service.cached(game, kind, local, bucket);
+                if (hit != null) image.setImage(hit);
+                else cancel = service.load(game, kind, local, bucket, img -> { image.setImage(img); requestLayout(); });
             }
         }
         mask.setWidth(w);mask.setHeight(h);

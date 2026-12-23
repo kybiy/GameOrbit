@@ -24,6 +24,14 @@ import java.util.UUID;
  *                                    SteamGridDB key sealed with the runner user's DPAPI
  *   verify <dataDir> <expected>      every table and file is identical and the key still decrypts
  *   verify-copy <recovery> <expected> the same for the newest verified recovery copy
+ *   verify-migrated <dataDir> <expected> <schema> <skip>
+ *                                    after a version with a newer database schema opened the data: the schema is
+ *                                    <schema>, everything recorded before is identical except <skip> ("-" = nothing),
+ *                                    the new tables are empty and the one automatic backup made before the
+ *                                    migration still has the old schema and the old content
+ *   refused <dataDir>                 the app on the classpath refuses the (newer) database and leaves it unchanged
+ *
+ * "seed" accepts "quiet" after <expected>: no scan at start and no network, for the isolated local test.
  *
  * Only digests are written or printed; the test key itself never leaves this process.
  */
@@ -32,7 +40,7 @@ public final class LifecycleFixture {
 
     public static void main(String[] a) throws Exception {
         switch (a[0]) {
-            case "seed" -> seed(Path.of(a[1]), Path.of(a[2]));
+            case "seed" -> seed(Path.of(a[1]), Path.of(a[2]), a.length > 3 && a[3].equals("quiet"));
             case "verify" -> exit(verify(Path.of(a[1]), Path.of(a[2])));
             case "verify-copy" -> exit(verify(newestVerifiedCopy(Path.of(a[1])).resolve("data"), Path.of(a[2])));
             case "snapshot" -> writeExpected(Path.of(a[1]), Path.of(a[2]), null);
@@ -43,6 +51,8 @@ public final class LifecycleFixture {
             // also left out of the whole-table digest of "setting", which is then compared without it.
             case "verify-except" -> exit(verifyExcept(Path.of(a[1]), Path.of(a[2]), a[3]));
             case "verify-copy-except" -> exit(verifyExcept(newestVerifiedCopy(Path.of(a[1])).resolve("data"), Path.of(a[2]), a[3]));
+            case "verify-migrated" -> exit(verifyMigrated(Path.of(a[1]), Path.of(a[2]), a[3], a[4]));
+            case "refused" -> refused(Path.of(a[1]));
             case "played" -> played(Path.of(a[1]), a[2], Long.parseLong(a[3]));
             default -> throw new IllegalArgumentException(a[0]);
         }
@@ -127,13 +137,61 @@ public final class LifecycleFixture {
         System.out.println("OK (absent)");
     }
 
+    private static final List<String> SCHEMA_3_TABLES = List.of("collection", "collection_game", "game_meta");
+
+    private static List<String> verifyMigrated(Path data, Path expected, String schema, String skip) throws Exception {
+        Properties want = new Properties();
+        try (var in = Files.newInputStream(expected)) { want.load(in); }
+        String from = want.getProperty("schema");
+        if (from.equals(schema)) throw new IllegalStateException("the expected data already has schema " + schema + ": nothing to migrate");
+        String also = skip.equals("-") ? "" : "," + skip;
+        List<String> problems = new ArrayList<>(verifyExcept(data, expected, "schema" + also));
+        Properties got = snapshot(data);
+        if (!schema.equals(got.getProperty("schema"))) problems.add("schema " + got.getProperty("schema") + ", expected " + schema);
+        for (String t : SCHEMA_3_TABLES) {
+            String rows = got.getProperty("table." + t);
+            if (rows == null || !rows.startsWith("0:")) problems.add("new table " + t + ": " + (rows == null ? "missing" : "not empty"));
+        }
+        List<Path> backups;
+        try (var files = Files.list(data)) {
+            backups = files.filter(f -> f.getFileName().toString().matches("library-before-schema-v" + schema + "-from-v" + from + "-.*\\.db")).toList();
+        }
+        if (backups.size() != 1) { problems.add("backups made before the migration: " + backups.size() + ", expected 1"); return problems; }
+        Path tmp = Files.createTempDirectory("gameorbit-backup-");
+        try {
+            Files.copy(backups.getFirst(), tmp.resolve("library.db"));
+            // "schema" is compared here: the backup must still be the old database.
+            for (String p : verifyExcept(tmp, expected, skip)) if (!p.startsWith("file.")) problems.add("backup: " + p);
+            Properties old = snapshot(tmp);
+            for (String t : SCHEMA_3_TABLES) if (old.containsKey("table." + t)) problems.add("backup: already has table " + t);
+        } finally {
+            try (var w = Files.walk(tmp)) { for (Path p : w.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); }
+        }
+        try (var c = DriverManager.getConnection("jdbc:sqlite:" + data.resolve("library.db")); var st = c.createStatement();
+             var r = st.executeQuery("SELECT (SELECT count(*) FROM game), (SELECT count(*) FROM session), (SELECT sum(seconds) FROM game)")) {
+            r.next();
+            System.out.println("schema " + from + " -> " + got.getProperty("schema") + "; games=" + r.getLong(1) + " sessions=" + r.getLong(2)
+                    + " seconds=" + r.getLong(3) + " integrity=" + got.getProperty("integrity"));
+        }
+        return problems;
+    }
+
+    private static void refused(Path data) throws Exception {
+        String before = sha(Files.readAllBytes(data.resolve("library.db")));
+        String error = "";
+        try { new Library(data.resolve("library.properties")); } catch (Exception e) { error = e.getClass().getSimpleName(); }
+        boolean same = before.equals(sha(Files.readAllBytes(data.resolve("library.db"))));
+        System.out.println("error=" + error + " unchanged=" + same);
+        if (!error.equals("UnsupportedSchemaException") || !same) System.exit(1);
+    }
+
     private static void exit(List<String> problems) {
         if (problems.isEmpty()) { System.out.println("OK"); return; }
         problems.forEach(p -> System.out.println("MISMATCH " + p));
         System.exit(1);
     }
 
-    private static void seed(Path data, Path expected) throws Exception {
+    private static void seed(Path data, Path expected, boolean quiet) throws Exception {
         Files.createDirectories(data);
         Library lib = new Library(data.resolve("library.properties"));
         lib.add(new Game("steam:620", "Portal 2", "Steam", "C:/Games/Portal 2", "", "steam://rungameid/620", true, "", 5400, true));
@@ -151,6 +209,11 @@ public final class LifecycleFixture {
         lib.settingValue("customSearchDirs", "D:/MoreGames");
         lib.settingValue("cover.steam:620", "lifecycle-cover.png");
         lib.settingValue("minecraft.ownership", "owned-test");
+        if (quiet) {
+            lib.settingValue("scanOnStart", "false");
+            lib.settingValue("offline", "true");
+            lib.settingValue("update.auto", "false");
+        }
         String testKey = "lifecycle-test-" + UUID.randomUUID();
         lib.settingValue(KEY, testKey);
         lib.save();

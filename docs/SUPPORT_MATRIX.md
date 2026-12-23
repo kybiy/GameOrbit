@@ -1,8 +1,8 @@
 # Matriz de suporte / Support matrix — GameOrbit
 
-> Base: versão `0.1.0-beta.4` (branch `feat/deals-integration`), 2026-12-08; a Beta 4 adiciona a página Promoções (experimental, sem feed público) e a reconciliação da instalação com as unidades conectadas; a Beta 3 adicionou a página Armazenamento (somente leitura); o instalador e a preservação de dados seguem os da Beta 2, e atualizar com o GameOrbit aberto não pede mais reinício. Linhas marcadas com "(Alpha 5)" ou "(Beta 1)" indicam a versão de origem.
-> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`, `docs/dev/ALPHA5_PROGRESS.md` ou `docs/dev/BETA1_PROGRESS.md`. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
-> *Real validation lists only what the maintainer recorded in those files. "Not recorded" means no real-world test was documented, not that the feature fails.*
+> Base: versão `0.1.0-beta.6`, 2026-12-23. O Beta 6 adiciona personalização, coleções, detalhes editados e o esquema v3 do banco; o Beta 5 adicionou caches gráficos, análise detalhada, detecção de jogos locais e execução como administrador; a Beta 4, a página Promoções (experimental, sem feed público) e a reconciliação da instalação com as unidades conectadas. Uma marca como "(Alpha 5)" ou "(Beta 1)" indica a versão de origem.
+> **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`, `docs/dev/ALPHA5_PROGRESS.md` ou `docs/dev/BETA1_PROGRESS.md`; para o Beta 5 e o Beta 6, o que está em `docs/BETA5-CHECKPOINT.md`, `docs/BETA6-CHECKPOINT.md` e `docs/NOTES.md`. "Pacote real, dados sintéticos" é o programa empacotado testado durante o desenvolvimento, não o uso do mantenedor. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
+> *Real validation lists only what is recorded in those files. "Real package, synthetic data" is the packaged program tested during development, not the maintainer's own use. "Not recorded" means no real-world test was documented, not that the feature fails.*
 
 ## Português (Brasil)
 
@@ -21,7 +21,8 @@
 | Minecraft Bedrock | Pacote da Store | AUMID | `Minecraft.Windows.exe` | `XboxMinecraftTest` | Não registrada. |
 | Roblox | Versão ativa de `RobloxPlayerBeta.exe` | `RobloxPlayerBeta.exe --app` | Só durante experiência confirmada pelos logs locais | `RobloxPlaytimeTest`, `LibraryTest` | Sim — Alpha 3. |
 | Jogos manuais (executável/atalho) | Cadastro do usuário, pastas personalizadas | Executável/atalho | Caminho exato do executável monitorado | `LibraryTest`, `MonitoringPrecisionTest` | Coberto pela validação geral de monitoramento da ETAPA 3 (sem lista de títulos). |
-| GOG, EA App, Ubisoft Connect, Battle.net | **Não implementado** (só cadastro manual) | — | Como jogo manual | — | — |
+| Jogos locais fora de launchers (experimental, Beta 5) | Atalhos, entradas de desinstalação e pastas de jogos; sugere para revisão por padrão | Como jogo manual | Como jogo manual | `LocalGameDetectorTest`, `LocalGameServiceTest`, `GameIdentityTest`, `LocalDetectionReportTest` | Só em um computador (`docs/BETA5-CHECKPOINT.md`). |
+| GOG, EA App, Ubisoft Connect, Battle.net | **Não implementado** (cadastro manual ou detecção experimental de jogos locais) | — | Como jogo manual | — | — |
 
 ### Recursos
 
@@ -29,11 +30,21 @@
 |---|---|---|
 | Sessões sem fragmentação em falhas de varredura (ETAPA 3) | `MonitoringPrecisionTest`, `StabilityTest` | Sim — ETAPA 3 (contagem de horas correta nos jogos testados). |
 | Revincular executável (jogos manuais) | `MonitoringPrecisionTest` | **Não** — só testes automatizados. |
-| Banco SQLite v2, migrações, backup/restauração, DPAPI, instância única | `StorageReliabilityTest`, `DataMigrationTest`, `StabilityTest` | Sim — ETAPA 2 (banco real: jogos, horas, favoritos, capas, SteamGridDB, esquema v2, inicialização, instância única). |
+| Migração do banco v2 → v3 com backup automático (Beta 6) | `CollectionsTest`, `scripts/upgrade-isolated-test.ps1` | Pacote real, dados sintéticos — 2026-12-23: Beta 5 oficial → Beta 6 em pastas isoladas, sem perda; o Beta 5 recusa o banco v3 e abre o backup. |
+| Coleções manuais e inteligentes (Beta 6) | `CollectionsTest`, `SmartRulesTest`, `CollectionsWindowTest`, `CollectionTextsTest` | Pacote real, dados sintéticos (R2 e R3). |
+| Detalhes editados e busca de capas pelo nome editado (Beta 6) | `CollectionsTest`, `TitleMatchingTest`, `CollectionsWindowTest` | Não registrada. |
+| Personalização: papel de parede, GIF, transparência, pausas (Beta 6) | `WallpaperEngineTest`, `WallpaperMemoryTest`, `PersonalizationWindowTest`, `Beta6ReviewWindowTest` | Pacote real, dados sintéticos (R3 e medições da R4), só em GPU NVIDIA. |
+| Temas `.gotheme` (Beta 6) | `ThemePackageTest` | Não registrada. |
+| Caches gráficos (Beta 5, somente leitura) | `GraphicsCacheLocatorTest`, `GraphicsCacheServiceTest`, `GraphicsCacheAccountingTest` | Varredura real em um computador; **AMD e Intel só com pastas sintéticas**. |
+| Análise detalhada por categoria e pasta (Beta 5, somente leitura) | `StorageBreakdownTest`, `FolderScanServiceTest`, `StorageAccountingAuditTest`, `WindowTest` | Varredura real em um computador; página usada no pacote real (R3 e R4 do Beta 5). |
+| Executar como administrador (Beta 5, jogos manuais) | `ElevatedLaunchTest`, `ElevatedMonitoringTest` | **Não** — falta validar com o aviso real do Windows e um jogo real. |
+| Página Promoções (experimental, Beta 4) | `DealsLogicTest`, `DealsReloadTest`, `DealsWindowTest`, `DealImagesTest` | Não registrada; sem feed público. |
+| Banco SQLite, migrações até a v2, backup/restauração, DPAPI, instância única | `StorageReliabilityTest`, `DataMigrationTest`, `StabilityTest` | Sim — ETAPA 2 (banco real: jogos, horas, favoritos, capas, SteamGridDB, esquema v2, inicialização, instância única). |
 | Jogos desinstalados ocultos, animação, capas, bandeja | `WindowTest`, `ArtworkAndTftTest` | Sim — Alpha 3. |
 | Erros de detecção por plataforma no Diagnóstico (ETAPA 4) | `DetectionIssuesTest` | Sim — ETAPA 4 (Diagnóstico → Plataformas). |
 | Verificador de atualizações com limites (ETAPA 4) | `UpdateServiceTest`, `UpdateHardeningTest` | Sim — ETAPA 4 (online e modo offline). |
 | Instalador Windows x64 / ZIP portátil / SHA256SUMS | `scripts/verify-dist.ps1` (local e CI) | Não registrada nos documentos de validação. |
+| Instalar, atualizar e desinstalar em máquina descartável | `scripts/installer-lifecycle-test.ps1` (`installer-lifecycle.yml`, dados sintéticos) | Beta 5: aprovado no GitHub Actions em 2026-12-11. Beta 6: exigido no PR da versão antes de publicar, incluindo Beta 5 → Beta 6. |
 | Navegação e mensagens nos dois idiomas (ETAPA 5) | `I18nCompletenessTest`, `I18nTest` | Sim — ETAPA 5 (troca de idioma mantendo a página). |
 | Teclado, leitores de tela e contraste (ETAPA 5) | `WindowTest`, `ThemeAccessibilityTest` | Sim — ETAPA 5 (teclado). Leitor de tela real não confirmado. |
 | Parsers JSON/VDF robustos (ETAPA 5) | `ParserFuzzTest` | — (automatizado) |
@@ -65,7 +76,8 @@
 | Minecraft Bedrock | Store package | AUMID | `Minecraft.Windows.exe` | `XboxMinecraftTest` | Not recorded. |
 | Roblox | Active `RobloxPlayerBeta.exe` version | `RobloxPlayerBeta.exe --app` | Only during experiences confirmed by local logs | `RobloxPlaytimeTest`, `LibraryTest` | Yes — Alpha 3. |
 | Manual games (executable/shortcut) | User entry, custom folders | Executable/shortcut | Exact monitored executable path | `LibraryTest`, `MonitoringPrecisionTest` | Covered by Stage 3's general monitoring validation (no title list). |
-| GOG, EA App, Ubisoft Connect, Battle.net | **Not implemented** (manual entry only) | — | As a manual game | — | — |
+| Local games outside launchers (experimental, Beta 5) | Shortcuts, uninstall entries and game folders; suggests for review by default | As a manual game | As a manual game | `LocalGameDetectorTest`, `LocalGameServiceTest`, `GameIdentityTest`, `LocalDetectionReportTest` | On one computer only (`docs/BETA5-CHECKPOINT.md`). |
+| GOG, EA App, Ubisoft Connect, Battle.net | **Not implemented** (manual entry or experimental local game detection) | — | As a manual game | — | — |
 
 ### Features
 
@@ -73,11 +85,21 @@
 |---|---|---|
 | No session splitting on failed scans (Stage 3) | `MonitoringPrecisionTest`, `StabilityTest` | Yes — Stage 3 (correct playtime on the games tested). |
 | Relink executable (manual games) | `MonitoringPrecisionTest` | **No** — automated tests only. |
-| SQLite schema v2, migrations, backup/restore, DPAPI, single instance | `StorageReliabilityTest`, `DataMigrationTest`, `StabilityTest` | Yes — Stage 2 (real database). |
+| Database migration v2 → v3 with automatic backup (Beta 6) | `CollectionsTest`, `scripts/upgrade-isolated-test.ps1` | Real package, synthetic data — 2026-12-23: official Beta 5 → Beta 6 in isolated folders, nothing lost; Beta 5 refuses the v3 database and opens the backup. |
+| Manual and smart collections (Beta 6) | `CollectionsTest`, `SmartRulesTest`, `CollectionsWindowTest`, `CollectionTextsTest` | Real package, synthetic data (R2 and R3). |
+| Edited details and artwork search by the edited name (Beta 6) | `CollectionsTest`, `TitleMatchingTest`, `CollectionsWindowTest` | Not recorded. |
+| Personalization: wallpaper, GIF, transparency, pauses (Beta 6) | `WallpaperEngineTest`, `WallpaperMemoryTest`, `PersonalizationWindowTest`, `Beta6ReviewWindowTest` | Real package, synthetic data (R3 and the R4 measurements), NVIDIA GPU only. |
+| `.gotheme` themes (Beta 6) | `ThemePackageTest` | Not recorded. |
+| Graphics caches (Beta 5, read only) | `GraphicsCacheLocatorTest`, `GraphicsCacheServiceTest`, `GraphicsCacheAccountingTest` | Real scan on one computer; **AMD and Intel with synthetic folders only**. |
+| Detailed analysis by category and folder (Beta 5, read only) | `StorageBreakdownTest`, `FolderScanServiceTest`, `StorageAccountingAuditTest`, `WindowTest` | Real scan on one computer; page used in the real package (Beta 5 R3 and R4). |
+| Run as administrator (Beta 5, manual games) | `ElevatedLaunchTest`, `ElevatedMonitoringTest` | **No** — still to be validated with the real Windows prompt and a real game. |
+| Deals page (experimental, Beta 4) | `DealsLogicTest`, `DealsReloadTest`, `DealsWindowTest`, `DealImagesTest` | Not recorded; no public feed. |
+| SQLite database, migrations up to v2, backup/restore, DPAPI, single instance | `StorageReliabilityTest`, `DataMigrationTest`, `StabilityTest` | Yes — Stage 2 (real database). |
 | Hidden uninstalled games, animation, covers, tray | `WindowTest`, `ArtworkAndTftTest` | Yes — Alpha 3. |
 | Per-platform detection errors in Diagnostics (Stage 4) | `DetectionIssuesTest` | Yes — Stage 4 (Diagnostics → Platforms). |
 | Hardened update checker (Stage 4) | `UpdateServiceTest`, `UpdateHardeningTest` | Yes — Stage 4 (online and offline mode). |
 | Windows x64 installer / portable ZIP / SHA256SUMS | `scripts/verify-dist.ps1` (local and CI) | Not recorded in the validation documents. |
+| Install, update and uninstall on a disposable machine | `scripts/installer-lifecycle-test.ps1` (`installer-lifecycle.yml`, synthetic data) | Beta 5: passed on GitHub Actions on 2026-12-11. Beta 6: required on the release PR before publishing, including Beta 5 → Beta 6. |
 | Navigation and messages in both languages (Stage 5) | `I18nCompletenessTest`, `I18nTest` | Yes — Stage 5 (language switch keeps the page). |
 | Keyboard, screen readers and contrast (Stage 5) | `WindowTest`, `ThemeAccessibilityTest` | Yes — Stage 5 (keyboard). Real screen reader not confirmed. |
 | Robust JSON/VDF parsers (Stage 5) | `ParserFuzzTest` | — (automated) |

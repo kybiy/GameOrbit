@@ -53,6 +53,18 @@ final class LibraryView extends VBox {
     private int columns;
     private double cardWidth;
 
+    // ---- Beta 6: selection, collection pages and undo ----
+    /** Selected game ids (Ctrl+click, Shift+click, Ctrl+Space); the order of selection. */
+    private final Set<String> selected = new LinkedHashSet<>();
+    private String anchorId;
+    private final Label selectionCount = label("", "setting-name");
+    private final HBox selectionBar;
+    private final Label undoText = label("", "muted");
+    private final HBox undoBar;
+    private Runnable undoAction;
+    private final javafx.animation.PauseTransition undoTimer = new javafx.animation.PauseTransition(Duration.seconds(10));
+    private final Button rulesButton;
+
     LibraryView(MainWindow app) {
         this.app = app;
         getStyleClass().add("page");
@@ -61,7 +73,42 @@ final class LibraryView extends VBox {
         missingArt = button(app.i18n.t("actions.art.fetchMissing"), "refresh", "quiet", app.actions::fetchMissingCovers);
         scan = tool(app.i18n.t("library.scan.tooltip"), "refresh", app::scan);
         add = button(app.i18n.t("library.add"), "add", "primary", () -> app.actions.add(null));
-        head = row(9, heading, spring(), missingArt, scan, add);
+        rulesButton = button(app.i18n.t("collections.menu.rules"), "filter", "quiet", () -> {
+            GameCollection k = currentCollection();
+            if (k != null && k.smart()) SmartRulesDialog.edit(app, k);
+        });
+        rulesButton.setId("collection-rules");
+        rulesButton.setVisible(false);
+        rulesButton.setManaged(false);
+        head = row(9, heading, spring(), rulesButton, missingArt, scan, add);
+
+        Button addSelection = button(app.i18n.t("collections.addTo"), "add", "quiet", null);
+        addSelection.setId("selection-add");
+        addSelection.setOnAction(e -> {
+            Menu m = app.collections.addMenu(List.copyOf(selected));
+            ContextMenu cm = new ContextMenu(m.getItems().toArray(MenuItem[]::new));
+            cm.show(addSelection, javafx.geometry.Side.BOTTOM, 0, 0);
+        });
+        Button removeSelection = button(app.i18n.t("collections.removeFrom"), null, "quiet", () -> removeFromCollection(List.copyOf(selected)));
+        removeSelection.setId("selection-remove");
+        Button clearSelection = button(app.i18n.t("collections.selection.clear"), null, "quiet", this::clearSelection);
+        selectionBar = row(8, selectionCount, spring(), addSelection, removeSelection, clearSelection);
+        selectionBar.getStyleClass().add("selection-bar");
+        selectionBar.setId("selection-bar");
+        Button undo = button(app.i18n.t("collections.undo"), null, "quiet", () -> {
+            Runnable a = undoAction;
+            hideUndo();
+            if (a != null) a.run();
+        });
+        undo.setId("collection-undo");
+        undoBar = row(8, undoText, spring(), undo);
+        undoBar.getStyleClass().add("selection-bar");
+        undoBar.setId("undo-bar");
+        undoTimer.setOnFinished(e -> hideUndo());
+        for (HBox bar : List.of(selectionBar, undoBar)) {
+            bar.setVisible(false);
+            bar.setManaged(false);
+        }
         // Narrow windows (or longer translations): the two text buttons become icons before the title is cut.
         head.widthProperty().addListener((o, a, b) -> fitHeader());
 
@@ -98,7 +145,19 @@ final class LibraryView extends VBox {
         rows.setCellFactory(v -> new GameRow());
         body.widthProperty().addListener((o, a, b) -> layoutRows());
         VBox.setVgrow(body, Priority.ALWAYS);
-        getChildren().addAll(head, searchRow, filters, count, body);
+        getChildren().addAll(head, searchRow, filters, count, selectionBar, undoBar, body);
+        // Keyboard: Esc clears the selection, Ctrl+A selects every game shown (not while typing in the search box).
+        addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getTarget() instanceof TextInputControl) return;
+            if (e.getCode() == KeyCode.ESCAPE && !selected.isEmpty()) {
+                clearSelection();
+                e.consume();
+            } else if (e.isShortcutDown() && e.getCode() == KeyCode.A && !shown.isEmpty()) {
+                shown.forEach(g -> selected.add(g.id()));
+                selectionChanged();
+                e.consume();
+            }
+        });
 
         setOnDragOver(e -> {
             if (e.getDragboard().hasFiles()) e.acceptTransferModes(TransferMode.COPY);
@@ -135,7 +194,8 @@ final class LibraryView extends VBox {
                     app.i18n.t("library.sort.name"),
                     app.i18n.t("library.sort.mostPlayed"),
                     app.i18n.t("library.sort.lastSession"),
-                    app.i18n.t("library.sort.recentlyAdded")
+                    app.i18n.t("library.sort.recentlyAdded"),
+                    app.i18n.t("library.sort.collection")
             );
             sort.getSelectionModel().select(Math.clamp(sortIdx, 0, sort.getItems().size() - 1));
         } finally {
@@ -276,18 +336,47 @@ final class LibraryView extends VBox {
             case FAVORITES -> app.i18n.t("nav.favorites");
             case RECENT -> app.i18n.t("nav.recent");
             case PLATFORM -> app.i18n.platformName(section.platform());
+            case COLLECTION -> {
+                GameCollection k = currentCollection();
+                yield k == null ? app.i18n.t("library.title") : k.name();
+            }
             default -> app.i18n.t("library.title");
         });
+        GameCollection k = currentCollection();
+        rulesButton.setVisible(k != null && k.smart());
+        rulesButton.setManaged(rulesButton.isVisible());
+    }
+
+    private GameCollection currentCollection() {
+        return section != null && section.kind() == Page.Kind.COLLECTION ? app.library.collection(section.collection()) : null;
+    }
+
+    private boolean manualCollectionPage() {
+        GameCollection k = currentCollection();
+        return k != null && !k.smart();
+    }
+
+    private boolean smartCollectionPage() {
+        GameCollection k = currentCollection();
+        return k != null && k.smart();
     }
 
     void open(Page page) {
         if (!page.equals(section)) {
             section = page;
             int idx = page.platform() == null ? -1 : MainWindow.PLATFORMS.indexOf(page.platform());
+            boolean collection = page.kind() == Page.Kind.COLLECTION;
+            selected.clear();
+            anchorId = null;
+            selectionChanged();
+            hideUndo();
             updatingFilters = true;
             try {
                 platform.getSelectionModel().select(idx >= 0 ? idx + 1 : 0);
-                install.getSelectionModel().select(0);
+                // A collection shows all of its games (installed or not) in its own order.
+                install.getSelectionModel().select(collection ? 3 : 0);
+                if (collection) sort.getSelectionModel().select(4);
+                else if (sort.getSelectionModel().getSelectedIndex() == 4) sort.getSelectionModel().select(0);
                 search.clear();
             } finally {
                 updatingFilters = false;
@@ -325,51 +414,95 @@ final class LibraryView extends VBox {
 
     private void refresh(boolean allowWave) {
         if (section == null) return;
+        GameCollection collection = currentCollection();
+        if (section.kind() == Page.Kind.COLLECTION && collection == null) {
+            // Deleted (or never existed): back to the whole library.
+            javafx.application.Platform.runLater(() -> app.navigate(Page.ALL_GAMES));
+            return;
+        }
+        updateHeading();
         // Games that are gone and were never played are not shown anywhere (their records stay).
-        List<Game> all = app.library.snapshot().stream().filter(app.library::listed).toList();
-        List<Game> installedAll = all.stream().filter(g -> app.library.state(g).available()).toList();
+        // A collection shows its own games (manual members, or the rules' result) whatever their state.
+        List<Game> source;
+        if (collection != null) {
+            source = app.library.collectionGames(collection, java.time.Instant.now(), java.time.ZoneId.systemDefault());
+        } else {
+            source = app.library.snapshot();
+        }
         int installIdx = Math.max(0, install.getSelectionModel().getSelectedIndex());
-        List<Game> pool = installIdx == 0 ? installedAll : all.stream().filter(g -> switch (installIdx) {
-            case 1 -> app.library.state(g) == InstallState.UNAVAILABLE;
-            case 2 -> app.library.state(g) == InstallState.NOT_INSTALLED;
-            default -> true;
-        }).toList();
-        Map<String, Long> last = new HashMap<>();
-        if (section.kind() == Page.Kind.RECENT || sort.getSelectionModel().getSelectedIndex() == 2)
-            app.library.history(null).forEach(s -> last.merge(s.gameId(), s.end(), Math::max));
+        Map<String, Long> last = null;
+        if (section.kind() == Page.Kind.RECENT || sort.getSelectionModel().getSelectedIndex() == 2) {
+            last = new HashMap<>();
+            for (Session s : app.library.history(null)) last.merge(s.gameId(), s.end(), Math::max);
+        }
 
         int order = section.kind() == Page.Kind.RECENT ? 2 : sort.getSelectionModel().getSelectedIndex();
         sort.setVisible(section.kind() != Page.Kind.RECENT);
         sort.setManaged(sort.isVisible());
 
-        Comparator<Game> byName = Comparator.comparing(Game::name, String.CASE_INSENSITIVE_ORDER);
-        Comparator<Game> by = switch (order) {
-            case 1 -> Comparator.comparingLong(Game::seconds).reversed();
-            case 2 -> Comparator.<Game>comparingLong(g -> last.getOrDefault(g.id(), 0L)).reversed();
-            case 3 -> Comparator.<Game>comparingLong(g -> Long.parseLong(app.library.setting("added." + g.id(), "0"))).reversed();
-            default -> byName;
-        };
+        Map<String, Integer> collectionOrder = null;
+        if (collection != null && order == 4) {
+            collectionOrder = new HashMap<>(source.size() * 2 + 1);
+            for (int i = 0; i < source.size(); i++) collectionOrder.put(source.get(i).id(), i);
+        }
 
         int platIdx = platform.getSelectionModel().getSelectedIndex();
         String canonicalPlatformFilter = platIdx > 0 && platIdx <= MainWindow.PLATFORMS.size()
                 ? MainWindow.PLATFORMS.get(platIdx - 1)
                 : null;
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
+        boolean checkTitles = !query.isEmpty() && app.library.hasEditedTitles();
+        boolean favoritesOnly = section.kind() == Page.Kind.FAVORITES;
+        boolean recentOnly = section.kind() == Page.Kind.RECENT;
 
-        List<Game> result = pool.stream()
-                .filter(g -> g.name().toLowerCase(Locale.ROOT).contains(query))
-                .filter(g -> canonicalPlatformFilter == null || g.platform().equals(canonicalPlatformFilter))
-                .filter(g -> section.kind() != Page.Kind.FAVORITES || g.favorite())
-                .filter(g -> section.kind() != Page.Kind.RECENT || last.containsKey(g.id()))
-                .sorted(by.thenComparing(byName))
-                .toList();
+        boolean hasAnyListed = false;
+        boolean hasAnyAvailable = false;
+        List<Game> result = new ArrayList<>();
+        for (Game g : source) {
+            if (collection == null && !app.library.listed(g)) continue;
+            hasAnyListed = true;
+            InstallState st = app.library.state(g);
+            if (st.available()) hasAnyAvailable = true;
+            boolean installOk = switch (installIdx) {
+                case 0 -> st.available();
+                case 1 -> st == InstallState.UNAVAILABLE;
+                case 2 -> st == InstallState.NOT_INSTALLED;
+                default -> true;
+            };
+            if (!installOk) continue;
+            if (canonicalPlatformFilter != null && !g.platform().equals(canonicalPlatformFilter)) continue;
+            if (favoritesOnly && !g.favorite()) continue;
+            if (recentOnly && !last.containsKey(g.id())) continue;
+            if (!query.isEmpty()) {
+                boolean match = g.name().toLowerCase(Locale.ROOT).contains(query)
+                        || (checkTitles && app.library.title(g).toLowerCase(Locale.ROOT).contains(query));
+                if (!match) continue;
+            }
+            result.add(g);
+        }
+
+        Comparator<Game> byName = app.library.hasEditedTitles()
+                ? Comparator.comparing(app.library::title, String.CASE_INSENSITIVE_ORDER)
+                : Comparator.comparing(Game::name, String.CASE_INSENSITIVE_ORDER);
+        final Map<String, Long> lastMap = last;
+        final Map<String, Integer> orderMap = collectionOrder;
+        Comparator<Game> by = switch (order) {
+            case 1 -> Comparator.comparingLong(Game::seconds).reversed();
+            case 2 -> Comparator.<Game>comparingLong(g -> lastMap.getOrDefault(g.id(), 0L)).reversed();
+            case 3 -> Comparator.<Game>comparingLong(g -> app.library.addedAt(g.id())).reversed();
+            // Collection order: manual order of a collection, rule order of a smart one (name elsewhere).
+            case 4 -> collection == null ? byName : Comparator.<Game>comparingInt(g -> orderMap.getOrDefault(g.id(), Integer.MAX_VALUE));
+            default -> byName;
+        };
+        if (result.size() > 1) result.sort(order == 0 ? byName : by.thenComparing(byName));
 
         var now = app.tracker.sessions().keySet();
         String countKey = result.size() == 1 ? "library.count.one" : "library.count.many";
         count.setText(app.i18n.t(countKey, app.i18n.formatInt(result.size()), platform.getValue()));
 
         if (result.isEmpty()) {
-            String state = installedAll.isEmpty() && installIdx == 0 ? "library" : query.isEmpty() ? emptyState(section) : "filter";
+            String state = collection != null ? (!query.isEmpty() || hasAnyListed ? "filter" : collection.smart() ? "smart" : "collection")
+                    : !hasAnyAvailable && installIdx == 0 ? "library" : query.isEmpty() ? emptyState(section) : "filter";
             if (!lastEmpty.equals(state)) {
                 body.getChildren().setAll(empty(state));
                 lastEmpty = state;
@@ -405,7 +538,7 @@ final class LibraryView extends VBox {
         boolean sessionChanged = !running.equals(active);
         active = running;
         int order = sort.getSelectionModel().getSelectedIndex();
-        if (order == 1 || (sessionChanged && (order == 2 || section.kind() == Page.Kind.RECENT))) refresh(false);
+        if (order == 1 || (sessionChanged && (order == 2 || section.kind() == Page.Kind.RECENT || smartCollectionPage()))) refresh(false);
         else updateVisibleTiles();
     }
 
@@ -464,12 +597,16 @@ final class LibraryView extends VBox {
             case "library" -> app.i18n.t("library.empty.library.title");
             case "favorites" -> app.i18n.t("library.empty.favorites.title");
             case "recent" -> app.i18n.t("library.empty.recent.title");
+            case "collection" -> app.i18n.t("collections.empty.title");
+            case "smart" -> app.i18n.t("collections.empty.smart.title");
             default -> app.i18n.t("library.empty.filter.title");
         };
         String desc = switch (state) {
             case "library" -> app.i18n.t("library.empty.library.desc");
             case "favorites" -> app.i18n.t("library.empty.favorites.desc");
             case "recent" -> app.i18n.t("library.empty.recent.desc");
+            case "collection" -> app.i18n.t("collections.empty.desc");
+            case "smart" -> app.i18n.t("collections.empty.smart.desc");
             default -> app.i18n.t("library.empty.filter.desc");
         };
         StackPane illustration = new StackPane();
@@ -530,7 +667,8 @@ final class LibraryView extends VBox {
         frame.setPrefSize(w, h);
         frame.setMaxSize(w, h);
 
-        Label name = label(g.name(), "game-title");
+        String title = app.library.title(g);
+        Label name = label(title, "game-title");
         name.setMaxWidth(listMode ? Double.MAX_VALUE : w);
         String platformText = app.i18n.platformName(g.platform());
         Label meta = label("", "muted");
@@ -578,26 +716,98 @@ final class LibraryView extends VBox {
         TileStatus live = new TileStatus(g.id(), meta, status, play, listMode, platformText);
         live.frame = frame;
         live.tile = tile;
-        live.accessible = g.name() + " · " + platformText + (g.favorite() ? " · " + app.i18n.t("a11y.favorite") : "");
+        live.accessible = title + " · " + platformText + (g.favorite() ? " · " + app.i18n.t("a11y.favorite") : "");
         tile.setUserData(live);
         tile.getStyleClass().add("game-tile");
+        if (selected.contains(g.id())) tile.getStyleClass().add("selected-tile");
         tile.setFocusTraversable(true);
         tile.setAccessibleRole(javafx.scene.AccessibleRole.BUTTON);
         live.update();
         tile.setAccessibleHelp(app.i18n.t("a11y.tile.help"));
         tile.setOnKeyPressed(e -> {
-            if (e.getTarget()==tile && (e.getCode()==KeyCode.ENTER || e.getCode()==KeyCode.SPACE)) {
+            if (e.getTarget() != tile) return;
+            if (e.isShortcutDown() && e.getCode() == KeyCode.SPACE) {
+                toggleSelection(g.id());
+                e.consume();
+            } else if (e.getCode()==KeyCode.ENTER || e.getCode()==KeyCode.SPACE) {
                 app.details(app.library.get(g.id()));
+                e.consume();
+            } else if (e.isAltDown() && manualCollectionPage() && sort.getSelectionModel().getSelectedIndex() == 4
+                    && (e.getCode() == KeyCode.LEFT || e.getCode() == KeyCode.RIGHT || e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN)) {
+                // Keyboard alternative to dragging: Alt+arrows move the game inside a manual collection.
+                int step = e.getCode() == KeyCode.LEFT ? -1 : e.getCode() == KeyCode.RIGHT ? 1 : e.getCode() == KeyCode.UP ? -columns : columns;
+                moveWithKeyboard(g.id(), step);
+                e.consume();
+            } else if (e.getCode() == KeyCode.DELETE && manualCollectionPage()) {
+                removeFromCollection(selected.contains(g.id()) ? List.copyOf(selected) : List.of(g.id()));
                 e.consume();
             }
         });
         tile.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY) {
+            // After a drag the release is not a click.
+            if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) return;
+            if (e.isShortcutDown()) {
+                toggleSelection(g.id());
+            } else if (e.isShiftDown()) {
+                selectRange(g.id());
+            } else {
+                if (!selected.isEmpty()) clearSelection();
                 app.details(app.library.get(g.id()));
-                e.consume();
             }
+            e.consume();
         });
-        tile.setOnContextMenuRequested(e -> app.actions.menu(app.library.get(g.id())).show(tile, e.getScreenX(), e.getScreenY()));
+        tile.setOnContextMenuRequested(e -> {
+            Game current = app.library.get(g.id());
+            if (current == null) return;
+            ContextMenu menu = selected.size() > 1 && selected.contains(g.id()) ? selectionMenu() : app.actions.menu(current);
+            if (manualCollectionPage() && !(selected.size() > 1 && selected.contains(g.id()))) {
+                MenuItem remove = new MenuItem(app.i18n.t("collections.removeFrom"));
+                remove.setOnAction(a -> removeFromCollection(List.of(g.id())));
+                menu.getItems().add(3, remove);
+            }
+            // Keyboard (context-menu key, Shift+F10) opens it at the tile.
+            if (e.isKeyboardTrigger()) {
+                var b = tile.localToScreen(tile.getBoundsInLocal());
+                menu.show(tile, b.getMinX() + 20, b.getMinY() + 20);
+            } else {
+                menu.show(tile, e.getScreenX(), e.getScreenY());
+            }
+            e.consume();
+        });
+        // Drag a card (or the selection) onto a collection in the sidebar, or inside a manual collection to reorder.
+        tile.setOnDragDetected(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) return;
+            List<String> ids = selected.contains(g.id()) ? List.copyOf(selected) : List.of(g.id());
+            Dragboard db = tile.startDragAndDrop(TransferMode.COPY_OR_MOVE);
+            ClipboardContent content = new ClipboardContent();
+            content.put(CollectionsUi.GAMES, String.join("\n", ids));
+            content.putString(ids.stream().map(app.library::get).filter(Objects::nonNull).map(app.library::title).collect(java.util.stream.Collectors.joining("\n")));
+            db.setContent(content);
+            db.setDragView(frame.snapshot(null, null), 10, 10);
+            e.consume();
+        });
+        tile.setOnDragOver(e -> {
+            if (e.getGestureSource() != tile && e.getDragboard().hasContent(CollectionsUi.GAMES) && manualCollectionPage()
+                    && sort.getSelectionModel().getSelectedIndex() == 4) {
+                e.acceptTransferModes(TransferMode.MOVE);
+                if (!tile.getStyleClass().contains("drop-before")) tile.getStyleClass().add("drop-before");
+            }
+            e.consume();
+        });
+        tile.setOnDragExited(e -> tile.getStyleClass().remove("drop-before"));
+        tile.setOnDragDropped(e -> {
+            boolean ok = false;
+            GameCollection k = currentCollection();
+            if (k != null && !k.smart() && e.getDragboard().hasContent(CollectionsUi.GAMES)) {
+                List<String> ids = CollectionsUi.ids(e.getDragboard());
+                // Games dragged in from elsewhere are added first, then placed before this card.
+                app.library.addToCollection(k.id(), ids);
+                ok = app.library.moveMembers(k.id(), ids, g.id());
+                if (ok) app.collections.changed();
+            }
+            e.setDropCompleted(ok);
+            e.consume();
+        });
         TranslateTransition hover = new TranslateTransition(Duration.millis(170), frame);
         play.visibleProperty().bind(tile.hoverProperty().or(tile.focusedProperty()).or(play.focusedProperty()).and(play.disabledProperty().not()).and(new javafx.beans.property.SimpleBooleanProperty(!listMode)));
         tile.hoverProperty().addListener((o, old, on) -> {
@@ -609,6 +819,133 @@ final class LibraryView extends VBox {
         });
         return tile;
     }
+    // ---- selection (Beta 6) ---------------------------------------------------------------------------
+
+    Set<String> selection() { return Collections.unmodifiableSet(selected); }
+
+    void toggleSelection(String id) {
+        if (!selected.remove(id)) selected.add(id);
+        anchorId = id;
+        selectionChanged();
+    }
+
+    /** Shift+click: everything between the last clicked card and this one, in the order shown. */
+    private void selectRange(String id) {
+        List<String> ids = shown.stream().map(Game::id).toList();
+        int a = anchorId == null ? -1 : ids.indexOf(anchorId), b = ids.indexOf(id);
+        if (a < 0 || b < 0) {
+            toggleSelection(id);
+            return;
+        }
+        for (int i = Math.min(a, b); i <= Math.max(a, b); i++) selected.add(ids.get(i));
+        selectionChanged();
+    }
+
+    void clearSelection() {
+        selected.clear();
+        anchorId = null;
+        selectionChanged();
+    }
+
+    private void selectionChanged() {
+        if (!selected.isEmpty()) {
+            Set<String> shownIds = new HashSet<>(shown.size() * 2 + 1);
+            for (Game g : shown) shownIds.add(g.id());
+            selected.retainAll(shownIds);
+        }
+        boolean any = !selected.isEmpty();
+        selectionBar.setVisible(any);
+        selectionBar.setManaged(any);
+        selectionCount.setText(app.i18n.t(selected.size() == 1 ? "collections.selection.one" : "collections.selection.many", selected.size()));
+        Node remove = selectionBar.lookup("#selection-remove");
+        if (remove != null) {
+            remove.setVisible(manualCollectionPage());
+            remove.setManaged(remove.isVisible());
+        }
+        if (rows.getSkin() instanceof RowsSkin skin) forEachVisibleTile(skin.flow(), tile -> {
+            if (!(tile.getUserData() instanceof TileStatus t)) return;
+            tile.getStyleClass().remove("selected-tile");
+            if (selected.contains(t.id)) tile.getStyleClass().add("selected-tile");
+        });
+    }
+
+    private ContextMenu selectionMenu() {
+        List<String> ids = List.copyOf(selected);
+        ContextMenu m = new ContextMenu(app.collections.addMenu(ids));
+        if (manualCollectionPage()) {
+            MenuItem remove = new MenuItem(app.i18n.t("collections.removeFrom"));
+            remove.setOnAction(e -> removeFromCollection(ids));
+            m.getItems().add(remove);
+        }
+        MenuItem clear = new MenuItem(app.i18n.t("collections.selection.clear"));
+        clear.setOnAction(e -> clearSelection());
+        m.getItems().addAll(new SeparatorMenuItem(), clear);
+        return m;
+    }
+
+    /** Removes games from the open manual collection; an Undo bar puts them back in their places. */
+    void removeFromCollection(List<String> ids) {
+        GameCollection k = currentCollection();
+        if (k == null || k.smart() || ids.isEmpty()) return;
+        List<String> before = k.members();
+        List<String> removed = app.library.removeFromCollection(k.id(), ids);
+        if (removed.isEmpty()) return;
+        selected.removeAll(removed);
+        app.collections.changed();
+        offerUndo(k, removed, before);
+    }
+
+    /** @param before the member list before the removal (null: append the games back at the end) */
+    void offerUndo(GameCollection k, List<String> removed, List<String> before) {
+        undoText.setText(app.i18n.t(removed.size() == 1 ? "collections.removed.one" : "collections.removed.many", removed.size(), k.name()));
+        undoAction = () -> {
+            GameCollection now = app.library.collection(k.id());
+            if (now == null) return;
+            if (before != null) {
+                // Original order, plus anything added meanwhile at the end.
+                List<String> restored = new ArrayList<>(before);
+                for (String m : now.members()) if (!restored.contains(m)) restored.add(m);
+                app.library.setCollectionMembers(k.id(), restored);
+            } else {
+                app.library.addToCollection(k.id(), removed);
+            }
+            app.collections.changed();
+        };
+        undoBar.setVisible(true);
+        undoBar.setManaged(true);
+        undoTimer.playFromStart();
+    }
+
+    private void hideUndo() {
+        undoTimer.stop();
+        undoAction = null;
+        undoBar.setVisible(false);
+        undoBar.setManaged(false);
+    }
+
+    boolean undoVisible() { return undoBar.isVisible(); }
+
+    private void moveWithKeyboard(String id, int step) {
+        GameCollection k = currentCollection();
+        if (k == null) return;
+        List<String> members = k.members();
+        int from = members.indexOf(id);
+        int to = Math.clamp(from + step, 0, members.size() - 1);
+        if (from < 0 || to == from) return;
+        String before = step > 0 ? (to + 1 < members.size() ? members.get(to + 1) : null) : members.get(to);
+        if (app.library.moveMembers(k.id(), List.of(id), before)) {
+            app.collections.changed();
+            javafx.application.Platform.runLater(() -> focusTile(id));
+        }
+    }
+
+    private void focusTile(String id) {
+        if (!(rows.getSkin() instanceof RowsSkin skin)) return;
+        forEachVisibleTile(skin.flow(), tile -> {
+            if (tile.getUserData() instanceof TileStatus t && t.id.equals(id)) tile.requestFocus();
+        });
+    }
+
     private final class TileStatus {
         final String id, platform;
         final Label time, status;

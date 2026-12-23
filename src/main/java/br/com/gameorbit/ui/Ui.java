@@ -61,6 +61,9 @@ public final class Ui {
             case "tag" -> "M3 3 H11 L21 13 L13 21 L3 11 Z M7.5 7.5 h.5";
             case "gift" -> "M3 8 H21 V12 H3 Z M5 12 V21 H19 V12 M12 8 V21 M12 8 C10 3 5 4 7.5 8 M12 8 C14 3 19 4 16.5 8";
             case "window" ->"M4 5 H20 V19 H4 Z M4 9.5 H20";
+            case "close" -> "M6 6 L18 18 M18 6 L6 18";
+            case "trash" -> "M4 7 H20 M10 11 V17 M14 11 V17 M6 7 L7 19 H17 L18 7 M9 7 V4 H15 V7";
+            case "edit" -> "M16 4 L20 8 L9 19 H5 V15 Z";
             default -> "M4 7 L12 3 L20 7 L12 11 Z M4 12 L12 16 L20 12 M4 17 L12 21 L20 17";
         };
         SVGPath shape=new SVGPath(); shape.setContent(path); shape.getStyleClass().add("glyph");

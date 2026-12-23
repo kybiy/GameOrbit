@@ -42,7 +42,37 @@ final class GameActions {
         );
     }
 
-    private void style(Dialog<?> dialog) {
+    Optional<String> promptText(String iconName,
+                                String title,
+                                String subtitle,
+                                String fieldLabel,
+                                String initialValue,
+                                String promptText,
+                                int maxLength,
+                                String confirmLabel) {
+        return GameOrbitDialog.promptText(
+                app.stage,
+                app.root.getScene().getStylesheets(),
+                app.flag("light", false),
+                app.root.getStyle(),
+                app.flag("animations", true),
+                iconName, title, subtitle, fieldLabel, initialValue, promptText, maxLength,
+                app.i18n.t("common.cancel"), confirmLabel
+        );
+    }
+
+    void showCustomDialog(String title, java.util.function.Function<GameOrbitDialog.DialogHost, GameOrbitDialog.CustomContent> builder) {
+        GameOrbitDialog.showCustom(
+                app.stage,
+                app.root.getScene().getStylesheets(),
+                app.flag("light", false),
+                app.root.getStyle(),
+                app.flag("animations", true),
+                title, builder
+        );
+    }
+
+    void style(Dialog<?> dialog) {
         GameOrbitDialog.styleStandardDialog(
                 dialog,
                 app.stage,
@@ -65,6 +95,8 @@ final class GameActions {
                 play,
                 item(app.i18n.t("actions.menu.details"), () -> app.details(g)),
                 item(app.i18n.t(g.favorite() ? "activity.fav.remove" : "activity.fav.add"), () -> favorite(g)),
+                app.collections.addMenu(List.of(g.id())),
+                item(app.i18n.t("actions.menu.editDetails"), () -> GameDetailsDialog.edit(app, g)),
                 new SeparatorMenuItem(),
                 item(app.i18n.t("actions.menu.fetchCover"), () -> autoFetchArt(g, Artwork.Kind.COVER)),
                 item(app.i18n.t("actions.menu.fetchBanner"), () -> autoFetchArt(g, Artwork.Kind.BANNER)),
@@ -258,7 +290,7 @@ final class GameActions {
             message(GameOrbitDialog.Kind.INFO, app.i18n.t("actions.griddb.noKeyTitle"), app.i18n.t("actions.griddb.noKeyBody"));
             return;
         }
-        TextInputDialog search = new TextInputDialog(br.com.gameorbit.ui.TitleNormalizer.searchQueries(g).stream().findFirst().orElse(g.name()));
+        TextInputDialog search = new TextInputDialog(br.com.gameorbit.ui.TitleNormalizer.searchQueries(g, app.library.title(g)).stream().findFirst().orElse(g.name()));
         search.setHeaderText(app.i18n.t("actions.griddb.searchHeader"));
         style(search);
         search.showAndWait().filter(query -> !query.isBlank()).ifPresent(query -> app.work(() -> {

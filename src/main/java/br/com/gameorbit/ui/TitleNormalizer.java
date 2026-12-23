@@ -47,6 +47,44 @@ public final class TitleNormalizer {
         return cleaned;
     }
 
+    /** Roman numerals II–XVI as numbers ("Final Fantasy VII" = "Final Fantasy 7"). "X" and "I" are left alone (Mega Man X). */
+    private static final Map<String, String> ROMAN = Map.ofEntries(
+            Map.entry("ii", "2"), Map.entry("iii", "3"), Map.entry("iv", "4"), Map.entry("v", "5"), Map.entry("vi", "6"),
+            Map.entry("vii", "7"), Map.entry("viii", "8"), Map.entry("ix", "9"), Map.entry("xi", "11"), Map.entry("xii", "12"),
+            Map.entry("xiii", "13"), Map.entry("xiv", "14"), Map.entry("xv", "15"), Map.entry("xvi", "16"));
+    /** Store edition words at the end of a title; the base title is the same game for artwork purposes. */
+    private static final java.util.regex.Pattern EDITION = java.util.regex.Pattern.compile(
+            "\\s+(?:game of the year|goty|deluxe|digital deluxe|definitive|complete|standard|ultimate|gold|anniversary|special|legendary|premium|collector s)"
+                    + "(?:\\s+(?:edition|version|cut))?$|\\s+(?:pc|windows 10|for windows|windows)(?:\\s+(?:edition|version))?$");
+
+    /**
+     * Beta 6: comparison form of a title — {@link #normalize} plus "&" read as "and", a leading "the" ignored and
+     * roman numerals read as numbers. Only used to compare; queries keep the original spelling.
+     */
+    public static String canonical(String title) {
+        String n = normalize(title == null ? "" : title.replace("&", " and "));
+        List<String> out = new ArrayList<>();
+        for (String t : n.split(" ")) if (!t.isEmpty()) out.add(ROMAN.getOrDefault(t, t));
+        if (out.size() > 1 && out.getFirst().equals("the")) out.removeFirst();
+        return String.join(" ", out);
+    }
+
+    /** The canonical title without a trailing store edition ("Skyrim Special Edition" → "skyrim"). */
+    public static String withoutEdition(String canonicalTitle) {
+        String s = canonicalTitle, prev;
+        do { prev = s; s = EDITION.matcher(s).replaceFirst(""); } while (!s.equals(prev) && !s.isBlank());
+        return s.isBlank() ? canonicalTitle : s;
+    }
+
+    /** Queries for a game: the name the user gave it first (when different), then the detected name. */
+    public static List<String> searchQueries(Game game, String displayName) {
+        if (game == null) return List.of();
+        LinkedHashSet<String> q = new LinkedHashSet<>();
+        if (displayName != null && !displayName.isBlank() && !displayName.equals(game.name())) q.addAll(searchQueries(game.id(), displayName));
+        q.addAll(searchQueries(game));
+        return List.copyOf(q);
+    }
+
     public static List<String> searchQueries(Game game) {
         if (game == null) return List.of();
         return searchQueries(game.id(), game.name());
@@ -87,6 +125,10 @@ public final class TitleNormalizer {
             String base = stripTrailingDemo(trimmed);
             if (!base.isBlank()) queries.add(base);
         }
+        // Beta 6: a store edition suffix ("Deluxe Edition", "GOTY", "- PC") last, as a fallback search.
+        String edition = trimmed.replaceFirst("(?i)\\s*[-–:(]?\\s*(game of the year|goty|deluxe|digital deluxe|definitive|complete|standard|ultimate|gold|anniversary|special|legendary|premium)(\\s+(edition|version|cut))?\\)?\\s*$", "")
+                .replaceFirst("(?i)\\s*[-–:(]\\s*(pc|windows 10|for windows)\\)?\\s*$", "").strip();
+        if (!edition.isBlank() && !edition.equalsIgnoreCase(trimmed)) queries.add(edition);
         return List.copyOf(queries);
     }
 
@@ -124,6 +166,14 @@ public final class TitleNormalizer {
         }
 
         if (req.equals(cand)) return 100;
+
+        // Beta 6: same title written differently (& / and, "The", roman numerals) or a store edition of it.
+        String reqC = canonical(requestedTitle), candC = canonical(candidateTitle);
+        if (reqC.equals(candC)) return 97;
+        String reqEd = withoutEdition(reqC), candEd = withoutEdition(candC);
+        if (!reqEd.equals(reqC) || !candEd.equals(candC)) {
+            if (reqEd.equals(candEd)) return 87;
+        }
 
         // Known safe aliases
         if (req.equals("2xko") && cand.equals("project l")) return 92;

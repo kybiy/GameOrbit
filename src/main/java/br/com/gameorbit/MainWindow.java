@@ -46,6 +46,10 @@ public final class MainWindow {
     final GameActions actions;
     final BorderPane root = new BorderPane();
     final DesktopTray tray = new DesktopTray();
+    /** Theme, accent, translucency and wallpaper (Beta 6); its shell is the scene's root, behind {@link #root}. */
+    final AppearanceController appearance;
+    /** Collections in the sidebar and their actions (Beta 6). */
+    final CollectionsUi collections;
 
     private final ScheduledExecutorService monitor = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("gameorbit-monitor").factory());
@@ -135,6 +139,7 @@ public final class MainWindow {
         this.art.limit(Integer.parseInt(library.setting("cacheMb", "256")));
         this.art.setGridDbKeySupplier(() -> library.setting("gridDbKey", ""));
         this.art.setSteamRootsSupplier(() -> SteamDetector.steamRoots(customSearchDirs()));
+        this.art.setTitleFunction(library::title);
         this.logger = new AppLogger(data);
         directLaunch.log(step -> logger.info("DirectLaunch", step));
         this.logger.info("App", "GameOrbit initialized (v" + AppVersion.CURRENT + ")");
@@ -147,7 +152,9 @@ public final class MainWindow {
         this.actions = new GameActions(this);
         this.shelf = new LibraryView(this);
 
-        Scene scene = new Scene(root);
+        this.collections = new CollectionsUi(this, compactMenu);
+        this.appearance = new AppearanceController(this, root, data);
+        Scene scene = new Scene(appearance.shell);
         root.getStyleClass().add("main-shell");
         java.util.Optional<String> devBuild = DevBuild.label();
         if (GameOrbitApp.isolated || devBuild.isPresent()) {
@@ -175,6 +182,9 @@ public final class MainWindow {
         var bounds = Screen.getPrimary().getVisualBounds();
         stage.setWidth(Math.min(1280, bounds.getWidth()));
         stage.setHeight(Math.min(820, bounds.getHeight()));
+        // The first layout uses the preferred size: without this, a sidebar with many collections makes it thousands of
+        // pixels tall and the library list keeps the rows it built for that height, restyled on every page switch.
+        appearance.shell.setPrefSize(stage.getWidth(), stage.getHeight());
         stage.setMinWidth(Math.min(720, bounds.getWidth()));
         stage.setMinHeight(Math.min(510, bounds.getHeight()));
 
@@ -209,6 +219,7 @@ public final class MainWindow {
 
     private void visibilityChanged() {
         visualsVisible = stage.isShowing() && !stage.isIconified();
+        appearance.windowState(stage.isIconified(), !stage.isShowing());
         art.background(!visualsVisible);
         if (!visualsVisible && dealImages != null) dealImages.clearMemory();
         if (diagnosticsView != null) diagnosticsView.setLive(visualsVisible);
@@ -254,6 +265,7 @@ public final class MainWindow {
                 if(Files.deleteIfExists(showRequest))Platform.runLater(this::reveal);
                 if(!closingForUpdate&&InstanceGuard.takeCloseRequest(closeRequest, ownExecutable, java.time.Instant.now()))Platform.runLater(this::closeForUpdate);
                 tracker.poll();
+                appearance.pollLock();
                 monitorFinished(true);
             } catch (Exception e) {
                 monitorFinished(false);
@@ -277,6 +289,10 @@ public final class MainWindow {
         if (flag("scanOnStart", true)) scan();
         else statusManager.showTemporaryInfo(() -> scanStatus);
 
+        monitor.scheduleAtFixedRate(() -> Platform.runLater(() -> {
+            collections.forceRefresh();
+            if (root.getCenter() == shelf && page.kind() == Page.Kind.COLLECTION) shelf.refresh();
+        }), 1, 1, TimeUnit.HOURS);
         if (flag("update.auto", true)) {
             monitor.schedule(() -> checkUpdatesAsync(false, null), 2, TimeUnit.SECONDS);
         }
@@ -345,18 +361,17 @@ public final class MainWindow {
     }
 
     private static double linear(double c){return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);}
+    /** Shows the stored appearance (theme, accent, translucency, wallpaper). */
     void applyTheme() {
-        boolean light = flag("light", false);
-        root.getStyleClass().remove("light");
-        if (light) root.getStyleClass().add("light");
-        String accent=library.setting("accent","#929cff");
-        if(!accent.matches("#[0-9a-fA-F]{6}"))accent="#929cff";
-        var c=javafx.scene.paint.Color.web(accent);
-        double y=.2126*linear(c.getRed())+.7152*linear(c.getGreen())+.0722*linear(c.getBlue());
-        root.setStyle("-orbit-accent: "+accent+"; -orbit-on-accent: "+(y>.179?"black":"white")+";");
+        appearance.applySaved();
+        themeChanged();
+    }
+
+    /** Title bar and tray menu follow the theme on screen (including Settings' preview). */
+    void themeChanged() {
         themeCaption();
         if (root.getScene() != null) {
-            tray.applyTheme(root.getScene().getStylesheets(), light, root.getStyle());
+            tray.applyTheme(root.getScene().getStylesheets(), appearance.shown().light(), root.getStyle());
         }
     }
 
@@ -374,6 +389,7 @@ public final class MainWindow {
         prefer("language", pref.code());
         i18n.setPreference(pref);
         i18nUpdaters.forEach(Runnable::run);
+        collections.texts();
         tray.updateTexts(i18n);
         monitorLabel.setText(i18n.t(monitorOk ? "monitor.active" : "monitor.unavailable"));
         refreshScanStatusText();
@@ -522,7 +538,7 @@ public final class MainWindow {
     }
 
     private void themeCaption() {
-        if (stage.isShowing()) WindowsCaption.apply(stage.getTitle(), flag("light", false), library.setting("accent", "#929cff"));
+        if (stage.isShowing()) WindowsCaption.apply(stage.getTitle(), appearance.shown().light(), appearance.shown().accent());
     }
 
     Page page() {
@@ -540,6 +556,8 @@ public final class MainWindow {
         }
         disposeStorageView();
         disposeDealsView();
+        // An appearance preview that was not applied ends when Settings is left, and its listener is released.
+        if (name.kind() != Page.Kind.SETTINGS) appearance.leaveSettings();
         Button prev = navigation.get(page);
         if (prev != null) prev.getStyleClass().remove("selected");
         page = name;
@@ -547,6 +565,7 @@ public final class MainWindow {
         activity = null;
         Button next = navigation.get(page);
         if (next != null) next.getStyleClass().add("selected");
+        collections.select(page);
         switch (name.kind()) {
             case DIAGNOSTICS -> {
                 diagnosticsView = buildDiagnosticsView();
@@ -693,7 +712,7 @@ public final class MainWindow {
 
     private ParallelTransition entry;
 
-    private void enter() {
+    void enter() {
         if (entry != null) {
             entry.stop();
             Node old = entry.getNode();
@@ -750,6 +769,8 @@ public final class MainWindow {
         nav(links, Page.STATS, "chart", () -> i18n.t("nav.stats"), false);
         nav(links, Page.STORAGE, "storage", () -> i18n.t("nav.storage"), false);
         nav(links, Page.DEALS, "tag", () -> i18n.t("nav.deals"), false);
+
+        links.getChildren().add(collections.node());
 
         group(links, "nav.section.platforms");
         for (String p : PLATFORMS) {
@@ -873,8 +894,15 @@ public final class MainWindow {
         box.getChildren().add(b);
     }
 
+    /** A collection was created, changed or deleted: the library page and sidebar follow. */
+    void collectionsChanged() {
+        collections.refresh();
+        if (root.getCenter() == shelf) shelf.refresh();
+    }
+
     void changed() {
         save();
+        collections.refresh();
         if (gameId != null) {
             Game g = library.get(gameId);
             if (g != null) showDetails(g);
@@ -901,6 +929,9 @@ public final class MainWindow {
             }
             playing = active;
             updateStoragePause();
+            boolean anyGame = !active.isEmpty();
+            Platform.runLater(collections::refresh); // smart collections follow sessions (no polling)
+            Platform.runLater(() -> appearance.gameRunning(anyGame));
         }
         var launchers = tracker.activeLauncherPlatforms();
         if (visualsVisible && (healthChanged || changed || !active.isEmpty() || !launchers.isEmpty()))
@@ -1077,6 +1108,7 @@ public final class MainWindow {
         if (deals != null) deals.close();
         tray.close();
         art.close();
+        appearance.close();
         monitor.shutdownNow();
         worker.shutdown();
         worker.awaitTermination(6, TimeUnit.SECONDS);

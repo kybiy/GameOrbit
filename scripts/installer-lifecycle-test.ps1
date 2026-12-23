@@ -29,9 +29,12 @@
    11  GameOrbit data lost with GameShelf migration evidence present: the app does not import GameShelf
    12  (with -OlderInstaller / -PreviousInstaller) Official earlier release -> Candidate upgrade with a change
        held only in the WAL: data, credential, playtime and Start with Windows (still off in Task Manager)
-       kept, verified recovery copy; then that release is refused as a downgrade (12a older, 12b previous)
+       kept, verified recovery copy; then that release is refused as a downgrade (12a older, 12b previous,
+       12c Beta 4, 12d Beta 5)
    13  (with -PreviousInstaller) Upgrade while the previous release runs as after "Start with Windows":
-       Restart Manager closes it (MSIRMSHUTDOWN=1), exit 0 and no restart, every file replaced, data kept
+       Restart Manager closes it (MSIRMSHUTDOWN=1), exit 0 and no restart, every file replaced, data kept.
+       13b/13d (Beta 4 / Beta 5) also start the Candidate afterwards: the database moves from schema v2 to v3
+       with nothing lost and one automatic backup of the old database
    14  Upgrade while the Candidate runs: exit 0, no restart, data kept (reopened by Restart Manager: info)
    15  A restart that is genuinely required (a file held by a SYSTEM process during the uninstall) is not
        suppressed: either Restart Manager closed the holder (exit 0) or exit 3010 with the pending file
@@ -62,8 +65,14 @@ param(
     [string]$OlderName = 'older release',
     # Optional: the official Beta 4 installer. Beta 4 and later close themselves on request, unlike Beta 1-3.
     [string]$Beta4Installer = '',
-    [string]$Beta4Version = ''
+    [string]$Beta4Version = '',
+    # Optional: the official Beta 5 installer (the last release with database schema v2).
+    [string]$Beta5Installer = '',
+    [string]$Beta5Version = ''
 )
+$CandidateSchema = 3   # GameDatabase.SCHEMA_VERSION of the Candidate
+if ($Beta4Installer -and -not $Beta4Version) { throw "-Beta4Version is required with -Beta4Installer" }
+if ($Beta5Installer -and -not $Beta5Version) { throw "-Beta5Version is required with -Beta5Installer" }
 if ($PreviousInstaller -and -not $PreviousVersion) { throw "-PreviousVersion is required with -PreviousInstaller" }
 if ($OlderInstaller -and -not $OlderVersion) { throw "-OlderVersion is required with -OlderInstaller" }
 $ErrorActionPreference = "Stop"
@@ -469,6 +478,7 @@ function Test-OfficialUpgrade([string]$label, [string]$installer, [string]$versi
 if ($OlderInstaller) { Test-OfficialUpgrade '12a' $OlderInstaller $OlderVersion $OlderName }
 if ($PreviousInstaller) { Test-OfficialUpgrade '12b' $PreviousInstaller $PreviousVersion $PreviousName }
 if ($Beta4Installer) { Test-OfficialUpgrade '12c' $Beta4Installer $Beta4Version 'Beta 4' }
+if ($Beta5Installer) { Test-OfficialUpgrade '12d' $Beta5Installer $Beta5Version 'Beta 5' }
 
 
 # --- Upgrades while GameOrbit runs (Beta 2 -> Beta 3 on a real computer asked for a Windows restart: GameOrbit
@@ -526,8 +536,9 @@ function Start-FileHolder([string]$file) {
 #  $closes: the running version honours the installer's close request (Beta 4 and later); otherwise it
 #           keeps running and the files it uses can only be replaced at the next restart (3010).
 #  $holder: an unrelated process also holds a program file: it is never closed, so a restart is required.
+#  $migrates: the running version has an older database schema, so the first start after the upgrade migrates it.
 # No process is ever force-closed by the installer; only the test harness stops its own processes afterwards.
-function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$closes, [bool]$holder, [bool]$normal = $false) {
+function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expectedVersion, [string[]]$extra, [bool]$closes, [bool]$holder, [bool]$normal = $false, [bool]$migrates = $false) {
     New-TrackedGameFile
     if ($normal) {   # opened by the user, window shown
         Start-Process (Join-Path $Programs 'GameOrbit.exe') | Out-Null
@@ -623,8 +634,16 @@ function Test-RunningUpgrade([string]$label, [string]$installer, [string]$expect
     # Allowed to change while GameOrbit runs: the tracked session and the game's total, and the time of the
     # last update check (written by the app itself). Everything else, every other setting included, must match.
     $running = 'session,game,setting.update.lastCheck'
-    $vx = & java -cp "$CandidateAppImage\app\*;$CandidateAppImage\app\lib\*" $Fixture verify-except $Data $Expected $running 2>$null
-    Assert ($LASTEXITCODE -eq 0) "data changed beyond the tracked session: $vx"
+    if ($migrates) {
+        # The same comparison, and the schema change itself is checked with its automatic backup.
+        $vx = & java -cp "$CandidateAppImage\app\*;$CandidateAppImage\app\lib\*" $Fixture verify-migrated $Data $Expected $CandidateSchema $running 2>$null
+        $vxCode = $LASTEXITCODE
+        Write-Host "    migrated: $vx"
+        Assert ($vxCode -eq 0) "database migration after the upgrade: $vx"
+    } else {
+        $vx = & java -cp "$CandidateAppImage\app\*;$CandidateAppImage\app\lib\*" $Fixture verify-except $Data $Expected $running 2>$null
+        Assert ($LASTEXITCODE -eq 0) "data changed beyond the tracked session: $vx"
+    }
     $played = & java -cp "$CandidateAppImage\app\*;$CandidateAppImage\app\lib\*" $Fixture played $Data 'local:lifecycle' $gameStart 2>$null
     Write-Host "    played: $played"
     Assert ($LASTEXITCODE -eq 0) "no recorded session for the tracked game, or integrity_check failed: $played"
@@ -663,13 +682,18 @@ foreach ($o in $older) {
     }
 }
 
-# Beta 4 and later honour the installer's close request: upgrading while Beta 4 runs in the tray closes it gracefully,
+# Beta 4 and later honour the installer's close request: upgrading while they run in the tray closes them gracefully,
 # exit 0, no restart, game and unrelated programs untouched, data and playtime kept (same expectations as scenario 14).
-if ($Beta4Installer) {
-    Scenario "13b. Upgrade while Beta 4 runs (tray, Start with Windows, game tracked): closes itself, no restart" {
+# Beta 4 and Beta 5 have database schema v2, so the Candidate's first start also migrates it.
+$closing = @()
+if ($Beta4Installer) { $closing += , @('13b', $Beta4Installer, $Beta4Version, 'Beta 4') }
+if ($Beta5Installer) { $closing += , @('13d', $Beta5Installer, $Beta5Version, 'Beta 5') }
+foreach ($o in $closing) {
+    $label, $inst, $ver, $name = $o
+    Scenario "$label. Upgrade while $name runs (tray, Start with Windows, game tracked): closes itself, no restart; database migrated with a backup" {
         Reset-Runner
-        Install-OfficialWithData $Beta4Installer $Beta4Version 'Beta 4'
-        Test-RunningUpgrade '13b' $CandidateInstaller $CandidateVersion @() $true $false
+        Install-OfficialWithData $inst $ver $name
+        Test-RunningUpgrade $label $CandidateInstaller $CandidateVersion @() $true $false $false $true
     }
 }
 

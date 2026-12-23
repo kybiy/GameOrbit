@@ -164,8 +164,7 @@ final class UpdateServiceTest {
     }
 
     @Test
-    void beta4IsOfferedBeta5OnTheExperimentalChannelOnlyAndBeta5IsCurrent() {
-        assertEquals("0.1.0-beta.5", br.com.gameorbit.service.update.AppVersion.CURRENT);
+    void beta4IsOfferedBeta5OnTheExperimentalChannelOnly() {
         assertTrue(VersionComparator.compare("0.1.0-beta.5", "0.1.0-beta.4") > 0);
         String base = "https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.5/";
         String payload = """
@@ -197,9 +196,57 @@ final class UpdateServiceTest {
         var installer = experimental.update().orElseThrow().preferredInstaller().orElseThrow();
         assertEquals("GameOrbit-0.1.0-beta.5-win-x64.exe", installer.name());
         assertEquals(UpdateService.Status.UP_TO_DATE, beta3.check(UpdateChannel.STABLE, "", true).status(), "a pre-release is never offered on stable");
-        UpdateService beta4 = new UpdateService(br.com.gameorbit.service.update.AppVersion.CURRENT, (url, etag) -> new UpdateService.TransportResponse(200, payload, ""), fixed);
+        UpdateService beta4 = new UpdateService("0.1.0-beta.5", (url, etag) -> new UpdateService.TransportResponse(200, payload, ""), fixed);
         assertEquals(UpdateService.Status.UP_TO_DATE, beta4.check(UpdateChannel.EXPERIMENTAL, "", true).status());
         assertEquals(UpdateService.Status.UP_TO_DATE, beta4.check(UpdateChannel.STABLE, "", true).status());
+    }
+
+    @Test
+    void beta5IsOfferedBeta6OnTheExperimentalChannelOnlyAndBeta6IsCurrent() {
+        String current = br.com.gameorbit.service.update.AppVersion.CURRENT;
+        assertEquals("0.1.0-beta.6", current);
+        assertTrue(VersionComparator.compare("0.1.0-beta.6", "0.1.0-beta.5") > 0);
+        String base = "https://github.com/kybiy/GameOrbit/releases/download/v0.1.0-beta.6/";
+        String payload = """
+                [{
+                  "tag_name": "v0.1.0-beta.6",
+                  "name": "GameOrbit v0.1.0-beta.6",
+                  "prerelease": true,
+                  "draft": false,
+                  "html_url": "https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-beta.6",
+                  "assets": [
+                    {"name": "GameOrbit-0.1.0-beta.6-win-x64.exe", "size": 1000, "browser_download_url": "%1$sGameOrbit-0.1.0-beta.6-win-x64.exe"},
+                    {"name": "GameOrbit-0.1.0-beta.6-portable-win-x64.zip", "size": 1000, "browser_download_url": "%1$sGameOrbit-0.1.0-beta.6-portable-win-x64.zip"},
+                    {"name": "SHA256SUMS.txt", "size": 200, "browser_download_url": "%1$sSHA256SUMS.txt"}
+                  ]
+                }, {
+                  "tag_name": "v0.1.0-beta.5",
+                  "name": "GameOrbit v0.1.0-beta.5",
+                  "prerelease": true,
+                  "draft": false,
+                  "html_url": "https://github.com/kybiy/GameOrbit/releases/tag/v0.1.0-beta.5",
+                  "assets": []
+                }]
+                """.formatted(base);
+        Clock fixed = Clock.fixed(Instant.parse("2026-12-23T12:00:00Z"), ZoneOffset.UTC);
+        UpdateService beta5 = new UpdateService("0.1.0-beta.5", (url, etag) -> new UpdateService.TransportResponse(200, payload, ""), fixed);
+        var experimental = beta5.check(UpdateChannel.EXPERIMENTAL, "", true);
+        assertEquals(UpdateService.Status.UPDATE_AVAILABLE, experimental.status());
+        assertEquals("0.1.0-beta.6", experimental.update().orElseThrow().version());
+        assertEquals("GameOrbit-0.1.0-beta.6-win-x64.exe", experimental.update().orElseThrow().preferredInstaller().orElseThrow().name());
+        assertEquals(UpdateService.Status.UP_TO_DATE, beta5.check(UpdateChannel.STABLE, "", true).status(), "a pre-release is never offered on stable");
+        UpdateService beta6 = new UpdateService(current, (url, etag) -> new UpdateService.TransportResponse(200, payload, ""), fixed);
+        assertEquals(UpdateService.Status.UP_TO_DATE, beta6.check(UpdateChannel.EXPERIMENTAL, "", true).status());
+        assertEquals(UpdateService.Status.UP_TO_DATE, beta6.check(UpdateChannel.STABLE, "", true).status());
+    }
+
+    /** release.yml refuses a tag when these differ; this finds it before the tag exists. */
+    @Test
+    void pomAndAppVersionAgree() throws Exception {
+        String pom = java.nio.file.Files.readString(Path.of("pom.xml"));
+        var version = java.util.regex.Pattern.compile("<artifactId>gameorbit</artifactId>\\s*<version>([^<]+)</version>").matcher(pom);
+        assertTrue(version.find(), "project version in pom.xml");
+        assertEquals(version.group(1).strip(), br.com.gameorbit.service.update.AppVersion.CURRENT);
     }
 
     @Test
