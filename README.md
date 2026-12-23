@@ -7,7 +7,7 @@
 > **Universal Game Library & Playtime Tracker** — *Your entire gaming universe.*  
 > **Status do projeto (Beta):** `v0.1.0-beta.6` — personalização da aparência (papéis de parede e GIFs, transparência, cores e temas `.gotheme`), coleções manuais e inteligentes e edição dos detalhes dos jogos. Mantém a análise detalhada do armazenamento, a detecção experimental de jogos locais e a execução como administrador do Beta 5, além das proteções de dados das versões anteriores. Ainda em desenvolvimento ativo *(anteriormente GameShelf — migração automática e segura de dados incluída)*.
 >
-> O código desta branch já traz o Beta 6; os downloads publicados ficam em [GitHub Releases](https://github.com/kybiy/GameOrbit/releases).
+> Os downloads publicados ficam em [GitHub Releases](https://github.com/kybiy/GameOrbit/releases).
 
 GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudante de TI.
 

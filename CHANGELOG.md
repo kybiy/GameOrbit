@@ -4,14 +4,14 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
-## [0.1.0-beta.6] — em preparação / in preparation
+## [0.1.0-beta.6] — 2026-12-23
 
-Pré-lançamento, ainda não publicado. Instalador MSI `0.1.206`, mesmo Upgrade UUID. / Pre-release, not published yet. MSI `0.1.206`, same Upgrade UUID. Notas / notes: [`docs/RELEASE_NOTES_v0.1.0-beta.6.md`](docs/RELEASE_NOTES_v0.1.0-beta.6.md).
+Pré-lançamento. Instalador MSI `0.1.206`, mesmo Upgrade UUID. / Pre-release. MSI `0.1.206`, same Upgrade UUID. Notas / notes: [`docs/RELEASE_NOTES_v0.1.0-beta.6.md`](docs/RELEASE_NOTES_v0.1.0-beta.6.md).
 
 ### Português (Brasil)
 - **Personalização**: papel de parede (PNG, JPG, BMP ou GIF animado) com posição, brilho e desfoque; transparência da barra lateral e dos cards; cor de destaque por predefinição, seletor ou HEX. Tudo é prévia até Aplicar.
   - GIFs têm perfis Economia, Equilibrado e Qualidade e pausam com a janela minimizada, na bandeja, durante um jogo ou com a sessão bloqueada (cada pausa pode ser desligada).
-  - Temas `.gotheme` podem ser exportados e importados. Levam só a aparência, e arquivos inseguros são recusados.
+  - Temas `.gotheme` podem ser exportados e importados. Levam só a aparência, os metadados da imagem (localização, câmera, comentários) são removidos, e arquivos inseguros são recusados.
 - **Coleções manuais**: arrastar capas, seleção múltipla, ordem livre, ícone, cor, fixação e desfazer remoção.
 - **Coleções inteligentes**: regras combinadas por "todas" ou "qualquer uma", ordenação, período, limite e 13 modelos prontos.
 - **Editar detalhes do jogo**: nome exibido, gênero, desenvolvedora, distribuidora, ano e descrição, preservados nas novas varreduras.
@@ -22,7 +22,7 @@ Pré-lançamento, ainda não publicado. Instalador MSI `0.1.206`, mesmo Upgrade 
 ### English (United States)
 - **Personalization**: wallpaper (PNG, JPG, BMP or animated GIF) with position, brightness and blur; translucent sidebar and cards; accent color from a preset, a picker or HEX. Everything is a preview until you apply it.
   - GIFs have Economy, Balanced and Quality profiles and pause while minimized, in the tray, during a game or with the session locked (each pause can be turned off).
-  - `.gotheme` themes can be exported and imported. They carry the appearance only, and unsafe files are refused.
+  - `.gotheme` themes can be exported and imported. They carry the appearance only, image metadata (location, camera, comments) is removed, and unsafe files are refused.
 - **Manual collections**: drag covers, multi-select, free order, icon, color, pinning and undo for removals.
 - **Smart collections**: rules joined by "all" or "any", sorting, period, limit and 13 ready-made presets.
 - **Edit game details**: display name, genre, developer, publisher, year and description, kept across rescans.

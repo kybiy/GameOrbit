@@ -1,7 +1,6 @@
-# GameOrbit `v0.1.0-beta.5` (Pre-release candidate)
+# GameOrbit `v0.1.0-beta.5` (Pre-release)
 
-> [!IMPORTANT]
-> **Esta versão ainda não foi publicada.** / *This version is not published yet.* Release candidate RC1 for external testing.
+Publicada em 2026-12-11. / Published on 2026-12-11.
 
 ## 🇧🇷 Português (Brasil)
 

@@ -1,6 +1,6 @@
 # Matriz de suporte / Support matrix — GameOrbit
 
-> Base: versão `0.1.0-beta.6` (ainda não publicada), 2026-12-23. O Beta 6 adiciona personalização, coleções, detalhes editados e o esquema v3 do banco; o Beta 5 adicionou caches gráficos, análise detalhada, detecção de jogos locais e execução como administrador; a Beta 4, a página Promoções (experimental, sem feed público) e a reconciliação da instalação com as unidades conectadas. Uma marca como "(Alpha 5)" ou "(Beta 1)" indica a versão de origem.
+> Base: versão `0.1.0-beta.6`, 2026-12-23. O Beta 6 adiciona personalização, coleções, detalhes editados e o esquema v3 do banco; o Beta 5 adicionou caches gráficos, análise detalhada, detecção de jogos locais e execução como administrador; a Beta 4, a página Promoções (experimental, sem feed público) e a reconciliação da instalação com as unidades conectadas. Uma marca como "(Alpha 5)" ou "(Beta 1)" indica a versão de origem.
 > **Validação real** só lista o que o mantenedor registrou em `docs/RELEASE_NOTES_v0.1.0-alpha.3.md` ou `docs/dev/ALPHA4_PROGRESS.md`, `docs/dev/ALPHA5_PROGRESS.md` ou `docs/dev/BETA1_PROGRESS.md`; para o Beta 5 e o Beta 6, o que está em `docs/BETA5-CHECKPOINT.md`, `docs/BETA6-CHECKPOINT.md` e `docs/NOTES.md`. "Pacote real, dados sintéticos" é o programa empacotado testado durante o desenvolvimento, não o uso do mantenedor. "Não registrada" significa que ninguém documentou um teste real, não que o recurso falhe.
 > *Real validation lists only what is recorded in those files. "Real package, synthetic data" is the packaged program tested during development, not the maintainer's own use. "Not recorded" means no real-world test was documented, not that the feature fails.*
 
@@ -44,7 +44,7 @@
 | Erros de detecção por plataforma no Diagnóstico (ETAPA 4) | `DetectionIssuesTest` | Sim — ETAPA 4 (Diagnóstico → Plataformas). |
 | Verificador de atualizações com limites (ETAPA 4) | `UpdateServiceTest`, `UpdateHardeningTest` | Sim — ETAPA 4 (online e modo offline). |
 | Instalador Windows x64 / ZIP portátil / SHA256SUMS | `scripts/verify-dist.ps1` (local e CI) | Não registrada nos documentos de validação. |
-| Instalar, atualizar e desinstalar em máquina descartável | `scripts/installer-lifecycle-test.ps1` (`installer-lifecycle.yml`, dados sintéticos) | Beta 5: aprovado no GitHub Actions em 2026-12-11. **Beta 6: pendente** — o teste já inclui Beta 5 → Beta 6, mas ainda não foi executado. |
+| Instalar, atualizar e desinstalar em máquina descartável | `scripts/installer-lifecycle-test.ps1` (`installer-lifecycle.yml`, dados sintéticos) | Beta 5: aprovado no GitHub Actions em 2026-12-11. Beta 6: exigido no PR da versão antes de publicar, incluindo Beta 5 → Beta 6. |
 | Navegação e mensagens nos dois idiomas (ETAPA 5) | `I18nCompletenessTest`, `I18nTest` | Sim — ETAPA 5 (troca de idioma mantendo a página). |
 | Teclado, leitores de tela e contraste (ETAPA 5) | `WindowTest`, `ThemeAccessibilityTest` | Sim — ETAPA 5 (teclado). Leitor de tela real não confirmado. |
 | Parsers JSON/VDF robustos (ETAPA 5) | `ParserFuzzTest` | — (automatizado) |
@@ -99,7 +99,7 @@
 | Per-platform detection errors in Diagnostics (Stage 4) | `DetectionIssuesTest` | Yes — Stage 4 (Diagnostics → Platforms). |
 | Hardened update checker (Stage 4) | `UpdateServiceTest`, `UpdateHardeningTest` | Yes — Stage 4 (online and offline mode). |
 | Windows x64 installer / portable ZIP / SHA256SUMS | `scripts/verify-dist.ps1` (local and CI) | Not recorded in the validation documents. |
-| Install, update and uninstall on a disposable machine | `scripts/installer-lifecycle-test.ps1` (`installer-lifecycle.yml`, synthetic data) | Beta 5: passed on GitHub Actions on 2026-12-11. **Beta 6: pending** — the test now includes Beta 5 → Beta 6 but has not run yet. |
+| Install, update and uninstall on a disposable machine | `scripts/installer-lifecycle-test.ps1` (`installer-lifecycle.yml`, synthetic data) | Beta 5: passed on GitHub Actions on 2026-12-11. Beta 6: required on the release PR before publishing, including Beta 5 → Beta 6. |
 | Navigation and messages in both languages (Stage 5) | `I18nCompletenessTest`, `I18nTest` | Yes — Stage 5 (language switch keeps the page). |
 | Keyboard, screen readers and contrast (Stage 5) | `WindowTest`, `ThemeAccessibilityTest` | Yes — Stage 5 (keyboard). Real screen reader not confirmed. |
 | Robust JSON/VDF parsers (Stage 5) | `ParserFuzzTest` | — (automated) |

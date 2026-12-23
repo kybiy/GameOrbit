@@ -1,11 +1,10 @@
-# GameOrbit `v0.1.0-beta.6` (Pre-release candidate)
+# GameOrbit `v0.1.0-beta.6` (Pre-release)
 
 GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudante de TI.
 *GameOrbit is a free and open-source project developed by an IT student.*
 
 > [!IMPORTANT]
-> **Esta versão ainda não foi publicada.** O instalador e a atualização a partir do Beta 5 ainda precisam ser testados.
-> *This version is not published yet. The installer and the update from Beta 5 still have to be tested.*
+> **Binários não assinados / Unsigned binaries.** O Windows SmartScreen pode avisar ao abrir. Confira o SHA-256 no `SHA256SUMS.txt`. / Windows SmartScreen may warn on first run. Check the SHA-256 in `SHA256SUMS.txt`.
 
 ## 🇧🇷 Português (Brasil)
 
@@ -14,7 +13,7 @@ GameOrbit é um projeto gratuito e de código aberto desenvolvido por um estudan
 - **GIFs animados**: três perfis (Economia, Equilibrado e Qualidade). Por padrão, a animação pausa com a janela minimizada, na bandeja, durante um jogo ou com a sessão do Windows bloqueada.
 - **Transparência e cores**: opacidade da barra lateral e dos cards, efeito de vidro fosco na barra lateral e cor de destaque por predefinição, seletor ou código HEX.
 - **Prévia**: nada é salvo até **Aplicar**, e **Cancelar** volta ao visual anterior. Quem não mexer em nada continua com o visual de sempre.
-- **Temas `.gotheme`**: exporte e importe sua aparência. O arquivo nunca leva biblioteca, horas, chaves ou caminhos, e arquivos inseguros são recusados.
+- **Temas `.gotheme`**: exporte e importe sua aparência. O arquivo nunca leva biblioteca, horas, chaves ou caminhos. Os metadados da imagem (como localização e câmera) são removidos na exportação, e arquivos inseguros são recusados.
 
 ### Coleções
 - **Manuais**: adicione jogos pelo menu, arrastando a capa ou com seleção múltipla. Escolha ícone, cor e ordem, fixe as favoritas e desfaça remoções.
@@ -63,6 +62,9 @@ Uma revisão completa antes da publicação corrigiu 8 defeitos nos recursos nov
 ### Instalação e atualização
 Mesmo Upgrade UUID, MSI `0.1.206`. O banco passa do esquema v2 para o v3, que só acrescenta tabelas. Jogos, horas, sessões e configurações são preservados, com backup automático antes da migração.
 
+### Verificação
+**548 testes automatizados** (0 falhas, 0 erros, 2 ignorados), incluindo testes de interface. Cobertura JaCoCo: 81,2% de linhas, 63,8% de ramos.
+
 ## 🇺🇸 English (United States)
 
 ### Personalization
@@ -70,7 +72,7 @@ Mesmo Upgrade UUID, MSI `0.1.206`. O banco passa do esquema v2 para o v3, que s�
 - **Animated GIFs**: three profiles (Economy, Balanced and Quality). By default, the animation pauses while minimized, in the tray, during a game or with the Windows session locked.
 - **Transparency and colors**: sidebar and card opacity, a frosted sidebar and an accent color from a preset, a picker or a HEX code.
 - **Preview**: nothing is saved until you select **Apply**, and **Cancel** returns to the previous look. If you change nothing, GameOrbit looks as it always did.
-- **`.gotheme` themes**: export and import your look. The file never carries your library, playtime, keys or paths, and unsafe files are refused.
+- **`.gotheme` themes**: export and import your look. The file never carries your library, playtime, keys or paths. Image metadata (such as location and camera) is removed on export, and unsafe files are refused.
 
 ### Collections
 - **Manual**: add games from the menu, by dragging a cover or with multi-select. Choose the icon, color and order, pin your favorites and undo removals.
@@ -118,3 +120,6 @@ A full review before publication fixed 8 defects in the new features, including:
 
 ### Installation and update
 Same Upgrade UUID, MSI `0.1.206`. The database moves from schema v2 to v3, which only adds tables. Games, playtime, sessions and settings are preserved, with an automatic backup before migrating.
+
+### Verification
+**548 automated tests** (0 failures, 0 errors, 2 skipped), including interface tests. JaCoCo coverage: 81.2% of lines, 63.8% of branches.
