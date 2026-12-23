@@ -82,6 +82,8 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - 2026-12-14 — Diálogos de coleção (Beta 6 R2): `GameOrbitDialog.promptText`/`showCustom` substituem `TextInputDialog`/cabeçalhos genéricos; `Field.PLAYED` ("Já jogado") foi removido das opções visíveis e presets (`HOURS > 0`), mas mantido no parser/avaliador para compatibilidade com coleções antigas salvas.
 - 2026-12-14 — R3 biblioteca grande & capas: snapshots sem trava em `Library` (`manualCollectionGames`, `collectionGames` com cache por minuto, `SmartRules.parseCached`), `LibraryView.refresh()` em passagem única, remoção de tarefas canceladas em `Artwork.pool`, decodificação por stream (`ImageInputStream`) e deduplicação por caminho local; heap pós-GC em 2.000 jogos caiu de 370,9 para 65,2 MB (`docs/BETA6-PERFORMANCE.md`).
 - 2026-12-14 — R3 papel de parede animado & estabilidade: `WallpaperLayer` usa um único `WritableImage`/`PixelBuffer` por superfície alimentado por `FrameBuffer`s off-heap (evita N texturas Direct3D9 no Prism), `AppearanceController.target()` adapta ao tamanho da janela e limpa `onLoaded` ao sair de Configurações; `WallpaperStore` sincroniza `importFile`/`importBytes`/`prune`; SerialGC mantido após A/B mostrar +56–83 MB privados no G1GC.
+- 2026-12-22 — Beta 6 R4, revisão da branch: 8 defeitos corrigidos com teste (`Beta6ReviewWindowTest`, `WallpaperMemoryTest`): opção "loop" não chegava ao GIF já na tela; papel de parede ficava na resolução antiga se a janela mudasse de tamanho durante a decodificação; importação concluída depois de sair de Configurações reaplicava a prévia; Cancelar não restaurava a miniatura; imagem de `.gotheme` era decodificada na prévia antes da checagem de tamanho; no tema claro, `.root.light .button:hover` vencia `.primary`/`.selected`/`.danger` (agora tokens `-orbit-field-hover`/`-pressed`); coleção inteligente aberta não seguia o início/fim de sessão; confirmar duas vezes o editor criava duas coleções. Migração v2→v3 e i18n (1138 chaves × 3) revisados sem defeito.
+- 2026-12-22 — Beta 6 R4, troca de plataforma lenta: a causa era a quantidade de coleções na barra lateral, não os 2.000 jogos. O primeiro layout usa o tamanho preferido da janela; a barra alta o levava a ~2.500 px, a lista criava linhas para essa altura e as mantinha ocultas no `VirtualFlow`, reconstruídas e reestilizadas a cada troca. `MainWindow` agora limita o tamanho preferido do `shell` ao da janela.
 
 ## Pendências
 - Instalador (Beta 2/Beta 3): cenários reais em `installer-lifecycle.yml`. Não coberto: queda de energia ou msiexec encerrado no meio da transação, instalador assinado, outras versões do Windows.
@@ -93,3 +95,25 @@ Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências co
 - Beta 3 Armazenamento: HDD, unidade removível, exFAT/FAT, rede e leitor de tela reais não testados (máquina só tem SSDs NTFS) — `docs/dev/BETA3_PROGRESS.md`.
 - Beta 4 Promoções: feed HTTPS hospedado não existe ainda (só arquivo local testado com dados reais); permissão de redistribuição do GG.deals/GamerPower pendente; leitor de tela real não testado na página.
 - `WindowTest#storagePageScrollsToTheBottomWithEverySectionExpanded` (rolagem real com Robot) falha às vezes, também no Beta 5 oficial (1 de 3 execuções): instabilidade dependente da área de trabalho, não regressão do Beta 6.
+- Beta 6 (revisão R4, prioridade baixa): (a) duas capas personalizadas iguais dividem a chave `file/…` do cache; se o arquivo sumir, os dois jogos podem mostrar a capa automática do primeiro; (b) mudar busca/filtro mantém jogos ocultos na seleção múltipla até o próximo clique; (c) `collection_game.added` é regravado a cada salvamento e não serve como data de inclusão; (d) maximizar e restaurar a janela também deixa linhas ocultas na lista (igual ao Beta 5); (e) a barra "Desfazer" de uma remoção feita nos detalhes do jogo só aparece na biblioteca; (f) diálogos abertos durante uma prévia claro/escuro não salva usam o tema salvo; (g) corrida teórica no `WallpaperPlayer` se pausa e retomada ocorrerem enquanto `advance` espera a trava.
+
+## Medição Beta 6 R4 (2026-12-22)
+
+`beta6-measure.ps1`, 3 rodadas de 30 s ociosos, com Beta 5, R4 (`a7fecc2`) e R3 na mesma sessão (75 execuções, nenhuma incompleta); Ryzen 7 5800X3D, RTX 5070, Windows 11. Em cada rodada, Beta 5 e R4 rodaram intercalados e a R3 logo depois, com uma cópia do script sem a execução da referência. Medianas; memória = privada ociosa em MB. O Beta 5 não tem papel de parede: nas linhas de GIF em segundo plano, o valor dele é o do mesmo estado sem papel de parede.
+
+| Cenário | Memória Beta 5 | Memória R3 | Memória R4 | Troca de plataforma Beta 5 (ms) | R3 (ms) | R4 (ms) |
+|---|---|---|---|---|---|---|
+| Sem papel de parede | 283,2 | 233,4 | 231,1 | 14,4 | 17,2 | 12,6 |
+| Imagem 1080p | — | 257,2 | 255,5 | — | 16,9 | 12,8 |
+| Imagem 4K | — | 295,3 | 296,9 | — | 15,4 | 12,8 |
+| GIF Economia | — | 300,5 | 295,2 | — | 15,0 | 11,9 |
+| GIF Equilibrado | — | 363,9 | 356,0 | — | 15,8 | 11,4 |
+| GIF Qualidade | — | 556,1 | 556,3 | — | 13,8 | 12,2 |
+| GIF, minimizado | 285,7 | 285,0 | 285,7 | 15,8 | 16,1 | 11,7 |
+| GIF, bandeja | 283,7 | 282,9 | 284,9 | 14,6 | 15,1 | 12,2 |
+| GIF, jogo aberto | 282,5 | 291,6 | 296,5 | 14,7 | 13,8 | 11,6 |
+| **2.000 jogos** | 289,7 | 262,9 | 253,7 | **15,2** | **28,2** | **12,9** |
+
+- 2.000 jogos, outros valores: troca de coleção R3 23,8 → R4 10,3 ms; heap após GC Beta 5 101,6, R3 64,8, R4 46,5 MB; rolagem p95 16,7 / 16,8 / 16,9 ms.
+- Memória: a maior alta da R4 sobre a R3 é no GIF com jogo aberto (+4,9 MB; execuções R3 288,9–292,9, R4 292,3–299,5); nos demais cenários, no máximo +2,0 MB.
+- GIF visível após a janela: mais tarde na R4 em Economia (912 contra 822 ms) e com jogo aberto (1.028 contra 945 ms), sem sobreposição entre as execuções; causa não investigada.
