@@ -54,6 +54,8 @@ public final class Playtime {
     private record CachedProcess(ProcessHandle handle, ObservedProcess process, boolean relevant) {}
     private final Map<Long, CachedProcess> processCache = new HashMap<>();
     private final Map<String, List<Game>> byName = new HashMap<>(), byFolder = new HashMap<>();
+    /** Installed manual games: the only ones a host program (compatibility layer, runner) can be matched to. */
+    private List<Game> hostable = List.of();
     private long indexedVersion = -1;
 
     private void indexGames() {
@@ -76,6 +78,7 @@ public final class Playtime {
             for (String name : names) if (!name.isEmpty())
                 byName.computeIfAbsent(name, k -> new ArrayList<>()).add(game);
         }
+        hostable = library.snapshot().stream().filter(g -> g.installed() && g.manual()).toList();
         indexedVersion = version;
     }
 
@@ -90,6 +93,11 @@ public final class Playtime {
                 if (combined == null) combined = new LinkedHashSet<>(exact);
                 combined.addAll(owners);
             }
+        }
+        List<Game> hosted = HostedGameRules.games(proc.commandLine(), hostable);
+        if (!hosted.isEmpty()) {
+            if (combined == null) combined = new LinkedHashSet<>(exact);
+            combined.addAll(hosted);
         }
         return combined == null ? exact : List.copyOf(combined);
     }
@@ -496,7 +504,7 @@ public final class Playtime {
                 continue;
             }
             // An unfamiliar executable can still belong to a monitored install folder.
-            if (!namedTarget && (byFolder.isEmpty() || !lower.endsWith(".exe"))) continue;
+            if (!namedTarget && ((byFolder.isEmpty() && hostable.isEmpty()) || !lower.endsWith(".exe"))) continue;
             CachedProcess cached = processCache.get(pid);
             ObservedProcess proc;
             if (cached != null && name.equalsIgnoreCase(cached.process().executableName()) && cached.handle().isAlive()) {
@@ -522,6 +530,7 @@ public final class Playtime {
                     }
                     if (namedTarget || handle == null) recovered++;
                 }
+                proc = withHostedEvidence(proc);
                 boolean relevant = !candidates(proc).isEmpty() || LAUNCHER_EXES.contains(lower);
                 // On Windows isAlive() verifies the PID's creation time. Name-only results
                 // without a verified start are never reused for a subsequent poll. A Java
@@ -536,6 +545,19 @@ public final class Playtime {
         return new RawSnapshot(procs, 0, recovered, names.size());
     }
 
+
+    /**
+     * Looks once at the arguments of a program that is not a library game itself, to see whether it is running one
+     * ({@link HostedGameRules}). Only the matched executable path is kept; without manual games nothing is read.
+     */
+    private ObservedProcess withHostedEvidence(ObservedProcess proc) {
+        if (proc == null || hostable.isEmpty() || !proc.commandLine().isBlank() || proc.executablePath().isBlank()
+                || !HostedGameRules.mayHost(proc.executablePath())
+                || evaluateProcess(candidates(proc), proc).matched() != null) return proc;
+        String evidence = HostedGameRules.evidence(ProcessCommandLine.query(proc.pid()), proc.executablePath(), hostable);
+        return evidence.isEmpty() ? proc : new ObservedProcess(proc.pid(), proc.startInstant(), proc.executablePath(),
+                proc.executableName(), evidence, proc.resolutionSource(), proc.pathAccessible());
+    }
 
     /** ProcessHandle.Info has no arguments for other processes on Windows; fall back to the Win32 query. */
     private static String javaCommandLine(long pid, ProcessHandle.Info info) {

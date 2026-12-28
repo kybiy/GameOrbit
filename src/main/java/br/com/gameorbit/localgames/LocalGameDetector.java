@@ -111,11 +111,14 @@ public final class LocalGameDetector {
         }
     }
 
+    /** Shortcuts that open a program named like a launcher: how a game starts, never the game itself. */
+    private final Map<String, LocalGameSources.ShortcutRef> launcherShortcuts = new LinkedHashMap<>();
     private int helpers, known, rejected, excluded, directories;
 
     public synchronized Result scan(GameIdentity.Index index, Predicate<String> isRejected, BooleanSupplier cancelled) {
         long start = System.nanoTime();
         helpers = known = rejected = excluded = directories = 0;
+        launcherShortcuts.clear();
         Map<String, Hint> hints = new LinkedHashMap<>();
         collect(hints, cancelled);
         List<LocalCandidate> out = new ArrayList<>();
@@ -136,7 +139,10 @@ public final class LocalGameDetector {
     private void collect(Map<String, Hint> hints, BooleanSupplier cancelled) {
         for (LocalGameSources.ShortcutRef s : sources.shortcuts()) {
             if (cancelled.getAsBoolean()) return;
-            if (!usable(s.exe())) continue;
+            if (!usable(s.exe())) {
+                if (isGameLauncher(s.exe())) launcherShortcuts.putIfAbsent(GameIdentity.key(s.exe()), s);
+                continue;
+            }
             Hint h = hint(hints, s.exe());
             h.shortcut = true;
             h.sources.add(s.startMenu() ? Source.START_MENU : Source.SHORTCUT);
@@ -218,6 +224,24 @@ public final class LocalGameDetector {
             return false;
         }
         return true;
+    }
+
+    /** "XLauncher.exe": a helper only because of that word (not an updater, crash handler... nor a store client). */
+    private static boolean isGameLauncher(Path exe) {
+        if (exe == null || !Files.isRegularFile(exe)) return false;
+        String name = exe.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.endsWith(".exe") && name.contains("launcher") && !LocalGameSupport.isLauncherExecutable(name)
+                && !LocalGameSupport.isHelperExecutable(name.replace("launcher", ""))
+                && PeHeader.subsystem(exe) == PeHeader.Subsystem.GUI;
+    }
+
+    /** The one launcher shortcut that opens a program of this installation, if there is exactly one. */
+    private Optional<LocalGameSources.ShortcutRef> launcherOf(Path dir) {
+        String root = GameIdentity.key(dir);
+        if (GameIdentity.broad(root)) return Optional.empty();
+        List<LocalGameSources.ShortcutRef> found = launcherShortcuts.entrySet().stream()
+                .filter(e -> GameIdentity.inside(root, e.getKey())).map(Map.Entry::getValue).toList();
+        return found.size() == 1 ? Optional.of(found.getFirst()) : Optional.empty();
     }
 
     private record Selection(Path primary, List<Path> alternatives) {}
@@ -332,7 +356,9 @@ public final class LocalGameDetector {
             gameScore += 3;
             gameSignals++;
         }
-        if (h.shortcut) {
+        Optional<LocalGameSources.ShortcutRef> launcher = h.shortcut ? Optional.empty() : launcherOf(dir);
+        launcher.ifPresent(s -> h.sources.add(s.startMenu() ? Source.START_MENU : Source.SHORTCUT));
+        if (h.shortcut || launcher.isPresent()) {
             reasons.add(Signal.SHORTCUT);
             presence++;
         }
@@ -396,7 +422,7 @@ public final class LocalGameDetector {
         }
         String publisher = !meta.companyName().isBlank() ? meta.companyName() : h.publisher;
         return Optional.of(new LocalCandidate(h.exe, dir, name(h, meta, dirName, base), confidence, score, reasons, h.sources, engine,
-                publisher, h.alternatives, ""));
+                publisher, h.alternatives, "", launcher.map(LocalGameSources.ShortcutRef::exe)));
     }
 
     /** Installation root when nothing better is known: the executable's folder, or the folder above an Unreal project. */

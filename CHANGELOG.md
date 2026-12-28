@@ -4,6 +4,14 @@ Todas as mudanças notáveis do **GameOrbit** (anteriormente **GameShelf**) são
 
 ## [Unreleased]
 
+### Português (Brasil)
+- **Jogos abertos por outro programa**: um jogo adicionado manualmente que roda dentro de uma camada de compatibilidade ou runner, mesmo em outra pasta, tem as horas contadas. Os argumentos do programa são reduzidos ao caminho do jogo e o resto é descartado (ver `PRIVACY.md`).
+- **Jogos locais**: quando o atalho do jogo abre o launcher dele, a sugestão usa o launcher em Jogar e monitora o executável do jogo.
+
+### English
+- **Games opened by another program**: a manually added game that runs inside a compatibility layer or runner, even in another folder, has its playtime counted. The program's arguments are reduced to the game's path and the rest is discarded (see `PRIVACY.md`).
+- **Local games**: when a game's shortcut opens its own launcher, the suggestion starts the launcher on Play and monitors the game's executable.
+
 ## [0.1.0-beta.6] — 2026-12-23
 
 Pré-lançamento. Instalador MSI `0.1.206`, mesmo Upgrade UUID. / Pre-release. MSI `0.1.206`, same Upgrade UUID. Notas / notes: [`docs/RELEASE_NOTES_v0.1.0-beta.6.md`](docs/RELEASE_NOTES_v0.1.0-beta.6.md).
