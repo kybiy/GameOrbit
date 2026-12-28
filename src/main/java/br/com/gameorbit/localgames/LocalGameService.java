@@ -99,13 +99,16 @@ public final class LocalGameService {
 
     /**
      * Adds the candidate to the library as a manual game ("Local"). The user may correct the name and the
-     * executable (any executable of the same folder). Elevation is never enabled here.
+     * executable (any executable of the same folder). When the game has its own launcher and the suggested executable
+     * is kept, Play opens the launcher and the executable is monitored. Elevation is never enabled here.
      */
     public Game accept(LocalCandidate candidate, String name, Path exe) {
         Path chosen = exe == null ? candidate.exe() : exe;
         String title = name == null || name.isBlank() ? candidate.displayName() : name.strip();
         String id = "local:" + UUID.randomUUID();
-        Game game = new Game(id, title, "Local", candidate.installDir().toString(), chosen.toString(), "", true, "", 0, false);
+        Path launcher = chosen.equals(candidate.exe()) ? candidate.launcher().orElse(null) : null;
+        Game game = new Game(id, title, "Local", candidate.installDir().toString(), (launcher == null ? chosen : launcher).toString(), "", true,
+                launcher == null ? "" : chosen.toString(), 0, false);
         library.add(game);
         recordProduct(id, chosen);
         return game;

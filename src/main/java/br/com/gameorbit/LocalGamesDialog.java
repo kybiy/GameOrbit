@@ -163,7 +163,7 @@ final class LocalGamesDialog {
         Label chip = label(keyed("local.detect.confidence.", c.confidence().name()), c.confidence() == LocalCandidate.Confidence.HIGH ? "storage-chip-info" : "storage-chip");
         chip.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         Label path = label(c.installDir().toString(), "muted");
-        path.setTooltip(new Tooltip(c.exe().toString()));
+        path.setTooltip(new Tooltip(c.launcher().map(l -> l + "\n").orElse("") + c.exe()));
         path.setMinWidth(0);
         String reasons = c.reasons().stream().map(r -> keyed("local.detect.signal.", r.name())).collect(Collectors.joining(", "));
         String engine = c.engine().map(GameEngine::name).map(n -> keyed("local.detect.engine.", n) + " · ").orElse("");

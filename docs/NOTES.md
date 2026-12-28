@@ -3,6 +3,7 @@
 Uma linha por item: `AAAA-MM-DD — item — motivo/onde`. Remova pendências concluídas. Investigação longa vai para `TECHNICAL_AUDIT.md`.
 
 ## Decisões
+- 2026-12-28 — Jogos hospedados (`HostedGameRules`): processo de fora que recebe o .exe de um jogo **manual** num dos 2 primeiros argumentos conta como o jogo; correspondência direta vence. Só jogos manuais, para não ler argumentos sem necessidade nem mudar plataformas. Limite: uma ferramenta que abra o .exe assim (ex.: depurador) também conta.
 - 2026-11-29 — Regras de contexto/tokens em `AGENTS.md` (importado por `CLAUDE.md`) — fonte única para Claude Code e outros agentes.
 - 2026-11-29 — `.ignore` exclui gerados/binários das buscas; versionamento continua só no `.gitignore`.
 - 2026-11-29 — Testes via `scripts/test.ps1` (log completo em `target/logs`, só falhas no contexto).

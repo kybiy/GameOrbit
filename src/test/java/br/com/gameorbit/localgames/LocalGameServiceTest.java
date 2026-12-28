@@ -83,6 +83,40 @@ class LocalGameServiceTest {
     }
 
     @Test
+    void aGameWhoseShortcutOpensItsLauncherStartsThereAndMonitorsTheGame() throws Exception {
+        Path root = dir.resolve("Games/Port");
+        Path launcher = exe(root.resolve("PortLauncher.exe"), GUI, 5000);
+        Path game = exe(root.resolve("game/port_master.exe"), GUI, 9 * 1024 * 1024);
+        exe(root.resolve("unins000.exe"));
+        sources.shortcuts.add(new LocalGameSources.ShortcutRef(dir.resolve("Desktop/Port.lnk"), launcher, false, false));
+        sources.uninstall.add(new LocalGameSources.UninstallEntry("Port", "", root, null));
+        sources.folders.add(dir.resolve("Games"));
+        var s = service();
+        var found = s.scan(() -> false).candidates();
+        assertEquals(1, found.size(), found.toString());
+        LocalCandidate c = found.get(0);
+        assertEquals(game, c.exe(), "the launcher is never the game");
+        assertEquals(java.util.Optional.of(launcher), c.launcher());
+        assertEquals(Confidence.MEDIUM, c.confidence(), "still asks the user");
+        Game g = s.accept(c, "", c.exe());
+        assertEquals(launcher.toString(), g.executable());
+        assertEquals(game.toString(), g.monitorOverride());
+        assertTrue(s.scan(() -> false).candidates().isEmpty(), "not suggested twice");
+    }
+
+    @Test
+    void anUpdaterOrUninstallerShortcutIsNotTheLauncherOfAGame() throws Exception {
+        Path root = dir.resolve("Games/Port");
+        exe(root.resolve("port.exe"), GUI, 9 * 1024 * 1024);
+        Path updater = exe(root.resolve("PortLauncherUpdater.exe"));
+        sources.shortcuts.add(new LocalGameSources.ShortcutRef(dir.resolve("Desktop/Update.lnk"), updater, false, false));
+        sources.folders.add(dir.resolve("Games"));
+        var found = service().scan(() -> false).candidates();
+        assertEquals(1, found.size(), found.toString());
+        assertTrue(found.get(0).launcher().isEmpty());
+    }
+
+    @Test
     void rejectionsArePersistedAndCanBeUndone() throws Exception {
         highConfidenceUnity("Maybe Not");
         var s = service();

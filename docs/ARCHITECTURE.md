@@ -331,7 +331,7 @@ flowchart LR
 |---|---|---|
 | Lista de processos | `WindowsProcessApi` | `CreateToolhelp32Snapshot` / `Process32Next` |
 | Caminho e início de um processo | `WindowsProcessApi` | `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`, `QueryFullProcessImageName`, `GetProcessTimes` |
-| Linha de comando (só Java) | `ProcessCommandLine` | `NtQueryInformationProcess(ProcessCommandLineInformation)` |
+| Linha de comando (Java; e hospedeiros de jogos manuais, via `HostedGameRules`) | `ProcessCommandLine` | `NtQueryInformationProcess(ProcessCommandLineInformation)` |
 | Chave do SteamGridDB | `Credential` | DPAPI (`Crypt32Util`) |
 | Barra de título escura | `WindowsCaption` | DWM |
 | Abrir jogos por protocolo | `Launcher` | `ShellExecuteW` |

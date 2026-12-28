@@ -21,10 +21,12 @@ import java.util.Set;
  * @param alternatives other executables of the same folder, offered when the user corrects the choice
  * @param relinkGameId an unavailable manual game this one very likely is after a move or reinstall (same
  *                     executable name and product name); empty otherwise
+ * @param launcher     the game's own launcher, when its shortcut opens that instead of {@code exe}: it is what
+ *                     Play starts, while {@code exe} is what is monitored
  */
 public record LocalCandidate(Path exe, Path installDir, String displayName, Confidence confidence, int score,
                              List<Signal> reasons, Set<Source> sources, Optional<GameEngine> engine, String publisher,
-                             List<Path> alternatives, String relinkGameId) {
+                             List<Path> alternatives, String relinkGameId, Optional<Path> launcher) {
     public enum Confidence { HIGH, MEDIUM, LOW }
 
     public enum Source { SHORTCUT, START_MENU, UNINSTALL_ENTRY, GAMES_FOLDER }
@@ -48,6 +50,6 @@ public record LocalCandidate(Path exe, Path installDir, String displayName, Conf
     }
 
     public LocalCandidate withRelink(String gameId) {
-        return new LocalCandidate(exe, installDir, displayName, confidence, score, reasons, sources, engine, publisher, alternatives, gameId);
+        return new LocalCandidate(exe, installDir, displayName, confidence, score, reasons, sources, engine, publisher, alternatives, gameId, launcher);
     }
 }

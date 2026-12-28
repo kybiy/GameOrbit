@@ -64,6 +64,14 @@ final class ProcessMatcher {
             if (matches.size() > 1) {
                 return new MatchOutcome(null, matches, "Ambiguous match across multiple installed games", null, null);
             }
+            // The process is no game itself, but it may be running one (compatibility layer or runner).
+            List<Game> hosted = HostedGameRules.games(proc.commandLine(), installedGames);
+            if (hosted.size() == 1) {
+                return new MatchOutcome(hosted.getFirst(), List.of(), "Matched by the game executable this program is running", null, null);
+            }
+            if (hosted.size() > 1) {
+                return new MatchOutcome(null, hosted, "Ambiguous match across multiple installed games", null, null);
+            }
             return explainIgnoredProcess(installedGames, rawPath, lowerName);
         }
 
